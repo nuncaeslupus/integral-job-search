@@ -1127,6 +1127,10 @@ def source(
     `board_added` (T253) is the same idea per board: how many offers each board
     already wrote this run, so `board_share` bounds a board over every window.
     A row outside the candidate's stated reach is neither collected nor counted.
+    A board's total share across **separate** calls is enforced only when the
+    caller passes `board_added`: a call without it cannot know what earlier calls
+    wrote and starts every board fresh (#883 F1; nothing in a stored offer says
+    which run wrote it, so `live_fetch --offset` cannot supply it).
 
     `term_added` (T310) is the same per (board, term): a board's share is split
     into a fixed `term_share(share, len(aim.terms))` for each term of the whole
@@ -1771,6 +1775,11 @@ def _one_board(
                 item = {**item, "company": request.employer}
             detail_url = _absolute(item.get("detail_url"), request.url)
             offer, why = _offer_from(connector, item, url=detail_url)
+            if offer is not None and constraints is not None and _outside_reach(offer, constraints):
+                # #723 O2. The list row alone proves it out of reach, so its
+                # detail page is not fetched and spends none of the budget.
+                out_of_reach += 1
+                continue
             if connector.detail is not None and detail_url and not _already_stored(store, offer):
                 # The connector says the rest of the advert is on its own page.
                 # A row the list cannot complete needs it; a row that completes
