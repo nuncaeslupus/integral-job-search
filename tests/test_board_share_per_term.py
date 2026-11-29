@@ -18,6 +18,7 @@ import test_source_offer_ceiling as base
 from test_source_offer_ceiling import (
     AT,
     IN_REACH,
+    OUT_OF_REACH,
     World,
     _added,
     _candidate,
@@ -31,6 +32,7 @@ from integral.robots import Robots
 from integral.sourcing import (
     OFFER_CEILING,
     PHRASE_CEILING,
+    Response,
     board_share,
     source,
     term_share,
@@ -125,3 +127,60 @@ def test_no_requests_are_made_for_a_term_once_its_share_is_full(
     # a page of 25 rows overfills a term's 5 on the first request; no second page
     assert flood_requests == list(terms)
     assert all(_added_for(run, "flood", t) == per_term for t in terms)
+
+
+def test_a_blind_resume_never_takes_the_board_past_its_total_share(
+    store: ProfileStore, world: World
+) -> None:
+    """#883 F1. 12 terms over a share of 3 floors `term_share` to 1; two separate
+    `source(offset=...)` calls with no `board_added` once wrote 6 on one board."""
+    world.board("flood", lambda term: [IN_REACH] * 40)
+    terms = _terms(2 * PHRASE_CEILING)
+    total = 0
+    for offset in (0, PHRASE_CEILING):
+        run = source(
+            store,
+            _candidate(),
+            Aim(state="stated", terms=terms),
+            fetch=world.fetch,
+            at=AT,
+            directory=world.directory,
+            robots=Robots(fetch=lambda url: "User-agent: *\nAllow: /\n"),
+            offset=offset,
+            board_cap=3,
+        )
+        total += _added(run, "flood")
+    assert total <= 3
+
+
+_WITH_DETAIL = (
+    'detail:\n  fields:\n    text: {css: ".text"}\n'  # a page the row does not already have
+)
+
+
+def test_an_out_of_reach_row_fetches_no_detail_page(store: ProfileStore, world: World) -> None:
+    """#723 O2. The list row alone says the row is on site abroad: its detail page
+    is not requested, so it spends none of the detail budget."""
+    world.board("flood", lambda term: [OUT_OF_REACH] * 3 + [IN_REACH])
+    path = world.directory / "flood_en" / "connector.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + _WITH_DETAIL, encoding="utf-8")
+    details: list[str] = []
+
+    def fetch(request: object) -> Response:
+        url = request.url  # type: ignore[attr-defined]
+        if "/jobs/" in url:
+            details.append(url)
+            return Response(200, '<html><body><span class="text">full advert</span></body></html>')
+        return world.fetch(request)
+
+    run = source(
+        store,
+        _candidate(),
+        Aim(state="stated", terms=("term0",)),
+        fetch=fetch,
+        at=AT,
+        directory=world.directory,
+        robots=Robots(fetch=lambda url: "User-agent: *\nAllow: /\n"),
+    )
+    assert run.outcomes[0].out_of_reach == 3
+    assert len(details) == 1  # only the in-reach row's page

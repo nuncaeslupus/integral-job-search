@@ -1191,6 +1191,10 @@ def source(
     # T174: shared by every board and phrase, so a host's refusal is its
     # answer for the rest of the run rather than for one request.
     refused_origins = {} if refused_origins is None else refused_origins
+    # A standalone continuation knows nothing of what earlier windows wrote: assume
+    # they spent the most they could (every earlier term at its cap), so the board's
+    # total share holds even when `term_share` floors to 1 (#883 F1).
+    resumed_blind = board_added is None and offset > 0
     board_added = {} if board_added is None else board_added
     term_added = {} if term_added is None else term_added
     boards = packages_for(constraints, directory)
@@ -1216,7 +1220,10 @@ def source(
                     BoardOutcome(package.name, None, steerable, query, skipped=_CEILING_SKIP)
                 )
                 continue
-            board_room = run.board_cap - board_added.get(package.name, 0)
+            prior = board_added.get(package.name, 0)
+            if resumed_blind:
+                prior = max(prior, offset * run.term_cap)
+            board_room = run.board_cap - prior
             if query is not None:
                 spent = term_added.get((package.name, query), 0)
                 board_room = min(board_room, run.term_cap - spent)
@@ -1771,6 +1778,11 @@ def _one_board(
                 item = {**item, "company": request.employer}
             detail_url = _absolute(item.get("detail_url"), request.url)
             offer, why = _offer_from(connector, item, url=detail_url)
+            if offer is not None and constraints is not None and _outside_reach(offer, constraints):
+                # #723 O2. The list row alone proves it out of reach, so its
+                # detail page is not fetched and spends none of the budget.
+                out_of_reach += 1
+                continue
             if connector.detail is not None and detail_url and not _already_stored(store, offer):
                 # The connector says the rest of the advert is on its own page.
                 # A row the list cannot complete needs it; a row that completes
