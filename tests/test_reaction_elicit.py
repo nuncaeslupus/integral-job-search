@@ -638,8 +638,8 @@ def test_a_host_slot_package_lists_every_declared_employer_host() -> None:
         Path("connectors/teamtailor_en/connector.yaml").read_text(encoding="utf-8")
     )
     expected = {f"{slug}.teamtailor.com" for slug in declared["list"]["employers"]}
-    served = {host.lower() for host in declared.get("serves_from") or []}
-    assert SOURCE_HOSTS["teamtailor"] - served == expected
+    expected |= {host.lower() for host in declared.get("serves_from") or []}
+    assert expected == SOURCE_HOSTS["teamtailor"]
     assert "{employer}.teamtailor.com" not in SOURCE_HOSTS["teamtailor"]
 
 
