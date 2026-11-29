@@ -112,7 +112,10 @@ def measure(
         if why:
             not_conforming[package.name] = why
             continue
-        hosts.add(urlsplit(pattern).hostname or "")
+        # A host-slot package reports the concrete host its row adjudicated,
+        # never the `{employer}.` template (#940 F3).
+        concrete = row.site if row is not None and employer_in_host(pattern) else None
+        hosts.add(concrete or urlsplit(pattern).hostname or "")
         employers += len(connector.list.employers)
     return {
         "ats_host_connectors_conforming": len(hosts),
