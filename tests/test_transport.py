@@ -404,8 +404,8 @@ def test_through_a_proxy_connect_names_the_checked_ip_not_the_host(
 
 
 def test_through_a_proxy_an_ipv6_target_is_bracketed(monkeypatch: pytest.MonkeyPatch) -> None:
-    sock, _, _ = _tunnelled(monkeypatch, ["2606:2800:220:1:248:1893:25c8:1946"], port=8443)
-    assert sock.sent.startswith(b"CONNECT [2606:2800:220:1:248:1893:25c8:1946]:8443 ")
+    sock, _, _ = _tunnelled(monkeypatch, ["2606:4700::6810:84e5"], port=8443)
+    assert sock.sent.startswith(b"CONNECT [2606:4700::6810:84e5]:8443 ")
 
 
 def test_a_private_answer_refuses_before_any_connect_is_sent(
