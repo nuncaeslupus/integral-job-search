@@ -69,7 +69,7 @@ import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import yaml
 
@@ -113,6 +113,9 @@ CONNECTOR_FILENAME = "connector.yaml"
 #: which is how a since-removed reviewer-identity check spent five review rounds
 #: reading `nuncaeslupus (OWNER)` as somebody other than `nuncaeslupus`.
 _LABEL_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")
+
+#: One DNS label (RFC 1123, at most 63 characters), the shape `connectors._DNS_LABEL` has.
+_DNS_LABEL_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
 #: RFC 3986 §3.2's authority, written as the productions spell it rather than as
 #: a list of characters to refuse: `[ userinfo "@" ] host [ ":" port ]`, with
@@ -212,6 +215,24 @@ def _hostname(url: str) -> str | None:
     return host
 
 
+def _employer_in_host(pattern: str) -> bool:
+    """Whether `pattern` is `scheme://{employer}.<fixed domain>/…`.
+
+    Mirrors `connectors.employer_in_host` (not imported: T98): http(s), the slot
+    the whole leftmost label, at least two fixed DNS labels after it, no port or
+    userinfo.
+    """
+    try:
+        parsed = urlsplit(pattern)
+    except ValueError:
+        return False
+    prefix = "{employer}."
+    if parsed.scheme not in ("http", "https") or not parsed.netloc.startswith(prefix):
+        return False
+    labels = parsed.netloc[len(prefix) :].split(".")
+    return len(labels) >= 2 and all(_DNS_LABEL_RE.fullmatch(label) for label in labels)
+
+
 def connector_hosts(directory: Path = CONNECTORS_DIR) -> dict[str, frozenset[str]]:
     """Each shipped connector's site name against every host it may serve from.
 
@@ -256,9 +277,9 @@ def connector_hosts(directory: Path = CONNECTORS_DIR) -> dict[str, frozenset[str
             [
                 pattern.replace("{employer}", slug)
                 for slug in listing.get("employers") or {}
-                if _LABEL_RE.fullmatch(str(slug)) and len(str(slug)) <= 63
+                if _DNS_LABEL_RE.fullmatch(str(slug))
             ]
-            if pattern.startswith("https://{employer}.")
+            if _employer_in_host(pattern)
             else [pattern]
         )
         listed = {host for host in map(_hostname, patterns) if host}
