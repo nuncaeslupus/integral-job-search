@@ -923,7 +923,7 @@ def test_following_next_offset_until_done_requests_every_term(
         assert offset is not None
         run = source(
             store, _spain(), aim, fetch=fetch, at=AT, directory=tmp_path,
-            robots=_robots(), offset=offset, board_cap=len(terms),
+            robots=_robots(), offset=offset,
         )  # fmt: skip
         offset = run.next_offset
         if offset is None:

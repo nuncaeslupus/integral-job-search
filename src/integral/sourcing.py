@@ -1127,6 +1127,10 @@ def source(
     `board_added` (T253) is the same idea per board: how many offers each board
     already wrote this run, so `board_share` bounds a board over every window.
     A row outside the candidate's stated reach is neither collected nor counted.
+    A board's total share across **separate** calls is enforced only when the
+    caller passes `board_added`: a call without it cannot know what earlier calls
+    wrote and starts every board fresh (#883 F1; nothing in a stored offer says
+    which run wrote it, so `live_fetch --offset` cannot supply it).
 
     `term_added` (T310) is the same per (board, term): a board's share is split
     into a fixed `term_share(share, len(aim.terms))` for each term of the whole
@@ -1191,10 +1195,6 @@ def source(
     # T174: shared by every board and phrase, so a host's refusal is its
     # answer for the rest of the run rather than for one request.
     refused_origins = {} if refused_origins is None else refused_origins
-    # A standalone continuation knows nothing of what earlier windows wrote: assume
-    # they spent the most they could (every earlier term at its cap), so the board's
-    # total share holds even when `term_share` floors to 1 (#883 F1).
-    resumed_blind = board_added is None and offset > 0
     board_added = {} if board_added is None else board_added
     term_added = {} if term_added is None else term_added
     boards = packages_for(constraints, directory)
@@ -1220,10 +1220,7 @@ def source(
                     BoardOutcome(package.name, None, steerable, query, skipped=_CEILING_SKIP)
                 )
                 continue
-            prior = board_added.get(package.name, 0)
-            if resumed_blind:
-                prior = max(prior, offset * run.term_cap)
-            board_room = run.board_cap - prior
+            board_room = run.board_cap - board_added.get(package.name, 0)
             if query is not None:
                 spent = term_added.get((package.name, query), 0)
                 board_room = min(board_room, run.term_cap - spent)

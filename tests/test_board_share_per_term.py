@@ -129,14 +129,15 @@ def test_no_requests_are_made_for_a_term_once_its_share_is_full(
     assert all(_added_for(run, "flood", t) == per_term for t in terms)
 
 
-def test_a_blind_resume_never_takes_the_board_past_its_total_share(
+def test_a_resume_that_passes_the_real_prior_never_passes_the_boards_share(
     store: ProfileStore, world: World
 ) -> None:
-    """#883 F1. 12 terms over a share of 3 floors `term_share` to 1; two separate
-    `source(offset=...)` calls with no `board_added` once wrote 6 on one board."""
+    """#883 F1. 12 terms over a share of 3 floors `term_share` to 1; two windows
+    resumed with the earlier counts handed on as `board_added` stay within 3."""
     world.board("flood", lambda term: [IN_REACH] * 40)
     terms = _terms(2 * PHRASE_CEILING)
     total = 0
+    board_added: dict[str, int] = {}
     for offset in (0, PHRASE_CEILING):
         run = source(
             store,
@@ -148,9 +149,10 @@ def test_a_blind_resume_never_takes_the_board_past_its_total_share(
             robots=Robots(fetch=lambda url: "User-agent: *\nAllow: /\n"),
             offset=offset,
             board_cap=3,
+            board_added=board_added,
         )
         total += _added(run, "flood")
-    assert total <= 3
+    assert total == 3
 
 
 _WITH_DETAIL = (
