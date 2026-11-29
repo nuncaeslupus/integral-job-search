@@ -48,7 +48,8 @@ T116 — the second reader in "two matchers must agree" could not say no.
 The same ledger admits a path only when the repo's own audited matcher and a
 second, independent parser agree, plus a negative control so a `True` is
 distinguishable from a matcher that says yes to everything. The second parser
-is stdlib `urllib.robotparser`.
+is `urllib.robotparser` as CPython 3.12 shipped it, vendored in `robotparser312` so
+verdicts do not move with the interpreter (3.13 changed the stdlib matching).
 
 **CPython's `robotparser` returns the first matching rule in file order, not
 RFC 9309 §2.2.2's longest match.** `Entry.allowance` iterates `rulelines` and
@@ -139,7 +140,6 @@ from __future__ import annotations
 
 import json
 import sys
-import urllib.robotparser
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -148,7 +148,7 @@ from typing import Any
 
 import yaml
 
-from integral import robots, second_reader
+from integral import robotparser312, robots, second_reader
 from integral.gate_exit import worst
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -514,7 +514,7 @@ class Competence:
 
 
 def second_reader_allows(text: str, agent: str, target: str) -> bool:
-    """Stdlib `urllib.robotparser`'s verdict for `target`, over text in hand.
+    """`urllib.robotparser`'s verdict (frozen at CPython 3.12) for `target`, over text in hand.
 
     The independent reader, called exactly as the ledger's rule calls it. Its
     first-match behaviour is not corrected here — correcting it would delete
@@ -523,7 +523,7 @@ def second_reader_allows(text: str, agent: str, target: str) -> bool:
     # The stdlib parser reads a bare `ajax/x` or `host/ajax/x` as some other path
     # and answers True; the same refusal the longest-match reader makes applies.
     second_reader.require_request_target(target)
-    parser = urllib.robotparser.RobotFileParser()
+    parser = robotparser312.RobotFileParser()
     parser.parse(text.splitlines())
     return parser.can_fetch(agent, target)
 
