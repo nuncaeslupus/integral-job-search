@@ -655,3 +655,17 @@ def test_a_host_slot_slug_that_is_not_one_dns_label_is_not_a_host(tmp_path: Path
         encoding="utf-8",
     )
     assert reaction_elicit.connector_hosts(tmp_path) == {"ats": frozenset({"acme.ats.com"})}
+
+
+def test_a_pattern_that_is_not_a_host_slot_is_not_expanded_per_employer(tmp_path: Path) -> None:
+    """#940 F2: `{employer}.com` has one fixed label, so it is no host slot (`employer_in_host`)."""
+    package = tmp_path / "ats_en"
+    package.mkdir()
+    (package / "connector.yaml").write_text(
+        "site: ats\n"
+        "list:\n"
+        "  url_pattern: https://{employer}.com/jobs.json\n"
+        "  employers:\n    acme: Acme\n",
+        encoding="utf-8",
+    )
+    assert reaction_elicit.connector_hosts(tmp_path) == {}
