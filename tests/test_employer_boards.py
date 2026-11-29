@@ -266,6 +266,12 @@ def test_the_committed_library_clears_the_floor() -> None:
     assert measured["ats_host_connectors_conforming"] >= MINIMUM_CONFORMING
 
 
+def test_a_host_slot_package_reports_its_concrete_host(tmp_path: Path) -> None:
+    """#940 F3: the adjudicated host, never the `{employer}.` template."""
+    measured = measure(_library(tmp_path, "teamtailor_en"), _LEDGER)
+    assert measured["conforming_hosts"] == ["career.teamtailor.com"]
+
+
 def _library(tmp: Path, *names: str) -> Path:
     directory = tmp / "connectors"
     directory.mkdir()
