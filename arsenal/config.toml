@@ -127,6 +127,7 @@ setup-interview = "2026-11-22"
 [skills]
 android = false
 extract = true
+publish = false
 python = true
 workflow = true
 
