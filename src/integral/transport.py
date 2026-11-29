@@ -230,9 +230,10 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
     The connection is made to the checked IP, so the name is resolved once and
     the answer that was checked is the one used (no rebinding between the two).
     TLS still verifies against the hostname: `HTTPSConnection` wraps this socket
-    with `server_hostname=self.host`. Through a proxy (`CONNECT`), the proxy makes
-    the connection: the target's own resolution is checked here, but what the
-    proxy resolves cannot be — that remainder is recorded as a follow-up task.
+    with `server_hostname=self.host`. Through a proxy (`CONNECT`), the target is
+    resolved and checked here too (#996), and the checked address is recorded on
+    the connection so `_tunnel_to_checked_address` asks the proxy for that IP
+    rather than for a name the proxy would resolve on its own.
     """
 
     def create(
@@ -240,7 +241,8 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
     ) -> socket.socket:
         tunnel = getattr(conn, "_tunnel_host", None)
         if tunnel:
-            _checked_addresses(tunnel, getattr(conn, "_tunnel_port", None) or 443)
+            checked_target = _checked_addresses(tunnel, getattr(conn, "_tunnel_port", None) or 443)
+            setattr(conn, "_checked_tunnel_ip", checked_target[0][0])  # noqa: B010
             return socket.create_connection(address, timeout, source_address)
         last: OSError | None = None
         for checked in _checked_addresses(address[0], address[1]):
@@ -254,13 +256,40 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
     return create
 
 
+def _tunnel_to_checked_address(conn: http.client.HTTPConnection) -> None:
+    """Send `CONNECT <checked-ip>:<port>`, then restore the hostname (#996).
+
+    `http.client` builds the CONNECT line from `_tunnel_host`, and `HTTPSConnection`
+    reads the same attribute afterwards for SNI and certificate verification, so
+    it is swapped only for the duration of the CONNECT. Sending the proxy a name
+    would let it resolve the target itself (split-horizon DNS, rebinding).
+    """
+    tunnel: Any = getattr(http.client.HTTPConnection, "_tunnel")  # noqa: B009
+    host = getattr(conn, "_tunnel_host", None)
+    checked = getattr(conn, "_checked_tunnel_ip", None)
+    if not (host and checked):
+        tunnel(conn)
+        return
+    setattr(conn, "_tunnel_host", checked)  # noqa: B010
+    try:
+        tunnel(conn)
+    finally:
+        setattr(conn, "_tunnel_host", host)  # noqa: B010
+
+
 class _CheckedHTTPConnection(http.client.HTTPConnection):
+    def _tunnel(self) -> None:
+        _tunnel_to_checked_address(self)
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         setattr(self, "_create_connection", _checked_create_connection(self))  # noqa: B010
 
 
 class _CheckedHTTPSConnection(http.client.HTTPSConnection):
+    def _tunnel(self) -> None:
+        _tunnel_to_checked_address(self)
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         setattr(self, "_create_connection", _checked_create_connection(self))  # noqa: B010

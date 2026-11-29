@@ -9,6 +9,7 @@ or a disallowed path must never be requested at all.
 from __future__ import annotations
 
 import importlib.util
+import io
 import socket
 import sys
 import urllib.error
@@ -345,6 +346,84 @@ def test_through_a_proxy_the_targets_own_resolution_is_checked(
     with pytest.raises(transport.FetchRefused):
         transport._checked_create_connection(cast(Any, conn))(("proxy.local", 3128))
     assert connected == []
+
+
+class _TunnelSocket:
+    def __init__(self) -> None:
+        self.sent = b""
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def makefile(self, *_a: object, **_k: object) -> Any:
+        return io.BytesIO(b"HTTP/1.1 200 Connection established\r\n\r\n")
+
+    def setsockopt(self, *_a: object) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+class _Context:
+    def __init__(self) -> None:
+        self.server_hostname: str | None = None
+
+    def wrap_socket(self, sock: Any, server_hostname: str | None = None) -> Any:
+        self.server_hostname = server_hostname
+        return sock
+
+
+def _tunnelled(
+    monkeypatch: pytest.MonkeyPatch, answers: list[str], port: int = 443
+) -> tuple[_TunnelSocket, _Context, list[tuple[str, int]]]:
+    connected = _fake_dns(monkeypatch, answers)
+    sock = _TunnelSocket()
+
+    def create_connection(address: tuple[str, int], *_a: object, **_k: object) -> Any:
+        connected.append(address)
+        return sock
+
+    monkeypatch.setattr(socket, "create_connection", create_connection)
+    context = _Context()
+    conn = transport._CheckedHTTPSConnection("proxy.local", 3128, context=cast(Any, context))
+    conn.set_tunnel("jobs.example.com", port)
+    conn.connect()
+    assert conn._tunnel_host == "jobs.example.com"  # type: ignore[attr-defined]
+    return sock, context, connected
+
+
+def test_through_a_proxy_connect_names_the_checked_ip_not_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#996: the proxy is never handed a name to resolve for itself."""
+    sock, _, connected = _tunnelled(monkeypatch, ["93.184.215.14"])
+    assert sock.sent.startswith(b"CONNECT 93.184.215.14:443 HTTP/1.1\r\n")
+    assert b"jobs.example.com" not in sock.sent.split(b"\r\n", 1)[0]
+    assert connected[0] == ("proxy.local", 3128)
+
+
+def test_through_a_proxy_an_ipv6_target_is_bracketed(monkeypatch: pytest.MonkeyPatch) -> None:
+    sock, _, _ = _tunnelled(monkeypatch, ["2606:2800:220:1:248:1893:25c8:1946"], port=8443)
+    assert sock.sent.startswith(b"CONNECT [2606:2800:220:1:248:1893:25c8:1946]:8443 ")
+
+
+def test_a_private_answer_refuses_before_any_connect_is_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sock = _TunnelSocket()
+    _fake_dns(monkeypatch, ["93.184.215.14", "10.0.0.7"])
+    monkeypatch.setattr(socket, "create_connection", lambda *_a, **_k: sock)
+    with pytest.raises(transport.FetchRefused):
+        conn = transport._CheckedHTTPSConnection("proxy.local", 3128)
+        conn.set_tunnel("jobs.example.com", 443)
+        conn.connect()
+    assert sock.sent == b""
+
+
+def test_through_a_proxy_sni_and_host_stay_the_hostname(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, context, _ = _tunnelled(monkeypatch, ["93.184.215.14"])
+    assert context.server_hostname == "jobs.example.com"
 
 
 def test_the_real_opener_refuses_a_name_that_resolves_to_loopback(
