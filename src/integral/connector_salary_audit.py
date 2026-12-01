@@ -122,11 +122,12 @@ _CUR = _CONNECTOR_CURRENCY_TOKEN.pattern
 #: One figure as a card writes it: a currency token before or after (or neither),
 #: and a `K`/`M` only as a whole token — the text is upper-cased before it is
 #: sliced, so `MADRID` must not lend its `M` to the number in front of it.
-_FIGURE = rf"(?:{_CUR})?\s*\d[\d.,]*(?:\s*[KM](?!\w))?\s*(?:{_CUR})?"
+_DIGITS = r"\d[\d.,]*(?:[ \u00a0\u202f\u2009]\d{3}(?!\d))*"
+_FIGURE = rf"(?:{_CUR})?\s*{_DIGITS}(?:\s*[KM](?!\w))?\s*(?:{_CUR})?"
 _BAND_SLICE = re.compile(rf"{_FIGURE}\s*(?:[-\u2013\u2014]|\bTO\b)\s*{_FIGURE}")
 #: A lone figure with a currency token attached to it, either side.
 _SINGLE_SLICE = re.compile(
-    rf"(?:{_CUR})\s*\d[\d.,]*(?:\s*[KM](?!\w))?|\d[\d.,]*(?:\s*[KM](?!\w))?\s*(?:{_CUR})"
+    rf"(?:{_CUR})\s*{_DIGITS}(?:\s*[KM](?!\w))?|{_DIGITS}(?:\s*[KM](?!\w))?\s*(?:{_CUR})"
 )
 
 

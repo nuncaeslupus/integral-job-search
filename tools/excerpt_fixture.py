@@ -99,18 +99,51 @@ def excerpt_body(inner: str) -> str | None:
     kept: list[str] = []
     running = 0
     took_list = False
+    cut = False
     for child in _CHILD.finditer(inner):
         html = child.group(0)
         if running < BODY_CHARS:
             kept.append(html)
             running += len(visible(html))
         elif child.group(1).lower() == "ul" and not took_list:
-            items = _ITEM.findall(html)[:BODY_LIST_ITEMS]
-            kept.append("<ul>" + "".join(items) + "</ul>")
+            all_items = _ITEM.findall(html)
+            kept.append("<ul>" + "".join(all_items[:BODY_LIST_ITEMS]) + "</ul>")
             took_list = True
-    if not kept or (running <= BODY_CHARS and not took_list):
+            cut = cut or len(all_items) > BODY_LIST_ITEMS
+        else:
+            cut = True
+    # The marker says "truncated", so it is written only over a body that lost
+    # something; a single long `<p>` kept whole is not an excerpt of anything.
+    if not kept or not cut:
         return None
     return "\n" + "\n".join([*kept, MARKER]) + "\n"
+
+
+def _after_text_spans(raw: str, label: str) -> list[tuple[int, int, str]]:
+    """(start, end, inner) for each `<div>` whose previous element's text is `label`.
+
+    The raw-bytes twin of `after_text` (see `FieldSelector`): the label is the
+    whole text of the element right before the `<div>`, so a class on the `<div>`
+    — which is why `after_text` exists — is not needed to find it.
+    """
+    words = r"\s+".join(re.escape(word) for word in label.split())
+    found = []
+    pattern = rf"<(\w+)\b[^>]*>\s*{words}\s*</\1>\s*<div(?=[\s>])[^>]*>"
+    for match in re.finditer(pattern, raw):
+        close = raw.find("</div>", match.end())
+        if close != -1:
+            found.append((match.end(), close, raw[match.end() : close]))
+    return found
+
+
+def _locate(
+    raw: str, after_text: str | None, tag: str | None, css_class: str | None
+) -> list[tuple[int, int, str]]:
+    """The field's container spans: by its anchor label if it has one, else its tag.class."""
+    if after_text is not None:
+        return _after_text_spans(raw, after_text)
+    assert css_class is not None
+    return _spans(raw, css_class, tag)
 
 
 def excerpt_package(package: Path) -> dict[str, int]:
@@ -128,10 +161,15 @@ def excerpt_package(package: Path) -> dict[str, int]:
         path = fixture / filename
         if not path.exists() or field is None:
             continue
-        target = _TARGET.search(field.css)
-        if target is None:
-            raise SystemExit(f"{filename}: {field.css!r} names no class to locate in the raw bytes")
-        tag, css_class = target.group(1), target.group(2)
+        if field.after_text is not None:
+            tag, css_class = None, None
+        else:
+            target = _TARGET.search(field.css)
+            if target is None:
+                raise SystemExit(
+                    f"{filename}: {field.css!r} names no class to locate in the raw bytes"
+                )
+            tag, css_class = target.group(1), target.group(2)
         # newline="" — not read_text(). Universal-newline translation turns a
         # server's CRLF into LF on the way in, so a round-trip through
         # read_text/write_text silently rewrites every line ending in the file.
@@ -141,13 +179,14 @@ def excerpt_package(package: Path) -> dict[str, int]:
         with path.open(encoding="utf-8", newline="") as handle:
             raw = handle.read()
         count = 0
-        spans = _spans(raw, css_class, tag)
+        spans = _locate(raw, field.after_text, tag, css_class)
         if not spans:
             # Located nothing is a failure, not "nothing needed cutting": the
             # tool would report success and the fixture would ship whole (T264).
             raise SystemExit(
-                f"{filename}: no <{tag or '*'}> with class {css_class!r} found for "
-                f"{field.css!r} — nothing was located, so nothing was excerpted"
+                f"{filename}: nothing found for {field.css!r}"
+                f"{f' after {field.after_text!r}' if field.after_text else ''}"
+                " — nothing was located, so nothing was excerpted"
             )
         # Right to left, so each replacement leaves earlier offsets valid.
         for start, end, inner in reversed(spans):

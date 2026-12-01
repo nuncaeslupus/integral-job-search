@@ -208,3 +208,50 @@ def test_offer_files_have_windows_safe_names_and_old_names_still_load(tmp_path: 
     )
     assert load_offer(store, old.id).text == old.text
     assert {o.id for o in load_offers(store).offers} == {new.id, old.id}
+
+
+def test_a_reader_bug_failing_every_record_raises_instead_of_reading_as_zero_offers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store(tmp_path)
+    _put(store, _raw("one", "year"))
+    _put(store, _raw("two", "year"))
+
+    def broken(_store: ProfileStore, _offer_id: str) -> Offer:
+        raise ValueError("reader bug")
+
+    monkeypatch.setattr("integral.offers.load_offer", broken)
+    with pytest.raises(ValueError, match="reader bug"):
+        load_offers(store)
+
+
+def test_every_record_being_bad_data_is_still_reported_not_raised(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    _put(store, _raw("one", "fortnightly"))
+    _put(store, _raw("two", "fortnightly"))
+    scan = load_offers(store)
+    assert scan.offers == () and len(scan.skipped) == 2
+
+
+def test_the_six_raw_spellings_seen_in_a_real_store_load_and_are_backfilled(
+    tmp_path: Path,
+) -> None:
+    """#560/#543: annual, hourly, MONTH, HOUR, YEAR, monthly — read path and backfill agree."""
+    expected = {
+        "annual": "year",
+        "hourly": "hour",
+        "MONTH": "month",
+        "HOUR": "hour",
+        "YEAR": "year",
+        "monthly": "month",
+    }
+    store = _store(tmp_path)
+    ids = {_put(store, _raw(f"ad {raw}", raw)): want for raw, want in expected.items()}
+    scan = load_offers(store)
+    assert scan.skipped == ()
+    assert {o.id: o.salary.period for o in scan.offers if o.salary} == ids
+    apply_repairs(store, scan_profile(store))
+    assert scan_profile(store) == []
+    for offer_id, want in ids.items():
+        stored = json.loads(store.path("offers", f"{offer_id}.json").read_text(encoding="utf-8"))
+        assert stored["salary"]["period"] == want

@@ -391,3 +391,34 @@ def test_the_estimate_denominator_counts_every_check_the_probe_makes() -> None:
     assert evaluated == len(salary_recovery._ESTIMATE_CHECK_NAMES) + len(
         salary_recovery._IMPOSSIBLE_BANDS
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "currency"),
+    [
+        ("Salary: CAD 80,000 per year", "CAD"),
+        ("Salary: 80,000 $ CAD per year", "CAD"),
+        ("Salary: CAD $80,000 per year", "CAD"),
+        ("Salary: C$80,000 per year", "CAD"),
+        ("Salary: AUD 80,000 - 90,000 per year", "AUD"),
+        ("Salary: A$80,000 per year", "AUD"),
+        ("Salary: $80,000 per year", "USD"),
+    ],
+)
+def test_an_iso_code_or_prefixed_symbol_beats_a_bare_dollar(text: str, currency: str) -> None:
+    """#683: `CAD 80,000` was no pay at all, and `$ ... CAD` was converted as USD."""
+    band = salary_recovery.band_in_text(text)
+    assert band is not None
+    assert band.currency == currency
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Salary: 80,000 CAD - 90,000 USD per year",  # two codes: no currency
+        "Salary: CADENCE 80,000 per year",  # a code is a whole token
+        "Salary: 80,000 AND 90,000 per year",  # an unrelated capitalised word is no currency
+    ],
+)
+def test_two_codes_or_no_code_still_read_nothing(text: str) -> None:
+    assert salary_recovery.band_in_text(text) is None

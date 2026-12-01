@@ -3,6 +3,7 @@ id: t-db39ca71
 title: "T298: T230 follow-ups: run the period backfill on the real store; a systematic failure in load_offers reads as zero offers"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #696

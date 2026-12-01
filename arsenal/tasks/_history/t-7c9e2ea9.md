@@ -3,6 +3,7 @@ id: t-7c9e2ea9
 title: "T258: build_list_urls ignores pagination.start with no test noticing — a 0-indexed board's URLs silently start at page 1"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #340
