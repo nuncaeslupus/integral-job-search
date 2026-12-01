@@ -309,6 +309,7 @@ def card(
     flagged: bool = False,
     language: str | None = None,
     stack_fit: Mapping[str, Any] | None = None,
+    recurring_since: str | None = None,
 ) -> str:
     """One offer, as the candidate sees it. Pure: same input, same bytes.
 
@@ -325,7 +326,7 @@ def card(
         # The continuation lines up under the value column, which moves with
         # the label widths — see `_card_column`.
         pay = f"{pay}\n{' ' * (_card_column(language) + 2)}{net.label()}"
-    return _card_template(language).substitute(
+    text = _card_template(language).substitute(
         # T87/§5.4: a FLAG is "ranked, marked, and the human is the
         # tiebreaker". Ranked was T79's half; marked is this one. The marker
         # sits above the title rather than in a bullet because it qualifies the
@@ -351,6 +352,11 @@ def card(
         matters=_matters(explanation, language),
         outside=_outside_block(outside),
     )
+    if recurring_since:
+        # Shown, never used to hide or demote the offer.
+        note = _t("recurring_advert", language).format(month=recurring_since)
+        text = f"{text}\n\n  {note}"
+    return text
 
 
 def _outside_block(findings: Sequence[OutsideFinding]) -> str:
@@ -420,6 +426,7 @@ def render(
     offset: int = 0,
     language: str | None = None,
     stack_fit: Mapping[str, Mapping[str, Any]] | None = None,
+    recurring: Mapping[str, str] | None = None,
 ) -> str:
     """The page: the provisional line when it is true, then a handful of cards.
 
@@ -468,6 +475,7 @@ def render(
             offer_id in flagged,
             language,
             fits.get(offer_id),
+            (recurring or {}).get(offer_id),
         )
         for offer_id in shown
     ]

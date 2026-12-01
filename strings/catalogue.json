@@ -516,6 +516,17 @@
         "text": "T'interessa alguna d'aquestes?",
         "of": "a22b178777b0e6031c2c3db5dacb6ef0f04ddece19f2de22d9a7c1519a350e7c"
       }
+    },
+    "recurring_advert": {
+      "en": "This advert has been republished since {month}.",
+      "es": {
+        "text": "Este anuncio se republica desde {month}.",
+        "of": "7a334c02687818129aafff1d085bc1b736c30a4c8261f1386553c3b4cb690881"
+      },
+      "ca": {
+        "text": "Aquest anunci es republica des de {month}.",
+        "of": "7a334c02687818129aafff1d085bc1b736c30a4c8261f1386553c3b4cb690881"
+      }
     }
   }
 }
