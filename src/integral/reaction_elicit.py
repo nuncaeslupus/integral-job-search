@@ -435,6 +435,14 @@ def stimulus_from_record(record: dict[str, Any]) -> Offer:
     `compute_offer_id` here is what makes `check_stimulus` a real check rather
     than a comparison of the collector's id against itself.
     """
+    if record.get("source") == CORPUS_SOURCE:
+        # `check_stimulus` waves a corpus-sourced offer through, because
+        # `stimulus_from_ad` has already applied the evaluation-split check. A
+        # live record that merely *says* "corpus" has had neither, so it is refused.
+        raise ElicitationError(
+            "a live record cannot claim the corpus as its source — "
+            "corpus adverts enter only through stimulus_from_ad, which checks the split"
+        )
     text = record.get("text") or ""
     offer = Offer(
         id=compute_offer_id(text),

@@ -232,6 +232,11 @@ def test_a_fetched_record_becomes_a_checked_stimulus() -> None:
     with pytest.raises(ElicitationError, match="robots"):
         stimulus_from_record({**record, "source": "remoteok"})
 
+    # Nor can a live record claim to be a corpus advert: that source skips the
+    # live checks because `stimulus_from_ad` already ran the split check.
+    with pytest.raises(ElicitationError, match="corpus"):
+        stimulus_from_record({**record, "source": "corpus", "source_url": None})
+
 
 def test_the_split_is_a_fact_about_the_text_not_about_the_label() -> None:
     """Two rows, different corpus ids, identical text — one of them evaluation.
