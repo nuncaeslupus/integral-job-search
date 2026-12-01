@@ -1032,9 +1032,9 @@ def matches_aim(item: dict[str, str], phrases: Sequence[str]) -> bool:
     """Whether a listing row matches any of the candidate's phrases (T167).
 
     A phrase matches when **every** word of it is a whole word of the row's
-    `title` (its list-row `text` only when it has no title), in any order — the
-    AND a board applies to a query, so an unsteered board is narrowed the way a steered one narrows
-    itself. `Aim`'s objection to a title filter is to a *silent* one; the rows
+    `title`, or of a card-sized list-row `text` as a weaker second tier (`aim_tier`),
+    in any order — the AND a board applies to a query, so an unsteered board is
+    narrowed the way a steered one narrows itself. `Aim`'s objection to a title filter is to a *silent* one; the rows
     this removes are counted in `BoardOutcome.off_aim` and printed.
 
     ponytail: whole words only, so "developers" does not match "developer" and
@@ -1046,12 +1046,33 @@ def matches_aim(item: dict[str, str], phrases: Sequence[str]) -> bool:
     `.NET` as `NET` too (infojobs_es's capture: "Arquitecto NET"), and the
     stricter rule would lose those adverts to save a row the ceiling bounds.
     """
-    # T272. The title is the signal. A list row's `text` is boilerplate on some
-    # boards and absent on others, so unioning it in made the same phrase mean a
-    # title on one board and a whole description on another. It is read only
-    # when the row has no title to read.
+    return aim_tier(item, phrases) is not None
+
+
+#: A list row's `text` this short is a card (title, pay, category and skill tags),
+#: which says what the role is; a longer one is a description, whose boilerplate
+#: names the aim at employers that hire for something else (T272).
+CARD_TEXT_LIMIT = 300
+
+
+def aim_tier(item: dict[str, str], phrases: Sequence[str]) -> int | None:
+    """T272. 0 when a phrase is in the row's title, 1 when only in a card-sized
+    `text` (a weaker signal, sourced after every title match), else `None`.
+    A description-sized `text` never matches on its own, so boilerplate cannot
+    fill a board's ceiling; a row with no title is read by its text whatever
+    its size.
+    """
     title = item.get("title") or ""
-    have = _words(title if title.strip() else item.get("text") or "")
+    text = item.get("text") or ""
+    if title.strip():
+        if _hits(title, phrases):
+            return 0
+        return 1 if len(text) <= CARD_TEXT_LIMIT and _hits(text, phrases) else None
+    return 1 if _hits(text, phrases) else None
+
+
+def _hits(text: str, phrases: Sequence[str]) -> bool:
+    have = _words(text)
     return any((need := _words(phrase)) and need <= have for phrase in phrases)
 
 
@@ -1784,7 +1805,13 @@ def _one_board(
             return ended(request.url, response.status, refused=refusal)
         items_seen += len(result.items)
         collected: list[str] = []
-        for item in result.items:
+        # T272: title matches are sourced before card-text ones.
+        rows = (
+            result.items
+            if steerable
+            else sorted(result.items, key=lambda r: aim_tier(r, phrases) or 0)
+        )
+        for item in rows:
             if not steerable and not matches_aim(item, phrases):
                 off_aim += 1
                 continue
