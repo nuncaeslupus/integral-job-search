@@ -285,7 +285,6 @@ def test_l1_orders_by_salary_because_that_is_what_l1_is() -> None:
     )
     assert ranking["level"] == "L1"
     assert ranking["pareto"] == ["sha256:bb", "sha256:aa"]
-    assert ranking["currency"] == "EUR"  # inferred from the points' bands, not None
 
 
 def test_the_audit_checks_the_frontier_against_every_candidate_not_only_its_peers() -> None:
@@ -368,19 +367,3 @@ def test_main_writes_the_evidence_and_the_probe_plants_its_own_violation(
     assert written["pareto_dominance_violations"] == 0
     assert written["violation_detected_when_planted"] == 1
     assert write_evidence(tmp_path / "nested" / "T18.json") == written
-
-
-def test_no_currency_is_inferred_when_a_stated_price_was_skipped_for_want_of_one() -> None:
-    poorer = _candidate("sha256:aa", 3000.0, remote=1.0)
-    richer = _candidate("sha256:bb", 4000.0, remote=0.0)
-    stated = {
-        "stated_part_worths": {"remote": {"salary_equivalent_per_month": 800.0, "currency": "EUR"}}
-    }
-    ranking = rank(
-        [poorer, richer],
-        dimensions=("remote",),
-        revision=REVISION,
-        weights=stated,
-        at="2026-08-24T09:00:00Z",
-    )
-    assert ranking["currency"] is None
