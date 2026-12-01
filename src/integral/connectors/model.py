@@ -164,6 +164,19 @@ _NUMBER = re.compile(r"(\d[\d.,]*)\s*(?:([KkMm])(?!\w))?")
 _MAGNITUDE = {"k": 1_000, "m": 1_000_000}
 
 
+#: Thousands grouped by a space (`33 000`): fr/pl/sv/cs and SI write it, and
+#: boards emit U+00A0, U+202F or U+2009 as readily as U+0020. A closed shape —
+#: one to three digits, then groups of **exactly** three — so `2024 33 000`
+#: (a year beside a figure), `1 2 3 4` and `12 3456` are never merged: the
+#: leading group may not follow another digit and a space, nor start with 0,
+#: and a group may not run into a fourth digit.
+_SPACE_GROUPED = re.compile(
+    r"(?<![\d.,])(?<!\d[ \u00a0\u202f\u2009])(?!0)\d{1,3}"
+    r"(?:[ \u00a0\u202f\u2009]\d{3}(?![\d]))+"
+)
+_GROUP_SPACE = re.compile(r"[ \u00a0\u202f\u2009]")
+
+
 def _numbers_in(text: str) -> list[float]:
     """Every number in `text` that `_as_float` can resolve **without guessing**.
 
@@ -171,6 +184,7 @@ def _numbers_in(text: str) -> list[float]:
     "exactly two" a real test: a band whose halves are written in different
     conventions resolves to fewer than two numbers and the field is left empty.
     """
+    text = _SPACE_GROUPED.sub(lambda m: _GROUP_SPACE.sub("", m.group()), text)
     found = []
     for run, magnitude in _NUMBER.findall(text):
         # A trailing separator is the sentence's punctuation, not the number's:

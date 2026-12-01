@@ -308,3 +308,17 @@ def test_the_gate_evaluates_every_refusal_state_and_a_dropped_one_moves_the_metr
 
 def test_the_settled_run_can_rise() -> None:
     assert measure()["settled_run_detected_when_planted"] == 1
+
+
+def test_a_ceiling_is_not_ranked_as_a_guaranteed_figure() -> None:
+    """#683: "up to USD 80,000 per year" states only a maximum. Read as the point
+    (6666, 6666) it outranks a band that actually pays more at the low end."""
+    ceiling = Salary(max=80000, currency="USD", period="year", stated=True)
+    reading = read_pay(offer("up-to", ceiling), RateTable("USD"))
+    assert (reading.basis, reading.per_month, reading.band) == ("unpaid", None, None)
+    text = read_pay(
+        offer("up-to-text", None, "Salary: up to USD 80,000 per year."), RateTable("USD")
+    )
+    assert (text.basis, text.band) == ("unpaid", None)
+    floor = Salary(min=80000, currency="USD", period="year", stated=True)
+    assert read_pay(offer("from", floor), RateTable("USD")).per_month is not None
