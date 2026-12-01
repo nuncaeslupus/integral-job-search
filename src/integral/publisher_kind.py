@@ -26,13 +26,15 @@ _ES_M = r"(?:(?:importante|gran) )?"
 _EN_M = r"(?:(?:important|major|leading|large) )?"
 _CA_M = r"(?:(?:important|gran) )?"
 _ES_D = r"(?:(?:un|una|nuestro|nuestra) )?"
-_EN_D = r"(?:(?:a|an|our|the) )?"
+_EN_D = (
+    r"(?:(?:a|an|our|the(?= end)) )?"  # "the" only before "end client": not "work with the client"
+)
 _CA_D = r"(?:(?:un|una|el nostre|el) )?"
 # "client" is a placement only as the head noun: not before a hyphen ("client-facing"),
 # and in English not before another noun ("client success team"), which is a modifier.
 # Spanish and Catalan put modifiers after the noun, so only the hyphen rule applies.
 _FN = "in|at|of|for|on|to|with|from|and|or|who|whose|which|that|where|is|are|seeks|by|as|will|can"
-_PART = r"\w{3,}ed\b"  # "client based in", "client located in": a participle is not a noun
+_PART = r"(?:based|located|situated|headquartered)\b"  # "client based in": not "client focused"
 _END = r"(?![\w-])"
 _END_EN = rf"(?![\w-])(?![ ]+(?!(?:{_FN})\b)(?!{_PART})[a-z])"
 _NOT_PAST = r"(?![ ]+(?:in|en) (?:19|20)\d\d)"  # "built X for a client in 2019"
@@ -40,7 +42,7 @@ _CONSULTANCY_CONCEPTS: tuple[tuple[str, str, str], ...] = (
     # for a client
     (
         rf"para {_ES_D}{_ES_M}(?:empresa )?cliente{_END}{_NOT_PAST}",
-        rf"for (?:a|an|our) {_EN_M}(?:end )?client{_END_EN}{_NOT_PAST}",
+        rf"for (?:a|an|our) {_EN_M}(?:end )?client{_END_EN}(?!['\u2019]s){_NOT_PAST}",
         rf"per (?:a (?:un|una)|al nostre) {_CA_M}(?:empresa )?client{_END}{_NOT_PAST}",
     ),
     # joining a client
@@ -95,9 +97,12 @@ _CONSULTANCY = _compile(_CONSULTANCY_CONCEPTS)
 _AGENCY = _compile(_AGENCY_CONCEPTS)
 _NEGATORS = frozenset(["sin", "ni", "no", "nunca", "sense", "mai", "not", "never", "without"])
 _NEGATION_WINDOW = 4  # words before a cue, within its sentence
+_WORDS = re.compile(r"\w+['\u2019]t\b|\w+")  # keeps "don't" whole, so n't is a negator
 
 
-_JOINER = re.compile(r"\b(?:ni|or|nor|o)\b")
+_JOINER = re.compile(
+    r"\s*(?:ni|or|nor|o)\b"
+)  # the cue is a list item only when a joiner follows it
 _ASIDE = re.compile(r"\s*(?:and|y|i|or|o)\b")
 
 
@@ -110,13 +115,15 @@ def _cue(pattern: re.Pattern[str], folded: str) -> bool:
     for match in pattern.finditer(folded):
         parts = re.split(r"[.;:!?\n]", folded[: match.start()])[-1].split(",")
         tail = folded[match.end() :].split(",")[0]
-        words = re.findall(r"\w+", parts[-1])
+        words = _WORDS.findall(parts[-1])
         # ponytail: one-word list items and joiner-led asides only; add shapes as they appear
         for part in reversed(parts[:-1]):
-            if len(words) > 1 or not (_JOINER.search(tail) or _ASIDE.match(part)):
+            if len(words) > 1 or not (_JOINER.match(tail) or _ASIDE.match(part)):
                 break
-            words = re.findall(r"\w+", part) + words
-        if not _NEGATORS & set(words[-_NEGATION_WINDOW:]):
+            words = _WORDS.findall(part) + words
+        if not any(
+            w in _NEGATORS or w[-3:] in ("n't", "n\u2019t") for w in words[-_NEGATION_WINDOW:]
+        ):
             return True
     return False
 

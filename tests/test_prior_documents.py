@@ -627,3 +627,62 @@ def test_an_empty_offer_directory_and_a_file_in_place_of_generated_are_reported(
     root.write_text("not a directory", encoding="utf-8")
     result = pd.digest(store)
     assert [(s.where, s.reason) for s in result.skipped] == [("cv/generated", "not a directory")]
+
+
+# --- packages written before the current manifest schema ---------------------------
+
+
+def _legacy(store: ProfileStore, offer_id: str, number: int, *, manifest: str | None) -> Path:
+    where = store.path("cv", "generated", offer_id, f"v{number}")
+    where.mkdir(parents=True)
+    (where / "cv.json").write_text('{"summary": "x"}', encoding="utf-8")
+    (where / "letter.json").write_text('{"body": "x"}', encoding="utf-8")
+    (where / "cv.html").write_text("<p>x</p>", encoding="utf-8")
+    if manifest is not None:
+        (where / "manifest.json").write_text(manifest, encoding="utf-8")
+    return where
+
+
+LEGACY_MANIFEST = (
+    '{"claims": [{"claim": "Led a team", "source": "cv/master.json"}], '
+    '"generated_at": "2026-01-01", "note": "n", "omitted": [], "accent": "blue", '
+    '"posting_url": "https://example.com/j", "flagged": [], "left_out": [], '
+    '"changed_from_v1": []}'
+)
+
+
+@pytest.mark.parametrize(
+    "manifest", [LEGACY_MANIFEST, None], ids=["legacy-manifest", "no-manifest"]
+)
+def test_a_legacy_package_is_read_as_legacy_with_its_episodes_undetermined(
+    store: ProfileStore, manifest: str | None
+) -> None:
+    offer(store, GRAFANA, "Grafana", "Backend")
+    _legacy(store, GRAFANA, 1, manifest=manifest)
+    result = pd.digest(store)
+    assert result.skipped == (), result.skipped
+    found = by_id(result)[GRAFANA]
+    assert found.versions == (1,) and found.legacy == (1,)
+    assert found.documents == ((1, ("cv.json", "letter.json")),)
+    assert found.undetermined == (
+        f"cv/generated/{GRAFANA}/v1/cv.json",
+        f"cv/generated/{GRAFANA}/v1/letter.json",
+    )
+    assert "legacy package" in pd.render(result) and "UNDETERMINED" in pd.render(result)
+
+
+def test_a_legacy_version_with_a_markdown_answer_names_both(store: ProfileStore) -> None:
+    offer(store, GRAFANA, "Grafana", "Backend")
+    where = _legacy(store, GRAFANA, 1, manifest=LEGACY_MANIFEST)
+    (where / "answer.md").write_text("## Why us\nBecause.\n", encoding="utf-8")
+    found = by_id(pd.digest(store))[GRAFANA]
+    assert found.documents == ((1, ("answer.md", "cv.json", "letter.json")),)
+    assert "Why us" in found.sections
+
+
+def test_a_legacy_manifest_naming_another_offer_is_still_skipped(store: ProfileStore) -> None:
+    offer(store, GRAFANA, "Grafana", "Backend")
+    _legacy(store, GRAFANA, 1, manifest='{"offer_id": "other", "claims": []}')
+    result = pd.digest(store)
+    assert result.offers == ()
+    assert "not this directory" in result.skipped[0].reason
