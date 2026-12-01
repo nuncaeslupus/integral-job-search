@@ -1035,7 +1035,8 @@ def matches_aim(item: dict[str, str], phrases: Sequence[str]) -> bool:
     `title`, or of a card-sized list-row `text` as a weaker second tier (`aim_tier`),
     in any order — the AND a board applies to a query, so an unsteered board is
     narrowed the way a steered one narrows itself. `Aim`'s objection to a title
-    filter is to a *silent* one; the rows this removes are counted in `BoardOutcome.off_aim` and printed.
+    filter is to a *silent* one; the rows this removes are counted in
+    `BoardOutcome.off_aim` and printed.
 
     ponytail: whole words only, so "developers" does not match "developer" and
     "ingeniera" does not match "ingeniero"; stemming per language if that loses
