@@ -262,18 +262,22 @@ def test_record_open_application_does_not_overwrite_an_unreadable_record(tmp_pat
 _FORM = "Name\nWhy us?\nCV upload"
 
 
-@pytest.mark.parametrize("title", ["Open application", "Candidatura abierta", None, "Anything"])
-def test_the_hand_written_shape_is_refused_whatever_its_title(title: str | None) -> None:
-    with pytest.raises(OfferError, match="open_application"):
-        connect_manual(_FORM, title=title, company="Nimbus Ficticia", url=URL)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Barista\nMadrid\nFull time\nApply now",
+        "- Cocinero\n- Turno de noche\n- Valencia",
+        "Camarero/a\nBarcelona\nJornada completa\nIncorporacion inmediata",
+        "Mozo de almacen, Sevilla, contrato indefinido, jornada completa",
+    ],
+)
+def test_short_real_adverts_are_accepted_even_with_company_and_url(text: str) -> None:
+    assert connect_manual(text, company="Nimbus Ficticia", url=URL).kind == "advert"
 
 
-def test_real_adverts_and_bare_pastes_are_not_taken_for_a_form() -> None:
-    prose = "Warehouse Operative. Permanent night shifts, on-site only."
-    assert connect_manual(prose, company="Nimbus Ficticia", url=URL).kind == "advert"
-    # no employer or destination: nothing to convert it to, so it stays a paste
-    assert connect_manual(_FORM).kind == "advert"
-    assert connect_manual(_FORM, company="Nimbus Ficticia").kind == "advert"
+def test_the_form_shape_is_reported_not_refused() -> None:
+    offer = connect_manual(_FORM, title="Open application", company="Nimbus Ficticia", url=URL)
+    assert offer.kind == "advert"
 
 
 def test_a_store_holding_hand_written_records_names_them(tmp_path: Path) -> None:

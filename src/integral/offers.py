@@ -316,7 +316,8 @@ _SENTENCE_STOP = re.compile(r"[.!;](\s|$)")
 
 
 def is_hand_written_open_application(record: Offer | Mapping[str, Any]) -> bool:
-    """Whether `record` is a CV-to-an-employer typed in as an ordinary advert.
+    """Whether `record` looks like a CV-to-an-employer typed in as an ordinary advert
+    (a suspicion for reporting, never a reason to refuse a paste).
 
     The rule is about the record, never one title: an advert-kind record from the
     paste door (`source: manual`) that names an employer and a destination url
@@ -380,19 +381,12 @@ def connect_manual(
     every later stage a record with nothing to extract from — a loader raises
     when what it's given cannot become the thing it promises.
 
-    It also raises on a paste that is an application form's field list for a
-    named employer and url (`is_hand_written_open_application`): that is an open
-    application, which `open_application` records, not a vacancy.
+    It never refuses on the shape of the text: a short real advert can look like
+    a form's field list. `hand_written_open_applications` reports suspect stored
+    records instead; it does not block.
     """
     if not text.strip():
         raise OfferError("pasted text is empty or whitespace-only — nothing to connect")
-    if is_hand_written_open_application(
-        {"source": "manual", "company": company, "url": url, "text": text}
-    ):
-        raise OfferError(
-            "this text is an application form's fields, not an advert: record it with "
-            "offers.open_application(company, url, form_questions)"
-        )
     try:
         return Offer(
             id=compute_offer_id(text),

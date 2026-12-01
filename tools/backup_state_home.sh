@@ -69,15 +69,29 @@ if [ -L "$dir/.git" ] || { [ -e "$dir/.git" ] && [ ! -d "$dir/.git" ]; }; then
   exit 2
 fi
 
-# A backup that "succeeds" holding no data is worse than none (#676 F3). A symlink
-# is committed as a link, not its contents, and a nested repository is committed
-# as an empty gitlink, so either one means the candidate's files are not in the
-# commit: refuse and say which, rather than report success.
-hollow="$(find "$dir" -path "$dir/.git" -prune -o \( -type l -o -name .git \) -print -quit)"
+# A backup that "succeeds" holding no data is worse than none (#676 F3). A nested
+# repository is committed as an empty gitlink, and a symlink pointing OUTSIDE the
+# state home is committed as a link without its contents; both mean the candidate's
+# files are not in the commit, so refuse. A link resolving inside DIR (step 11's
+# `cv/generated/<slug>`) has its target in the commit already and is fine.
+hollow="$(find "$dir" -path "$dir/.git" -prune -o -name .git -print -quit)"
 if [ -n "$hollow" ]; then
-  echo "backup_state_home: $hollow is a symlink or a nested repository; its contents would not be in the backup; refusing" >&2
+  echo "backup_state_home: $hollow is a nested repository; its contents would not be in the backup; refusing" >&2
   exit 2
 fi
+for link in $(find "$dir" -path "$dir/.git" -prune -o -type l -print | tr ' ' '?'); do
+  link="$(printf '%s' "$link" | tr '?' ' ')"
+  if ! resolved="$(cd "$(dirname "$link")" && cd "$(readlink "$link")" 2>/dev/null && pwd -P)"; then
+    resolved="$(readlink -f "$link" 2>/dev/null || true)"
+  fi
+  case "$resolved" in
+    "$dir"/*) ;;
+    *)
+      echo "backup_state_home: symlink $link points outside $dir; its contents would not be in the backup; refusing" >&2
+      exit 2
+      ;;
+  esac
+done
 
 [ -d "$dir/.git" ] || git -C "$dir" init --quiet
 

@@ -470,7 +470,7 @@ def test_backup_expands_a_leading_tilde_like_the_python_resolver(tmp_path: Path)
     assert "profiles/p/a.json" in _git(state, "ls-files")
 
 
-def test_backup_refuses_a_symlinked_profiles_dir(tmp_path: Path) -> None:
+def test_backup_refuses_a_symlink_that_escapes_the_state_home(tmp_path: Path) -> None:
     """#676 F3: a link is committed as a link, so the data would not be in the commit."""
     home = tmp_path / "home"
     state = home / "state"
@@ -481,7 +481,7 @@ def test_backup_refuses_a_symlinked_profiles_dir(tmp_path: Path) -> None:
     (state / "profiles").symlink_to(real)
     done = _backup(state, home)
     assert done.returncode == 2
-    assert "symlink" in done.stderr
+    assert "outside" in done.stderr
     assert not (state / ".git").exists()
 
 
@@ -538,3 +538,17 @@ def test_no_warning_when_the_new_default_already_holds_profiles(
     (clean_env / "Library" / "Application Support" / APP_DIR / "profiles").mkdir(parents=True)
     candidate_root()
     assert not [w for w in recwarn if "old location" in str(w.message)]
+
+
+def test_backup_accepts_a_symlink_that_stays_inside_the_state_home(tmp_path: Path) -> None:
+    """Step 11's employer link, `cv/generated/<slug>`, points inside the state home."""
+    home = tmp_path / "home"
+    state = home / "state"
+    (state / "profiles" / "p" / "cv").mkdir(parents=True)
+    (state / "profiles" / "p" / "a.json").write_text("{}")
+    (state / "profiles" / "p" / "cv" / "generated").mkdir()
+    (state / "profiles" / "p" / "cv" / "generated" / "acme").symlink_to("../../a.json")
+    (state / "profiles" / "p" / "cv" / "generated" / "dirlink").symlink_to("..")
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    assert "profiles/p/a.json" in _git(state, "ls-files")
