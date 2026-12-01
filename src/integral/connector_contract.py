@@ -840,7 +840,7 @@ def requester_location_blocks(text: str) -> list[tuple[int, int]]:
         ):
             continue
         end = match.end()
-        if introduced_by in REQUESTER_OBJECT_KEYS:
+        if _key_spelling(introduced_by) in _REQUESTER_OBJECT_SPELLINGS:
             trail = _TRAILING_RUN.match(text, end, end + _RUN_WINDOW)
             end = trail.end() if trail else end
         spans.append(((lead.start() if lead else match.start()), end))

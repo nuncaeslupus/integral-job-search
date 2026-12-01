@@ -638,3 +638,20 @@ def test_a_dropped_match_does_not_leave_its_negation_behind() -> None:
     # survivor is not negated, so a single positive match cannot settle a
     # bipolar dimension.
     assert found is None
+
+
+def test_a_not_stated_score_records_why_absence_was_concluded_not_a_quote() -> None:
+    """#556: 0.0 may carry a reason in place of a span; nothing else may."""
+    ok = DimensionScore(
+        dimension="mission_alignment",
+        value=0.0,
+        absence="read the whole advert; no mission wording",
+        provenance="model",
+    )
+    assert ok.spans == []
+    with pytest.raises(ValueError, match="why absence"):
+        DimensionScore(dimension="mission_alignment", value=0.0, provenance="model")
+    with pytest.raises(ValueError, match="why absence"):
+        DimensionScore(dimension="m", value=0.0, absence=" ", provenance="model")
+    with pytest.raises(ValueError, match="at least 1 item"):
+        DimensionScore(dimension="m", value=0.5, absence="nothing", provenance="model")
