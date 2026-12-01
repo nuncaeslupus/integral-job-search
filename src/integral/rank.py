@@ -659,9 +659,13 @@ def rank(
     ranking_currency = weights_currency or currency
     require_priced_dimensions_ranked(dimensions, priced)
     require_pay_coherence(candidates, ranking_currency)
-    if ranking_currency is None:
+    held = weights or {}
+    if ranking_currency is None and not (
+        held.get("stated_part_worths") or held.get("stated_skipped")
+    ):
         # T246 O2: coherence just proved every pay point shares one band currency;
-        # report it rather than `None`.
+        # report it rather than `None`. Not when stated prices were skipped for want
+        # of a currency: the order never applied them, and naming one would imply it did.
         inferred = {c.pay.currency for c in candidates if c.salary_per_month is not None and c.pay}
         if len(inferred) == 1:
             ranking_currency = inferred.pop()
