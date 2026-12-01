@@ -33,8 +33,9 @@ import socket
 import time
 import urllib.error
 import urllib.request
+import zlib
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from email.message import Message
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urljoin, urlsplit
@@ -381,6 +382,47 @@ def space(robots: Policy, url: str, floor: float = REQUEST_FLOOR_SECONDS) -> Non
 # --------------------------------------------------------------------------- requests
 
 
+def _inflate(name: str, raw: bytes, max_bytes: int) -> bytes:
+    if name in ("gzip", "x-gzip", "deflate"):
+        try:
+            return zlib.decompressobj(47).decompress(raw, max_bytes + 1)  # zlib or gzip header
+        except zlib.error:
+            return zlib.decompressobj(-15).decompress(raw, max_bytes + 1)  # raw deflate
+    raise FetchRefused(f"Content-Encoding {name!r} is not read")
+
+
+def decoded(hop: Hop, max_bytes: int) -> Hop:
+    """The hop with an unrequested `Content-Encoding` undone (T332).
+
+    `Accept-Encoding: identity` is always sent, yet python.org answered gzip
+    anyway; undecoded, the bytes parsed as zero adverts and read as an empty
+    board. gzip/deflate are decoded, capped at
+    `max_bytes` after inflating; any other encoding raises `FetchRefused`, so
+    the failure is loud and never a clean zero.
+    """
+    names = [
+        n.strip().casefold()
+        for k, v in hop.headers.items()
+        if k.lower() == "content-encoding"
+        for n in v.split(",")
+        if n.strip()
+    ]
+    raw = hop.raw
+    for name in reversed([n for n in names if n != "identity"]):
+        try:
+            raw = _inflate(name, raw, max_bytes)
+        except FetchRefused:
+            raise
+        except (zlib.error, ValueError) as exc:
+            raise FetchRefused(f"{hop.url} answered Content-Encoding {name!r}: {exc}") from exc
+        if len(raw) > max_bytes:
+            raise BodyTooLarge(f"{hop.url} answered more than {max_bytes} bytes once decoded")
+    if not names:
+        return hop
+    headers = {k: v for k, v in hop.headers.items() if k.lower() != "content-encoding"}
+    return replace(hop, headers=headers, raw=raw)
+
+
 def _hop_target(url: str, hop: Hop) -> str | None:
     location = hop.headers.get("Location") or hop.headers.get("location")
     if hop.status in _REDIRECTS and location:
@@ -408,6 +450,7 @@ def fetch_policy(
             MAX_POLICY_BYTES,
         )
         _last_request_at[origin(url)] = _clock()
+        hop = decoded(hop, MAX_POLICY_BYTES)
         target = _hop_target(url, hop)
         if target is None:
             return hop
@@ -493,6 +536,7 @@ class Transport:
                 hop = self._send(method, url, sent, body, timeout, max_bytes)
             except ValueError as exc:  # http.client.InvalidURL: a URL it cannot send
                 raise FetchRefused(f"{url} cannot be requested: {exc}") from exc
+            hop = decoded(hop, max_bytes)
             target = _hop_target(url, hop)
             if target is None:
                 return hop

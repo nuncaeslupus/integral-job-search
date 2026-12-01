@@ -1640,7 +1640,11 @@ def _one_board(
     limit = min(room, board_room)
     requests_not_made = 0
     per_origin = employer_in_host(connector.list.url_pattern)
+    asked: set[str | None] = set()  # whose first page has been requested
+    past_the_end: set[str | None] = set()  # whose pages ran out (T331)
     for index, request in enumerate(requests):
+        if request.employer in past_the_end:
+            continue
         if added >= limit:
             if board_room < room:
                 requests_not_made = len(requests) - index
@@ -1706,11 +1710,20 @@ def _one_board(
             )
         # The site's own Crawl-delay, or the floor, between requests to one
         # host. An ATS host is dozens of boards (T144).
+        later_page = request.employer in asked
+        asked.add(request.employer)
         if steerable or request.method != "GET":
             space(robots, request.url)
             response = fetch(request)
         else:
             response = _list_of_the_day(store, request, at, fetch, robots)
+        if later_page and response.status == 404:
+            # T331. A board that holds 25 adverts at 25 a page answers 404 for
+            # page 2: that is the end of its pages, not a failed fetch, and page
+            # one's adverts stand. Only a 404 on a page after the first; a 5xx,
+            # a 429 or a timeout there is still a failure.
+            past_the_end.add(request.employer)
+            continue
         if response.error is None and response.status is not None and response.status >= 400:
             # An error page is a failed read, not a board that was reached and is empty.
             response = Response(response.status, response.body, error=f"HTTP {response.status}")
