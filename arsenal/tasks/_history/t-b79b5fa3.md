@@ -3,6 +3,7 @@ id: t-b79b5fa3
 title: "T278: An offer with no salary is ordered by nothing at L2, even with every priced dimension settled"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #555

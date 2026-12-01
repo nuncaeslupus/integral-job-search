@@ -87,13 +87,21 @@ class ExplanationError(Exception):
     """An explanation cannot be built from what was handed in."""
 
 
-def drivers_for(candidate: Candidate, weights: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+def drivers_for(
+    candidate: Candidate, weights: Mapping[str, Any] | None, currency: str | None = None
+) -> list[dict[str, Any]]:
     """This offer's §4.3 addends, each with the ad's own words for it.
 
     Sorted by the size of the contribution, largest first, then by name: the
     line that moved the total most is the one a reader is looking for, and ties
     resolve by something stable rather than by dict order.
+
+    Stated prices are only in force once resolved against a currency, and this
+    function is public, so it resolves them itself through `weights_for_currency`
+    (idempotent) against `currency`, the ranking's. Raw weights with no currency
+    given price no stated preference, as in `rank`.
     """
+    weights = weights_for_currency(weights, currency)
     priced = priced_dimensions(weights)
     stated = set(priced_by(weights)["stated"])
     found: list[dict[str, Any]] = []
@@ -146,7 +154,7 @@ def explain(
                 f"{offer_id} is on the frontier and is not among the candidates — the "
                 "ranking and the offers it was built from do not agree"
             )
-        found = drivers_for(candidate, weights)
+        found = drivers_for(candidate, weights, ranking.get("currency"))
         # A frontier offer can have no salary-equivalent total: `rank` withholds
         # one when the salary is missing or any priced dimension is unset, and
         # such an offer still ranks (it sorts last rather than being dropped).

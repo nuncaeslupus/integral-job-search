@@ -1305,6 +1305,14 @@ def dominance_violations(
                 "None if it was asked for none"
             )
         currency = None
+    elif "currency" in ranking and ranking["currency"] != currency:
+        # O6: the audit compares the currency it was given with the one the ranking
+        # publishes, rather than trusting it — a mismatch picks different stated prices.
+        raise RankingError(
+            f"the audit was given currency {currency!r} and the ranking publishes "
+            f"{ranking['currency']!r} — the signs would be read from prices the ranking "
+            "did not use"
+        )
     signs = dimension_signs(weights_for_currency(weights, currency))  # type: ignore[arg-type]
     published = list(ranking["pareto"])
     collapsed = dict(ranking["dominated"])

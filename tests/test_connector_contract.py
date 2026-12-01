@@ -34,6 +34,7 @@ from integral.connector_contract import (
     _FLAT_JSON_OBJECT,
     _LEADING_RUN,
     _PAIR,
+    _REQUESTER_OBJECT_SPELLINGS,
     _RUN_WINDOW,
     _RUN_WINDOW_CEILING,
     _SCALAR_KEY_SITE,
@@ -1592,7 +1593,16 @@ def _respellings(key: str) -> list[str]:
     doing. `customids` and `custom_ids` were not in any list, seeded nothing, and
     the audit's axis quietly dropped them — see `test_every_seeding_respelling_seeds`.
     """
-    return [key, key.upper(), key.capitalize(), *(f"{key[:1]}{sep}{key[1:]}" for sep in "_-.")]
+    return [
+        key,
+        key.lower(),
+        key.upper(),
+        key.capitalize(),
+        *(f"{key[:1]}{sep}{key[1:]}" for sep in "_-."),
+        # A separator at every position, not only after the first character, so
+        # `customids` and `custom_ids` are both representatives.
+        *(f"{key[:i]}_{key[i:]}" for i in range(1, len(key))),
+    ]
 
 
 def _seeding_vocabulary() -> list[str]:
@@ -1650,6 +1660,23 @@ def test_every_seeding_respelling_seeds() -> None:
             assert _seeds_a_block(spelling), (
                 f"{spelling!r} is {key!r} written differently and seeds nothing — "
                 "the predicate compares a raw string somewhere it should normalise"
+            )
+
+
+def test_every_requester_respelling_sweeps_its_trailing_run() -> None:
+    """The sweep's output, not the predicate's verdict: a respelt key redacts its city.
+
+    `requester_location_blocks` had a second, raw `in REQUESTER_OBJECT_KEYS`
+    test deciding the trailing run, so `custom_ids` seeded a block that stopped
+    short of the scalars written after it.
+    """
+    for key in REQUESTER_OBJECT_KEYS:
+        for spelling in _respellings(key):
+            text = f'{{"a":"b","{spelling}":{{"x":"y"}},"clientCity":"Barcelona"}}'
+            blocks = requester_location_blocks(text)
+            assert blocks, spelling
+            assert any(end >= text.index("Barcelona") + len("Barcelona") for _, end in blocks), (
+                f"{spelling!r} leaves its trailing run, and the city in it, unswept"
             )
 
 
@@ -1930,7 +1957,7 @@ def _unreached_trailing_keys() -> dict[str, list[str]]:
                 if not any(_is_address_bearing(k) for k, _ in _PAIR.findall(match.group(0))):
                     continue
                 lead = _LEADING_RUN.search(raw, max(0, match.start() - _RUN_WINDOW), match.start())
-                if (lead.group(3) if lead else "") in REQUESTER_OBJECT_KEYS:
+                if _key_spelling(lead.group(3) if lead else "") in _REQUESTER_OBJECT_SPELLINGS:
                     continue  # the trailing run does fire for these
                 trail = _TRAILING_RUN.match(raw, match.end(), match.end() + _RUN_WINDOW)
                 if trail and trail.group(0).strip():

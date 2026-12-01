@@ -736,3 +736,41 @@ def test_methods_4_2a_states_the_rungs_that_stated_tiers_holds() -> None:
     section = text.split("### 4.2a", 1)[1].split("\n### ", 1)[0]
     found = dict(re.findall(r"\b(slight|clear|strong) (\d+)\b", section))
     assert {k: float(v) for k, v in found.items()} == dict(STATED_TIERS)
+
+
+# -- #690: the audit compares currencies; drivers_for resolves stated weights --
+
+
+def test_the_audit_refuses_a_currency_the_ranking_did_not_publish() -> None:
+    offers = [
+        Candidate(
+            offer_id="A",
+            salary_per_month=3000.0,
+            pay=point_band(3000.0, "EUR"),
+            scores={"english_demand": 1.0},
+        ),
+    ]
+    claim = {"pareto": ["A"], "dominated": {}, "dimensions": ["english_demand"], "currency": "EUR"}
+    assert dominance_violations(claim, offers, None, "EUR") == 0
+    with pytest.raises(RankingError):
+        dominance_violations(claim, offers, None, "USD")
+
+
+def test_drivers_for_prices_a_stated_figure_from_raw_weights() -> None:
+    from integral.explain import drivers_for
+
+    raw = {
+        "stated_part_worths": {
+            "s": {"salary_equivalent_per_month": -800.0, "currency": "EUR"},
+            "t": {"salary_equivalent_per_month": 500.0, "currency": "USD"},
+        },
+    }
+    offer = Candidate(
+        offer_id="o",
+        salary_per_month=1.0,
+        pay=point_band(1.0, "EUR"),
+        scores={"s": 1.0, "t": 1.0},
+        spans={"s": ("stated words",), "t": ("other",)},
+    )
+    assert drivers_for(offer, raw) == []
+    assert [d["dimension"] for d in drivers_for(offer, raw, "EUR")] == ["s"]

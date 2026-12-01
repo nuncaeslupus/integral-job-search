@@ -277,3 +277,19 @@ def test_each_planted_violation_moves_the_evidence() -> None:
         "inversion": 1,
         "unknown_as_zero": 1,
     }
+
+
+def test_no_advert_publishes_a_salary_and_the_settled_dimensions_still_order() -> None:
+    """#555: with every priced dimension settled and no pay anywhere, not the id order."""
+    cands = [
+        cand("a", None, remote=0.0, commute=0.0),
+        cand("b", None, remote=1.0, commute=1.0),
+        cand("c", None, remote=1.0, commute=0.0),
+    ]
+    ranking = run(cands)
+    assert ranking["pareto"] == ["b", "c", "a"]
+    assert {o: ranking["order_basis"][o]["reading"] for o in "abc"} == dict.fromkeys(
+        "abc", "known_part"
+    )
+    assert ranking["unordered"] == []
+    assert audit(ranking, cands)["offers_ordered_by_id"] == 0

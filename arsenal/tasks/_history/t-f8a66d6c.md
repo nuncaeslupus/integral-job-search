@@ -3,6 +3,7 @@ id: t-f8a66d6c
 title: "T266: One half of the seeding vocabulary still compares raw, so a respelt requester key leaks its city"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #530
