@@ -285,6 +285,7 @@ def test_l1_orders_by_salary_because_that_is_what_l1_is() -> None:
     )
     assert ranking["level"] == "L1"
     assert ranking["pareto"] == ["sha256:bb", "sha256:aa"]
+    assert ranking["currency"] == "EUR"  # inferred from the points' bands, not None
 
 
 def test_the_audit_checks_the_frontier_against_every_candidate_not_only_its_peers() -> None:

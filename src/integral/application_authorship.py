@@ -27,6 +27,7 @@ from pathlib import Path
 from integral.claim_trace import paragraph_defects
 from integral.identity import ProfileStore
 from integral.profile import EvidenceLog
+from integral.voice import stored_preferences, violations
 
 AUTHORS = ("candidate", "edited", "assistant")
 # The trace of a version's documents, not a document (prior_documents skips it by this name).
@@ -180,6 +181,7 @@ def check_authorship(
             continue
         by_number.setdefault(int(head), []).append(cells)
     live: dict[str, tuple[str, str]] = {}
+    voice = stored_preferences(evidence) if evidence is not None else ()
     if evidence is not None:
         gone = evidence.suppressed_ids()
         live = {
@@ -218,6 +220,13 @@ def check_authorship(
                 for ev in ids:
                     if ev in live and _shared(live[ev][1], body) < EDITED_KEEPS:
                         defects.append(f"paragraph {n}: edited, but {ev} is not in it")
+        if author in ("edited", "assistant"):
+            # T147: the letter that ships is carta.md, so a stored voice preference
+            # binds every paragraph the candidate did not write word for word.
+            defects += [
+                f"paragraph {n}: breaks your voice preference: {pref.statement}"
+                for pref in violations(paragraphs[n - 1], voice)
+            ]
         if author in AUTHORS:
             # T146: a paragraph the candidate did not write word for word may assert only
             # what the words it cites say - an absence, or a number, needs its own source.

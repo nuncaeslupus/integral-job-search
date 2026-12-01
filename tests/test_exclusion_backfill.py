@@ -21,7 +21,7 @@ import pytest
 
 from integral import sourcing_exclusions as se
 from integral.candidate import CONSTRAINT_FIELD_NAMES
-from integral.identity import ProfileStore, create_profile
+from integral.identity import IdentityError, ProfileStore, create_profile
 from integral.sourcing_exclusions import (
     Exclusion,
     backfill_warning,
@@ -740,15 +740,25 @@ def test_a_refusal_in_an_unrelated_step_is_still_skipped(root: Path, kind: str) 
 
 
 @pytest.mark.parametrize(("step", "kind", "words", "recorded"), _LATER_STEP_REFUSALS)
-def test_a_reaction_to_one_advert_is_not_a_topic_refusal(
+def test_a_refusal_tied_to_one_advert_is_listed_and_recordable(
     root: Path, step: str, kind: str, words: str, recorded: tuple[str, str, tuple[str, ...]]
 ) -> None:
-    # The choice, pinned both ways: the same words, once about one advert (skipped:
-    # no `record` could close it) and once unattached (listed).
-    attached = _profile(root / "a", [_row(1, step, words, kind=kind, about=_OFFER_ABOUT)])
-    assert unrecorded_statements(attached) == ()
-    free = _profile(root / "b", [_row(1, step, words, kind=kind)])
-    assert [r.evidence_id for r in unrecorded_statements(free)] == ["ev-000001"]
+    store = _profile(root, [_row(1, step, words, kind=kind, about=_OFFER_ABOUT)])
+    assert [r.evidence_id for r in unrecorded_statements(store)] == ["ev-000001"]
+    about, quote, terms = recorded
+    record_exclusion(store, Exclusion(about=about, stated_at_cycle=1, words=quote, terms=terms))
+    assert unrecorded_statements(store) == ()
+
+
+def test_an_acknowledgement_closes_an_advert_tied_row_by_its_whole_text(root: Path) -> None:
+    words = "no me encaja este puesto, demasiado lejos"
+    store = _profile(root, [_row(1, "feedback", words, kind="statement", about=_OFFER_ABOUT)])
+    assert len(unrecorded_statements(store)) == 1
+    with pytest.raises(IdentityError):
+        se.record_acknowledgement(store, "ev-000001", "no me encaja")  # not the whole text
+    se.record_acknowledgement(store, "ev-000001", words)
+    assert unrecorded_statements(store) == ()
+    assert [r.evidence_id for r in se.acknowledged_statements(store)] == ["ev-000001"]
 
 
 def test_the_backfill_steps_are_the_ones_the_spec_declares() -> None:

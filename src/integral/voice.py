@@ -36,12 +36,11 @@ was meant as something else is the wrong preference silently governing every
 document. Re-record it with `python -m integral.voice record`, or retract it to
 dismiss it. Step 6's forced choices are `reaction` rows, so they never count.
 
-**A line with an invisible character is not trusted.** Whether a zero-width
-space stands for a space or for nothing is the matcher's guess, and a mix of
-both in one line defeats any fixed pair of readings. So under any enforceable
-preference an entry holding a `Default_Ignorable_Code_Point` or `Cf` character
-is left out and recorded as an omission ("contains invisible characters"), so
-the candidate can clean the source. Nothing is repaired.
+**An invisible character is read both ways.** Whether a zero-width character
+stands for a space or for nothing is the matcher's guess, so each run of them is
+tried as both and an entry is withheld only when a reading matches (recorded as
+an omission naming the preference). A line with more runs than the cap is
+withheld under every enforceable preference. Nothing is repaired.
 
 **`forbid` is a floor on what is caught, not a definition of the preference.**
 A paraphrase the patterns do not name gets through; the statement the candidate
@@ -219,6 +218,7 @@ def _quote_folds() -> dict[int, str]:
 # `Cf` (variation selectors and the Hangul fillers are `Mn` and `Lo`), and `Cf`
 # is not a subset of it (U+0600 ARABIC NUMBER SIGN is visible), so the rule uses
 # the union: anything either definition says may vanish.
+_DEFAULT_IGNORABLE_UNICODE = "15.0.0"  # pinned against `unicodedata.unidata_version` by a test
 _DEFAULT_IGNORABLE: tuple[tuple[int, int], ...] = (
     (0x00AD, 0x00AD),
     (0x034F, 0x034F),
@@ -229,6 +229,7 @@ _DEFAULT_IGNORABLE: tuple[tuple[int, int], ...] = (
     (0x200B, 0x200F),
     (0x202A, 0x202E),
     (0x2060, 0x206F),
+    (0x2800, 0x2800),  # BRAILLE PATTERN BLANK: not Default_Ignorable, but renders blank (T296 N3)
     (0x3164, 0x3164),
     (0xFE00, 0xFE0F),
     (0xFEFF, 0xFEFF),
@@ -249,10 +250,12 @@ def is_invisible(ch: str) -> bool:
 
 
 def contains_invisible(text: str) -> bool:
-    """Whether `text` holds an invisible character, raw or once NFKC has folded it."""
-    return any(is_invisible(ch) for ch in text) or any(
-        is_invisible(ch) for ch in unicodedata.normalize("NFKC", text)
-    )
+    """Whether `text` holds an invisible character.
+
+    Raw text only: under Unicode 15.0 NFKC never produces an invisible character
+    from a visible one (a test pins that), so the folded half was dead.
+    """
+    return any(is_invisible(ch) for ch in text)
 
 
 def _view(text: str) -> str:
@@ -359,23 +362,62 @@ def unreadable_preferences(log: EvidenceLog) -> tuple[VoiceUnreadable, ...]:
     )
 
 
+#: Runs of invisible characters tried as both a space and nothing: 2**cap readings.
+_MAX_INVISIBLE_RUNS = 8
+
+
+def _invisible_views(text: str) -> list[str] | None:
+    """Every reading of `text` with each run of invisible characters a space or nothing.
+
+    The runs are cut from the raw text, before any folding: a tag character is
+    invisible, but `_quote_folds` would turn U+E0027 into a visible apostrophe.
+    `None` when there are more runs than `_MAX_INVISIBLE_RUNS`: the caller fails closed.
+    """
+    runs: list[str | None] = []  # None marks one run of invisible characters
+    for ch in text:
+        if is_invisible(ch):
+            if not runs or runs[-1] is not None:
+                runs.append(None)
+        elif runs and runs[-1] is not None:
+            runs[-1] += ch
+        else:
+            runs.append(ch)
+    slots = runs.count(None)
+    if slots > _MAX_INVISIBLE_RUNS:
+        return None
+    views = []
+    for mask in range(1 << slots):
+        bit = 0
+        out = []
+        for part in runs:
+            if part is None:
+                out.append(" " if mask >> bit & 1 else "")
+                bit += 1
+            else:
+                out.append(part)
+        views.append(_view("".join(out)))
+    return views
+
+
 def violations(text: str, preferences: Iterable[VoicePreference]) -> list[VoicePreference]:
     """Which preferences `text` breaks. Advisory preferences never appear.
 
-    A line holding an invisible character breaks **every** enforceable
-    preference. Hiding a phrase takes a per-character choice (delete this one
-    inside a word, make that one a space between words), and no fixed set of
-    views covers every mix, so rather than guess which reading the candidate
-    would give it the line is not trusted. Fail-closed by construction: the
-    cost is a withheld entry, recorded as an omission, not a phrase let through.
+    Whether an invisible character stands for a space or for nothing is the
+    matcher's guess, so each run of them is read both ways (up to
+    `_MAX_INVISIBLE_RUNS` runs) and a preference is broken when **any** reading
+    matches. Past the cap no reading set is complete, so the line breaks every
+    enforceable preference: fail-closed, a withheld entry rather than a phrase
+    let through. A line whose invisible characters hide nothing is kept.
     """
-    invisible = contains_invisible(text)
-    view = _view(text)
+    views = _invisible_views(text) if contains_invisible(text) else [_view(text)]
     return [
         pref
         for pref in preferences
         if pref.forbid
-        and (invisible or any(_compile(pattern).search(view) for pattern in pref.forbid))
+        and (
+            views is None
+            or any(_compile(pattern).search(view) for pattern in pref.forbid for view in views)
+        )
     ]
 
 

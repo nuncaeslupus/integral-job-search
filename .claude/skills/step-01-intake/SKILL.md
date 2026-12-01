@@ -112,7 +112,7 @@ reporting rather than repairing (T97). Never acknowledge before saying.
 
 **Never:**
 
-- Never ask here for a legal name, an address, a telephone number, an identity number, a date of birth or a photograph — none improve a *search*. They are collected by step 11, for the document that actually needs them, when it needs them.
+- Never ask here for a legal name, an address, a telephone number, an identity number, a date of birth or a photograph — none improve a *search*. Step 11 collects the others, for the document that actually needs them, when it needs them. The photograph is never asked for: `import_document` takes one from the candidate's own CV when it can, and `ImportResult.photo` names the file (`cv/source/<doc>.photo.png`). **Say so when it is set** — "I found this picture in your CV; I would use it as the photo on the CV I make. Is that you?" — and if the candidate says no, delete that file. Step 11 uses a photo only from a file the candidate has been shown.
 - Never produce a document here — no PDF, no DOCX. A CV written before there is an advert to write it for is worse than what step 11 produces.
 
 ## Lead with the recommendation

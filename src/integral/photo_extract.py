@@ -10,6 +10,8 @@ The heuristic, and its stated ceiling:
 * look only at the raster images on **page 1**, ignoring soft masks and
   stencil masks (they are alpha channels, not pictures);
 * take the **largest by pixel area**;
+* refuse it when it is drawn across (at least `PAGE_COVER` of) the page: a
+  full-page background raster of a designed CV is not a photograph;
 * accept it only if its short side is at least `MIN_SHORT_SIDE` pixels and its
   width/height ratio lies in [`MIN_ASPECT`, `MAX_ASPECT`].
 
@@ -29,6 +31,7 @@ invented and the candidate is never asked for a file.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -37,6 +40,7 @@ from pathlib import Path
 MIN_SHORT_SIDE = 200
 MIN_ASPECT = 0.6
 MAX_ASPECT = 1.4
+PAGE_COVER = 0.9
 _TIMEOUT_SECONDS = 60
 
 
@@ -46,6 +50,8 @@ class _Listed:
     kind: str
     width: int
     height: int
+    # Drawn size in points (from pdfimages' ppi columns); None when not reported.
+    drawn: tuple[float, float] | None = None
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str] | None:
@@ -68,14 +74,31 @@ def _list_page_one(pdf: Path) -> list[_Listed] | None:
         if len(cells) < 5 or not cells[0].isdigit():
             continue
         try:
-            rows.append(_Listed(len(rows), cells[2], int(cells[3]), int(cells[4])))
+            width, height = int(cells[3]), int(cells[4])
+            drawn = None
+            if len(cells) > 13 and float(cells[12]) > 0 and float(cells[13]) > 0:
+                drawn = (width / float(cells[12]) * 72, height / float(cells[13]) * 72)
+            rows.append(_Listed(len(rows), cells[2], width, height, drawn))
         except ValueError:
             return None
     return rows
 
 
-def choose(rows: list[_Listed]) -> _Listed | None:
-    """The photo among the listed rows, or `None` (see the module docstring)."""
+def _page_one_size(pdf: Path) -> tuple[float, float] | None:
+    """Page 1's size in points, from `pdfinfo`; `None` when it cannot be read."""
+    done = _run(["pdfinfo", "-f", "1", "-l", "1", "--", str(pdf)])
+    if done is None:
+        return None
+    found = re.search(r"Page\s+1 size:\s+([\d.]+) x ([\d.]+) pts", done.stdout)
+    return (float(found.group(1)), float(found.group(2))) if found else None
+
+
+def choose(rows: list[_Listed], page: tuple[float, float] | None = None) -> _Listed | None:
+    """The photo among the listed rows, or `None` (see the module docstring).
+
+    `page` is page 1's size in points; with it, a largest image drawn across the
+    page is a background, not a photograph.
+    """
     pictures = [r for r in rows if r.kind == "image" and r.width > 0 and r.height > 0]
     if not pictures:
         return None
@@ -87,6 +110,13 @@ def choose(rows: list[_Listed]) -> _Listed | None:
         return None
     if not MIN_ASPECT <= best.width / best.height <= MAX_ASPECT:
         return None
+    if (
+        page is not None
+        and best.drawn is not None
+        and best.drawn[0] >= PAGE_COVER * page[0]
+        and best.drawn[1] >= PAGE_COVER * page[1]
+    ):
+        return None
     return best
 
 
@@ -95,7 +125,7 @@ def extract_photo(pdf: Path) -> bytes | None:
     rows = _list_page_one(pdf)
     if not rows:
         return None
-    best = choose(rows)
+    best = choose(rows, _page_one_size(pdf))
     if best is None:
         return None
     try:
