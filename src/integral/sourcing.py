@@ -1812,6 +1812,7 @@ def _one_board(
                 # detail page is not fetched and spends none of the budget.
                 out_of_reach += 1
                 continue
+            list_only = False  # kept on the list row's text: a teaser, perhaps
             if connector.detail is not None and detail_url and not _already_stored(store, offer):
                 # The connector says the rest of the advert is on its own page.
                 # A row the list cannot complete needs it; a row that completes
@@ -1819,6 +1820,12 @@ def _one_board(
                 # still gets it, so the stored text is the advert and not the
                 # teaser. Six installed connectors declare `text` only under
                 # `detail:` and produced zero offers while nothing fetched it.
+                #
+                # The budget is spent in the board's own order, complete rows
+                # included: which rows need their page is known only once each
+                # is built, and the ceiling spans pages, so a row cannot wait
+                # for ones not yet read. A complete row that loses the budget
+                # is kept on its list text and counted in `list_text_only`.
                 needed = offer is None
                 detail_needed += needed
                 origin = _origin(detail_url)
@@ -1828,7 +1835,7 @@ def _one_board(
                     if needed:
                         unopened += 1
                         continue
-                    list_text_only += 1
+                    list_only = True
                 elif origin not in refused_origins and _may_fetch(robots, detail_url):
                     space(robots, detail_url)
                     detail_fetched += 1
@@ -1836,20 +1843,30 @@ def _one_board(
                     if refusal is not None:
                         refused_origins[origin] = f"{refusal}, on an advert page ({detail_url})"
                     elif fields:
-                        offer, why = _offer_from(connector, item, fields, url=detail_url)
-                    if not needed and not fields:
-                        list_text_only += 1
-                    if (
+                        merged, merged_why = _offer_from(connector, item, fields, url=detail_url)
+                        if merged is not None or needed:
+                            offer, why = merged, merged_why
+                        else:
+                            # The page's fields spoil an offer the list row built.
+                            list_only = True
+                    no_text = (
                         refusal is None
                         and fields is not None
                         and "text" not in fields
                         and _detail_declares_text(connector)
-                    ):
+                    )
+                    if not needed and (not fields or no_text):
+                        list_only = True
+                    if no_text:
                         # T234. A 200 page, parsed, with no body where the
                         # connector says one is: counted and printed per board.
                         empty_detail += 1
                 elif not needed:
-                    list_text_only += 1
+                    list_only = True
+                if origin in refused_origins:
+                    # The host refused, on this row's page or an earlier one's:
+                    # the board says so even when this row was complete.
+                    refused = refused or refused_origins[origin]
                 if needed and origin in refused_origins:
                     # T174: the host refused, not the row — so it is unread,
                     # never "dropped" as a connector that produced no text.
@@ -1858,7 +1875,6 @@ def _one_board(
                     # `_unrealized_rows` bucket, and a board whose every row
                     # landed here still read as having built an offer.
                     refused_rows += 1
-                    refused = refused or refused_origins[origin]
                     continue
             if offer is None:
                 dropped += 1
@@ -1893,6 +1909,7 @@ def _one_board(
             collected.append(outcome.duplicate_of or offer.id)
             if outcome.added_as_new:
                 added += 1
+                list_text_only += list_only
         _record_fetch(
             store,
             connector=package.name,

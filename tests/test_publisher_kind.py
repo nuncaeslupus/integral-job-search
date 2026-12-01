@@ -146,6 +146,47 @@ def test_a_negated_cue_is_not_a_cue(text: str) -> None:
     assert pk.publisher_kind(text) == "unknown"
 
 
+# A negation ends at a comma unless the cue sits inside the list it negates.
+COMMA_AFTER_NEGATION = [
+    ("consultancy", "No English, you will work at the end client or remotely"),
+    ("consultancy", "Sin inglés, tú también trabajarás en cliente final o en remoto"),
+    ("consultancy", "Sense anglès, tu també treballaràs a client final o en remot"),
+    ("agency", "No experience needed, staffing agency seeks loaders or drivers"),
+    ("agency", "Sin experiencia previa, ETT líder busca mozos o carretilleros"),
+    ("agency", "Sense experiència prèvia, ETT líder busca mossos o carretillers"),
+    ("unknown", "Sin experiencia, ni ETT ni intermediarios"),
+]
+# "client" as a modifier, a possessive or a collaborator is not a placement.
+NOT_A_PLACEMENT = [
+    "Working for a client focused team",
+    "Joining our client focused team",
+    "Our client focused approach",
+    "A role for our client's success",
+    "Para el éxito de nuestro cliente",
+    "Per a l'èxit del nostre client",
+    "Work with the client to gather requirements",
+    "Trabajarás con el cliente para recoger requisitos",
+    "Treballaràs amb el client per recollir requisits",
+    "You don't work with a client, you build the product",
+    "Doesn't place you at a client: we are not a staffing agency",
+]
+
+
+@pytest.mark.parametrize(("kind", "text"), COMMA_AFTER_NEGATION)
+def test_a_negation_crosses_a_comma_only_when_the_cue_is_in_its_list(kind: str, text: str) -> None:
+    assert pk.publisher_kind(text) == kind
+
+
+@pytest.mark.parametrize("text", NOT_A_PLACEMENT)
+def test_a_modifier_a_possessive_or_a_collaborator_is_not_a_placement(text: str) -> None:
+    assert pk.publisher_kind(text) == "unknown"
+
+
+@pytest.mark.parametrize("text", ["Placed with the end client", "Working at our client's site"])
+def test_a_placement_with_the_end_client_still_reads_consultancy(text: str) -> None:
+    assert pk.publisher_kind(text) == "consultancy"
+
+
 # --- the run line ----------------------------------------------------------
 
 AT = "2026-01-01T00:00:00+00:00"

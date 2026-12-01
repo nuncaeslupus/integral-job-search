@@ -38,6 +38,12 @@ anyone remembering to list it:
 * **Undetermined is not zero.** A document line the manifest does not trace (a
   hand-written ``carta.md``) may carry an episode nothing records, so such a version
   reports its episodes as undetermined, naming the files.
+* **A package written before the current manifest schema is read as legacy, not
+  skipped.** A version with no ``manifest.json`` but a ``cv.json`` / ``letter.json``, or whose
+  manifest is a JSON object that is not the current schema (``claims: [{claim, source}]``),
+  names those JSON files as its documents beside any ``*.md``, is marked legacy, and reports
+  its episodes as undetermined: its lines carry no ``entry_index`` into ``cv/master.json``,
+  and the stored package is never rewritten into the current schema.
 * **A distinguishing section is a heading of level 2 or deeper in a version's
   documents that is not one of ``generate``'s own headings.** Fenced code is not a
   heading. This is a proxy for "framing worth a look" and is only a pointer: read the
@@ -66,6 +72,7 @@ _VERSION = re.compile(r"v([1-9][0-9]*)")
 _HEADING = re.compile(r"^(#{2,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 _FENCE = re.compile(r"^[ \t]*(```|~~~)")
 _SNIPPET = 70
+_LEGACY_DOCUMENTS = ("cv.json", "letter.json")  # the earlier generator's documents
 # What a read can raise. `ValueError` is `ValidationError` and `UnicodeDecodeError` both;
 # `ProfileLeak` is a symlink out of the tree, which must be reported, not crash the digest.
 _READ_ERRORS = (IdentityError, ProfileLeak, OSError, ValueError, RecursionError)
@@ -98,6 +105,7 @@ class OfferDigest:
     sections: tuple[str, ...]
     cited_episodes: tuple[CitedEpisode, ...]
     undetermined: tuple[str, ...]  # documents carrying lines no manifest claim traces
+    legacy: tuple[int, ...] = ()  # versions written before the current manifest schema
 
 
 @dataclass(frozen=True)
@@ -115,6 +123,35 @@ class _Acc:
     sections: set[str] = field(default_factory=set)
     episode_texts: set[str] = field(default_factory=set)
     undetermined: set[str] = field(default_factory=set)
+    legacy: set[int] = field(default_factory=set)
+
+
+def _legacy_manifest(raw: str | None, offer_id: str, number: int) -> bool | str:
+    """Is this a legacy package's manifest? `True`, `False` (not legacy), or why it is refused.
+
+    `None` is a manifest that is absent. A present one is legacy when it is a JSON object whose
+    `claims` (if any) are `{claim, ...}` objects and whose `offer_id` and `version` (if any)
+    name this directory; anything else is a damaged manifest, reported as such.
+    """
+    if raw is None:
+        return True
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return False
+    if not isinstance(body, dict):
+        return False
+    claims = body.get("claims", [])
+    if not isinstance(claims, list) or not all(
+        isinstance(c, dict) and "claim" in c for c in claims
+    ):
+        return False
+    named = body.get("offer_id", offer_id)
+    if not isinstance(named, str) or not isinstance(body.get("version", number), int):
+        return False
+    if (named, body.get("version", number)) != (offer_id, number):
+        return f"names offer {named!r} v{body.get('version')}, not this directory"
+    return True
 
 
 def headings(text: str) -> list[str]:
@@ -158,12 +195,26 @@ def _read_version(
     """Fold one version into `acc`, or report why it cannot be."""
     where = f"cv/generated/{offer_id}/v{number}"
     parts = ("cv", "generated", offer_id, f"v{number}")
+    manifest: Manifest | None = None
     try:
-        manifest = Manifest.model_validate_json(store.read_text(*parts, "manifest.json"))
+        manifest_exists = store.exists(*parts, "manifest.json")
+        raw = store.read_text(*parts, "manifest.json") if manifest_exists else None
+        legacy_files = [n for n in _LEGACY_DOCUMENTS if store.exists(*parts, n)]
+        try:
+            manifest = Manifest.model_validate_json(raw) if raw is not None else None
+        except ValueError:
+            legacy = _legacy_manifest(raw, offer_id, number)
+            if isinstance(legacy, str):
+                skipped.append(Skipped(f"{where}/manifest.json", legacy))
+                return
+            if not legacy:
+                raise
+        if manifest is None and not (raw is not None or legacy_files):
+            store.read_text(*parts, "manifest.json")  # absent, no legacy document: report it
     except _READ_ERRORS as exc:
         skipped.append(Skipped(f"{where}/manifest.json", f"{type(exc).__name__}: {exc}"))
         return
-    if (manifest.offer_id, manifest.version) != (offer_id, number):
+    if manifest is not None and (manifest.offer_id, manifest.version) != (offer_id, number):
         # The directory name must not be able to redirect the digest at a
         # manifest that is about something else.
         skipped.append(
@@ -181,12 +232,14 @@ def _read_version(
                 raise ValueError(f"names offer {approvals.offer_id!r} v{approvals.version}")
             approved = [a.text for a in approvals.episodes]
         names = sorted(p.name for p in store.path(*parts).glob("*.md") if p.name != TRACE_FILE)
+        if manifest is None:
+            names = sorted({*names, *legacy_files})
         unread = sorted(
             p.name
             for p in store.path(*parts).iterdir()
             if p.is_file() and not p.name.endswith(".md") and p.suffix.lower() != ".json"
         )
-        texts = {name: store.read_text(*parts, name) for name in names}
+        texts = {name: store.read_text(*parts, name) for name in names if name.endswith(".md")}
     except _READ_ERRORS as exc:
         skipped.append(Skipped(where, f"{type(exc).__name__}: {exc}"))
         return
@@ -194,15 +247,21 @@ def _read_version(
         skipped.append(Skipped(where, "no document (*.md other than the trace file) is present"))
         return
     for name, text in texts.items():
-        traced = {c.text.strip() for c in manifest.claims if c.document == name}
-        if any(line not in traced for line in _claim_lines(text)):
+        traced = (
+            {c.text.strip() for c in manifest.claims if c.document == name} if manifest else set()
+        )
+        if manifest is None or any(line not in traced for line in _claim_lines(text)):
             acc.undetermined.add(f"{where}/{name}")
         acc.sections.update(h for h in headings(text) if h not in STANDARD_SECTIONS)
+    if manifest is None:
+        acc.legacy.add(number)
+        acc.undetermined.update(f"{where}/{n}" for n in names if n not in texts)
     acc.versions.append(number)
     acc.documents[number] = tuple(names)
     if unread:
         acc.unread_files[number] = tuple(unread)
-    acc.episode_texts |= {c.text.strip() for c in manifest.claims if c.section == "episodes"}
+    if manifest is not None:
+        acc.episode_texts |= {c.text.strip() for c in manifest.claims if c.section == "episodes"}
     acc.episode_texts |= {t.strip() for t in approved}
 
 
@@ -267,6 +326,7 @@ def digest(store: ProfileStore) -> Digest:
                 sections=tuple(sorted(acc.sections)),
                 cited_episodes=cited,
                 undetermined=tuple(sorted(acc.undetermined)),
+                legacy=tuple(sorted(acc.legacy)),
             )
         )
     return Digest(tuple(offers), tuple(skipped), len(stories))
@@ -289,6 +349,9 @@ def render(result: Digest) -> str:
         lines.extend(
             f"    v{n} also holds, not read: {', '.join(names)}" for n, names in offer.unread_files
         )
+        if offer.legacy:
+            legacy = ", ".join(f"v{n}" for n in offer.legacy)
+            lines.append(f"  legacy package (written before the current manifest schema): {legacy}")
         lines.append(f"  sections beyond the standard set: {', '.join(offer.sections) or 'none'}")
         count = len(offer.cited_episodes)
         if offer.undetermined:
@@ -323,6 +386,7 @@ def as_json(result: Digest) -> dict[str, Any]:
                     {"text": e.text, "story_id": e.story_id} for e in o.cited_episodes
                 ],
                 "undetermined": list(o.undetermined),
+                "legacy": [f"v{n}" for n in o.legacy],
             }
             for o in result.offers
         ],

@@ -3,6 +3,7 @@ id: t-41dfc5c1
 title: "Close the publisher-kind leftovers from #982"
 label: "publisher kind leftovers 2"
 priority: 5
+status: merged
 ---
 
 Review leftovers from #982, batched per policy G after its second review round (report on #982, round 2).
