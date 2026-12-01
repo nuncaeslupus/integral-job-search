@@ -606,7 +606,9 @@ def read_active_handle(root: Path, *, session_id: str | None) -> Handle | None:
     marker = active_marker(root, session_id)
     try:
         payload = json.loads(marker.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+    except (OSError, ValueError):
+        # ValueError covers JSONDecodeError and UnicodeDecodeError: a marker
+        # that cannot be decoded is no marker, never a crash that exits 1.
         return None
     if not isinstance(payload, dict) or payload.get("session_id") != session_id:
         return None
@@ -964,6 +966,18 @@ def guard_tool_call(
 
 
 def hook_main(stdin_text: str, *, root: Path | None = None) -> tuple[int, str]:
+    """Judge one call; any exception while judging it fails closed with exit 2.
+
+    An uncaught exception exits 1, which a PreToolUse hook treats as
+    non-blocking, so the call it was meant to judge would proceed.
+    """
+    try:
+        return _judge_hook_call(stdin_text, root=root)
+    except Exception as exc:
+        return 2, f"profile guard refused this call — could not judge it ({type(exc).__name__})"
+
+
+def _judge_hook_call(stdin_text: str, *, root: Path | None = None) -> tuple[int, str]:
     """The `PreToolUse` hook body: JSON in, (exit code, message) out.
 
     Exit 2 is Claude Code's "block this call and tell the model why"; 0 lets it
