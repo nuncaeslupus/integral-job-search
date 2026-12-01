@@ -794,12 +794,12 @@ def statement_steps() -> tuple[str, ...]:
     return tuple(step.id for step in load_steps().steps if step.states_refusals)
 
 
-#: T220: a row about **one** advert is not listed. "This one is a bank, no" is a
-#: reaction to that advert, not a topic, and no `record` can honestly cover it nor
-#: an acknowledgement close it (it carries no non-topic dimension), so listing it
-#: would keep the backfill from ever reaching exit 0. The ceiling is the mirror: a
-#: topic refusal the candidate attached to an advert is not seen — ask for it as its
-#: own statement. Rows with no `about` (and any other subject kind) are listed.
+#: T289: a row about **one** advert is listed like any other. The writers for steps
+#: 5 and 10 always tag the advert, so a topic refusal given as a rejection reason
+#: ("no me enseñéis más bancos") would otherwise never be seen. `record` can cover
+#: it; and since most rejection reasons carry a refusal cue and no dimension, an
+#: acknowledgement closes an advert-tied row by its whole text (`refusal`), so
+#: listing them cannot keep the backfill from exiting 0.
 _SINGLE_ADVERT = "offer"
 
 #: A refusal in ES/EN/CA, matched on folded text. Deliberately broad: a row it
@@ -918,6 +918,10 @@ class Acknowledgement(Strict):
         return self
 
 
+def _is_about_one_advert(row: EvidenceRow) -> bool:
+    return row.about is not None and row.about.kind == _SINGLE_ADVERT
+
+
 def refusal(ack: Acknowledgement, row: EvidenceRow) -> str | None:
     """Why `ack` does not close `row`, or `None` when it does.
 
@@ -929,7 +933,8 @@ def refusal(ack: Acknowledgement, row: EvidenceRow) -> str | None:
     - the hash is the row's current text's;
     - the row carries exactly one dimension, and it is in
       `acknowledgeable_dimensions()`: untagged rows (the bare topic list),
-      pinned-tagged rows, topic dimensions and two-tag rows stay listed.
+      pinned-tagged rows, topic dimensions and two-tag rows stay listed;
+    - a row about one advert with no dimension (T289) is closed by the first two.
     """
     if ack.evidence_id != row.id:
         return f"it names {ack.evidence_id}, not {row.id}"
@@ -937,6 +942,8 @@ def refusal(ack: Acknowledgement, row: EvidenceRow) -> str | None:
         return "its words are not the row's whole text"
     if ack.text_sha256 != _text_sha256(row.text):
         return "the row's text has changed since it was acknowledged"
+    if _is_about_one_advert(row) and not row.dimensions:
+        return None  # an advert reaction carries no dimension; the whole text is the condition
     if len(row.dimensions) != 1:
         return (
             f"the row names {len(row.dimensions)} dimensions, not exactly one — "
@@ -976,8 +983,6 @@ def _listed_rows(store: ProfileStore) -> list[EvidenceRow]:
     listed: list[EvidenceRow] = []
     for row in EvidenceLog(store).effective_rows():
         if row.step not in steps:
-            continue
-        if row.about is not None and row.about.kind == _SINGLE_ADVERT:
             continue
         # A row stating one of T24's pinned fields (salary, location, relocation, …)
         # is never a topic: step 2 writes one per field on every profile, `source()`

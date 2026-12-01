@@ -3,6 +3,7 @@ id: t-abb85fe3
 title: "T288: T183 follow-up: full-page background raster passes the photo floors; veto flow not wired"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #664

@@ -23,7 +23,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 STENCIL = -1  # third tuple element: an /ImageMask stencil rather than a picture
 
 
-def _pdf(pages: list[list[tuple[int, int, int]]]) -> bytes:
+def _pdf(pages: list[list[tuple[int, int, int]]], full_page: bool = False) -> bytes:
     """Pages of (width, height, smask_side) images; 0 = no soft mask, STENCIL = ImageMask."""
     objs: list[bytes] = []
 
@@ -69,7 +69,8 @@ def _pdf(pages: list[list[tuple[int, int, int]]]) -> bytes:
                 + b"\nendstream"
             )
             xobjs.append(b"/Im%d %d 0 R" % (n, oid))
-            drawing += b"q 100 0 0 100 10 10 cm /Im%d Do Q\n" % n
+            size = b"595 0 0 842 0 0" if full_page else b"100 0 0 100 10 10"
+            drawing += b"q %s cm /Im%d Do Q\n" % (size, n)
         content = add(b"<< /Length %d >>\nstream\n" % len(drawing) + drawing + b"endstream")
         page_ids.append(
             add(
@@ -93,9 +94,11 @@ def _pdf(pages: list[list[tuple[int, int, int]]]) -> bytes:
     return out
 
 
-def _write(tmp_path: Path, name: str, pages: list[list[tuple[int, int, int]]]) -> Path:
+def _write(
+    tmp_path: Path, name: str, pages: list[list[tuple[int, int, int]]], full_page: bool = False
+) -> Path:
     path = tmp_path / name
-    path.write_bytes(_pdf(pages))
+    path.write_bytes(_pdf(pages, full_page))
     return path
 
 
@@ -226,3 +229,10 @@ def test_intake_stores_the_photo_beside_the_source_and_reports_it(
 def _store(tmp_path: Path) -> ProfileStore:
     identity = create_profile(tmp_path / "profiles", "Ana Probe", handle="ana-probe")
     return ProfileStore(tmp_path / "profiles", identity.handle)
+
+
+def test_a_full_page_background_raster_is_not_the_photo(tmp_path: Path) -> None:
+    background = _write(tmp_path, "bg.pdf", [[(1240, 1754, 0)]], full_page=True)
+    assert extract_photo(background) is None
+    # the same pixels drawn at photo size are still a photo
+    assert extract_photo(_write(tmp_path, "ok.pdf", [[(1240, 1754, 0)]])) is not None

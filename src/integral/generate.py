@@ -283,8 +283,8 @@ def _voice_filter(
                 entry_index=index,
                 text=text,
                 reason=(
-                    "voice preference: contains invisible characters, which cannot be "
-                    "checked against: "
+                    "voice preference: matches once its invisible characters are read "
+                    "as a space or as nothing: "
                     if contains_invisible(text)
                     else "voice preference: "
                 )

@@ -661,3 +661,44 @@ def test_the_notice_travels_with_the_approval_payload(store: ProfileStore) -> No
     )
     assert payload.voice_notice.startswith("7 stored, 0 applied, 7 unreadable:")
     assert read_payload(store, "o", 1).voice_notice == payload.voice_notice
+
+
+# ---------------------------------------------------------------------------
+# T296: invisible characters withhold only what a reading matches
+
+
+def test_an_invisible_character_that_hides_nothing_is_not_withheld(store: ProfileStore) -> None:
+    author = [record(EvidenceLog(store), ENFORCEABLE[2][0], ENFORCEABLE[2][1], at=AT)]
+    persian = "می‌خواهم کار کنم"  # ZWNJ inside ordinary Persian
+    emoji = "Team \U0001f469‍\U0001f4bb lead"  # woman technologist: ZWJ sequence
+    assert not violations(persian, author)
+    assert not violations(emoji, author)
+    assert violations("I‍ automated it", author)
+
+
+def test_too_many_invisible_runs_fail_closed(store: ProfileStore) -> None:
+    author = [record(EvidenceLog(store), ENFORCEABLE[2][0], ENFORCEABLE[2][1], at=AT)]
+    many = "​".join("abcdefghijkl")
+    assert violations(many, author)
+
+
+def test_braille_blank_is_invisible_and_cannot_hide_a_phrase(store: ProfileStore) -> None:
+    author = [record(EvidenceLog(store), ENFORCEABLE[2][0], ENFORCEABLE[2][1], at=AT)]
+    assert is_invisible("⠀")
+    assert violations("I⠀automated it", author)
+
+
+def test_the_vendored_ignorable_table_matches_this_pythons_unicode() -> None:
+    from integral.voice import _DEFAULT_IGNORABLE_UNICODE
+
+    assert unicodedata.unidata_version == _DEFAULT_IGNORABLE_UNICODE
+
+
+def test_nfkc_never_makes_an_invisible_character_from_a_visible_one() -> None:
+    made = [
+        hex(c)
+        for c in range(sys.maxunicode + 1)
+        if not is_invisible(chr(c))
+        and any(is_invisible(x) for x in unicodedata.normalize("NFKC", chr(c)))
+    ]
+    assert not made, made

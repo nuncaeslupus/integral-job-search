@@ -335,3 +335,21 @@ def test_skill_names_the_identifiers_the_code_checks() -> None:
     for fn in ("harvest_draft", "check_package"):
         assert f"integral.application_authorship.{fn}" in text
         assert callable(getattr(aa, fn))
+
+
+def test_a_voice_preference_binds_the_assistant_and_edited_paragraphs_of_carta(
+    store: ProfileStore,
+) -> None:
+    from integral.voice import record
+
+    ids = harvest_draft(store, DRAFT, recorded_at="t")
+    assert check(store, LETTER, good(ids)).ok
+    record(EvidenceLog(store), "No 'estimats'.", (r"\bestimats\b",), at="2026-01-01")
+    report = check(store, LETTER, good(ids))  # paragraph 1 is the assistant's
+    assert any("paragraph 1" in d and "voice preference" in d for d in report.defects)
+    record(EvidenceLog(store), "No 'recordo'.", (r"\brecordo\b",), at="2026-01-01")
+    report = check(store, LETTER, good(ids))  # paragraph 4 is edited
+    assert any("paragraph 4" in d and "voice preference" in d for d in report.defects)
+    # the candidate's own words are not filtered
+    record(EvidenceLog(store), "No 'biaix'.", (r"\bbiaix\b",), at="2026-01-01")
+    assert not any("paragraph 3" in d for d in check(store, LETTER, good(ids)).defects)
