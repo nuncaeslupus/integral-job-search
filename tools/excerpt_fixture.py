@@ -91,18 +91,48 @@ def excerpt_body(inner: str) -> str | None:
     kept: list[str] = []
     running = 0
     took_list = False
+    cut = False
     for child in _CHILD.finditer(inner):
         html = child.group(0)
         if running < BODY_CHARS:
             kept.append(html)
             running += len(visible(html))
         elif child.group(1).lower() == "ul" and not took_list:
-            items = _ITEM.findall(html)[:BODY_LIST_ITEMS]
-            kept.append("<ul>" + "".join(items) + "</ul>")
+            all_items = _ITEM.findall(html)
+            kept.append("<ul>" + "".join(all_items[:BODY_LIST_ITEMS]) + "</ul>")
             took_list = True
-    if not kept or (running <= BODY_CHARS and not took_list):
+            cut = cut or len(all_items) > BODY_LIST_ITEMS
+        else:
+            cut = True
+    # The marker says "truncated", so it is written only over a body that lost
+    # something; a single long `<p>` kept whole is not an excerpt of anything.
+    if not kept or not cut:
         return None
     return "\n" + "\n".join([*kept, MARKER]) + "\n"
+
+
+def _after_text_spans(raw: str, label: str) -> list[tuple[int, int, str]]:
+    """(start, end, inner) for each `<div>` whose previous element's text is `label`.
+
+    The raw-bytes twin of `after_text` (see `FieldSelector`): the label is the
+    whole text of the element right before the `<div>`, so a class on the `<div>`
+    — which is why `after_text` exists — is not needed to find it.
+    """
+    words = r"\s+".join(re.escape(word) for word in label.split())
+    found = []
+    pattern = rf"<(\w+)\b[^>]*>\s*{words}\s*</\1>\s*<div(?=[\s>])[^>]*>"
+    for match in re.finditer(pattern, raw):
+        close = raw.find("</div>", match.end())
+        if close != -1:
+            found.append((match.end(), close, raw[match.end() : close]))
+    return found
+
+
+def _locate(raw: str, after_text: str | None, classes: list[str]) -> list[tuple[int, int, str]]:
+    """The field's container spans, by its anchor label if it has one, else its class."""
+    if after_text is not None:
+        return _after_text_spans(raw, after_text)
+    return _spans(raw, classes[0])
 
 
 def excerpt_package(package: Path) -> dict[str, int]:
@@ -121,9 +151,8 @@ def excerpt_package(package: Path) -> dict[str, int]:
         if not path.exists() or field is None:
             continue
         classes = _CLASS.findall(field.css)
-        if not classes:
+        if field.after_text is None and not classes:
             raise SystemExit(f"{filename}: {field.css!r} names no class to locate in the raw bytes")
-        css_class = classes[0]
         # newline="" — not read_text(). Universal-newline translation turns a
         # server's CRLF into LF on the way in, so a round-trip through
         # read_text/write_text silently rewrites every line ending in the file.
@@ -134,7 +163,7 @@ def excerpt_package(package: Path) -> dict[str, int]:
             raw = handle.read()
         count = 0
         # Right to left, so each replacement leaves earlier offsets valid.
-        for start, end, inner in reversed(_spans(raw, css_class)):
+        for start, end, inner in reversed(_locate(raw, field.after_text, classes)):
             replacement = rewrite(inner)
             if replacement is None:
                 continue

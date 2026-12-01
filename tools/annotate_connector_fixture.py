@@ -47,8 +47,23 @@ def norm(value: str) -> str:
     return WS.sub(" ", value).strip()
 
 
-def extract(node: Any, css: str, attr: str | None) -> str | None:
-    match = node.select_one(css)
+def _after_text_match(node: Any, css: str, label: str) -> Any:
+    """First `css` match whose previous *element* sibling's text is `label`.
+
+    `after_text` is part of the field's selector (`FieldSelector.after_text`);
+    reading `css` alone annotates the wrong node, e.g. the page's first `div`.
+    """
+    for candidate in node.select(css):
+        previous = candidate.find_previous_sibling()
+        if previous is not None and norm(previous.get_text(" ")) == label:
+            return candidate
+    return None
+
+
+def extract(node: Any, css: str, attr: str | None, after_text: str | None = None) -> str | None:
+    match = (
+        _after_text_match(node, css, after_text) if after_text is not None else node.select_one(css)
+    )
     if match is None:
         return None
     value = match.get(attr, "") if attr else match.get_text(" ")
@@ -64,7 +79,7 @@ def annotate(package: Path) -> dict[str, Any]:
         row = {
             name: value
             for name, spec in connector.list.fields.items()
-            if (value := extract(card, spec.css, spec.attr)) is not None
+            if (value := extract(card, spec.css, spec.attr, spec.after_text)) is not None
         }
         items.append(row)
 
@@ -75,7 +90,7 @@ def annotate(package: Path) -> dict[str, Any]:
         detail = {
             name: value
             for name, spec in connector.detail.fields.items()
-            if (value := extract(page, spec.css, spec.attr)) is not None
+            if (value := extract(page, spec.css, spec.attr, spec.after_text)) is not None
         }
 
     return {

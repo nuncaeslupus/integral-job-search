@@ -3,6 +3,7 @@ id: t-0925aafd
 title: "T333: Fixture tools do not understand an after_text selector"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #772

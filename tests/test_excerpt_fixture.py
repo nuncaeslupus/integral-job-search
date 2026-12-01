@@ -29,6 +29,7 @@ not this tool's doing and reverting this tool's locator cannot break them.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -217,3 +218,54 @@ def test_only_the_container_naming_the_class_is_excerpted(
         "containers — a span that does not name this class was excerpted, or one "
         "that names it among others was not"
     )
+
+
+# ---------------------------------------------------------------------------
+# A field selected by `after_text` (T254), and a body the tool did not cut
+
+
+def _load_annotate() -> Any:
+    path = _ROOT / "tools" / "annotate_connector_fixture.py"
+    spec = importlib.util.spec_from_file_location("annotate_connector_fixture", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_tool_excerpts_a_package_whose_body_is_selected_by_after_text(tmp_path: Path) -> None:
+    """`talent_es` names its body `css: div` + `after_text`: no class to locate.
+
+    The tool used to exit 1 (`'div' names no class`). Its committed fixture is
+    already excerpted, so a correct run leaves the bytes as they were.
+    """
+    package = tmp_path / "talent_es"
+    shutil.copytree(_CONNECTORS / "talent_es", package)
+    before = (package / "fixture" / "detail.html").read_bytes()
+    assert _TOOL.excerpt_package(package)  # no SystemExit
+    assert (package / "fixture" / "detail.html").read_bytes() == before
+
+
+def test_after_text_spans_are_the_div_after_the_label_and_no_other() -> None:
+    raw = '<div>x</div><span class="a"> Su  label </span><div id="b">BODY</div><div>y</div>'
+    assert [inner for _, _, inner in _TOOL._after_text_spans(raw, "Su label")] == ["BODY"]
+    assert _TOOL._after_text_spans(raw, "Other label") == []
+
+
+def test_the_truncation_marker_is_written_only_over_a_body_that_lost_something() -> None:
+    whole = "<p>" + "word " * 400 + "</p>"
+    assert _TOOL.excerpt_body(whole) is None
+    cut = whole + "<p>second</p>" + "<p>third</p>"
+    assert _TOOL.MARKER in _TOOL.excerpt_body(cut)
+
+
+def test_annotation_follows_after_text_to_the_node_the_engine_reads() -> None:
+    from integral.connectors import parse_detail_page
+
+    package = _CONNECTORS / "talent_es"
+    connector = load_connector(package)
+    expected = _load_annotate().annotate(package)["detail_fields"]["text"]
+    html = (package / "fixture" / "detail.html").read_text(encoding="utf-8")
+    engine = parse_detail_page(connector, html)["text"]
+    assert expected.split()[:20] == engine.split()[:20]

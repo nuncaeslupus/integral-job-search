@@ -2385,6 +2385,28 @@ class Connector(Strict):
 
     version: str = Field(pattern=VERSION.pattern)
     last_verified: date
+
+    @field_validator("last_verified", mode="before")
+    @classmethod
+    def _last_verified_is_a_canonical_plain_date(cls, value: object) -> object:
+        """The capture date is a plain `YYYY-MM-DD`, the grammar `meta.yaml`'s
+        copy already holds (`connector_contract._as_date`). Pydantic would
+        otherwise coerce `2026-08-30 00:00:00` or `'2026-08-30T00:00:00Z'` to a
+        date, so the two copies that "cannot differ" would not share a grammar.
+        """
+        if type(value) is date:
+            return value
+        if isinstance(value, str):
+            try:
+                if date.fromisoformat(value).isoformat() == value:
+                    return value
+            except ValueError:
+                pass
+        raise ValueError(
+            f"last_verified {value!r} is not a plain YYYY-MM-DD date; "
+            "a timestamp or padded/alternate form is refused"
+        )
+
     auth: AuthMode = "none"
     #: T172. What this board is, relative to the employers whose adverts it
     #: carries: `employer` for the employer's own board. Declared, never
