@@ -3,6 +3,7 @@ id: t-e809f8be
 title: "T332: python.org answers gzip to a request that sent no Accept-Encoding"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #769

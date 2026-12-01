@@ -269,3 +269,25 @@ def test_annotation_follows_after_text_to_the_node_the_engine_reads() -> None:
     html = (package / "fixture" / "detail.html").read_text(encoding="utf-8")
     engine = parse_detail_page(connector, html)["text"]
     assert expected.split()[:20] == engine.split()[:20]
+
+
+def test_a_body_in_a_non_div_element_is_located_by_the_tag_the_selector_names() -> None:
+    """T264: the locator was `<div>`-only, so a `<section>`/`<aside>`/`<article>` body
+    was never found and the advert shipped whole."""
+    for tag in ("section", "aside", "article"):
+        raw = f'<x><{tag} id="a" class="w b">text</{tag}><div class="b">other</div></x>'
+        assert [inner for _, _, inner in _TOOL._spans(raw, "b", tag)] == ["text"]
+    target = _TOOL._TARGET.search("aside.tw-w-full")
+    assert target is not None and target.groups() == ("aside", "tw-w-full")
+    bare = _TOOL._TARGET.search(".body")
+    assert bare is not None and bare.groups() == (None, "body")
+
+
+def test_a_span_that_is_not_located_fails_the_tool_instead_of_passing(tmp_path: Path) -> None:
+    """T264: located-nothing used to read as "nothing needed cutting"."""
+    package = tmp_path / "trabajos_es"
+    shutil.copytree(_CONNECTORS / "trabajos_es", package)
+    detail = package / "fixture" / "detail.html"
+    detail.write_text("<html><body><p>no container here</p></body></html>", encoding="utf-8")
+    with pytest.raises(SystemExit, match="nothing was located"):
+        _TOOL.excerpt_package(package)

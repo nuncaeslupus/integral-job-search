@@ -461,3 +461,37 @@ def test_a_userinfo_url_is_a_refusal_in_the_collector_not_a_crash(
     with pytest.raises(PermissionError):
         _collector("https://u@jobs.example.com/ofertas", robots)
     assert sock.asked == []
+
+
+def test_an_unrequested_gzip_body_is_decoded_and_an_unreadable_one_is_loud() -> None:
+    """T332: python.org answered gzip to `Accept-Encoding: identity`; undecoded, the
+    bytes parsed as zero adverts and read as an empty board."""
+    import gzip
+
+    html = b"<html><body><h2>Python Developer</h2></body></html>"
+    packed = transport.Hop(
+        200, {"Content-Encoding": "gzip"}, gzip.compress(html), "https://x.example/"
+    )
+    out = transport.decoded(packed, 10_000)
+    assert out.raw == html
+    assert "content-encoding" not in {k.lower() for k in out.headers}
+    with pytest.raises(transport.FetchRefused):
+        transport.decoded(
+            transport.Hop(
+                200, {"content-encoding": "gzip"}, b"not gzip at all", "https://x.example/"
+            ),
+            10_000,
+        )
+    with pytest.raises(transport.FetchRefused):
+        transport.decoded(
+            transport.Hop(200, {"Content-Encoding": "zstd"}, b"x", "https://x.example/"), 10_000
+        )
+    with pytest.raises(transport.BodyTooLarge):
+        transport.decoded(
+            transport.Hop(
+                200, {"Content-Encoding": "gzip"}, gzip.compress(b"a" * 5000), "https://x.example/"
+            ),
+            100,
+        )
+    plain = transport.Hop(200, {}, html, "https://x.example/")
+    assert transport.decoded(plain, 10_000) is plain

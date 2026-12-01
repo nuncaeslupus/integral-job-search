@@ -357,3 +357,49 @@ def test_a_recursive_search_from_the_filesystem_root_is_refused(tmp_path: Path) 
         "Bash", {"command": "grep -r salary ."}, root=root, active="ada-lovelace", cwd="/"
     )
     assert decision.allowed is False
+
+
+# -- #657: an unjudgeable call is refused, never waved through with exit 1 -----
+
+
+def test_an_undecodable_marker_is_no_marker(tmp_path: Path) -> None:
+    from integral.identity import active_marker, read_active_handle
+
+    root = tmp_path / "profiles"
+    marker = active_marker(root, "s1")
+    marker.parent.mkdir(parents=True)
+    marker.write_bytes(b"\xff\xfe\x00 not utf-8")
+    assert read_active_handle(root, session_id="s1") is None
+
+
+def test_the_real_script_refuses_an_undecodable_marker_with_exit_2(tmp_path: Path) -> None:
+    from integral.identity import active_marker
+
+    root = tmp_path / "profiles"
+    ada = create_profile(root, "Ada Lovelace", language="en", now=FIXED)
+    marker = active_marker(root, "s1")
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_bytes(b"\xff\xfe\x00")
+    result = _guard(_payload("Edit", {"file_path": str(root / ada.handle / "x.json")}), tmp_path)
+    assert result.returncode == 2, result.stderr
+
+
+def test_the_real_script_refuses_a_nul_byte_path_with_exit_2(tmp_path: Path) -> None:
+    root = tmp_path / "profiles"
+    root.mkdir()
+    result = _guard(_payload("Edit", {"file_path": f"{root}/ada/x\x00.json"}), tmp_path)
+    assert result.returncode == 2, result.stderr
+
+
+def test_any_exception_while_judging_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import integral.identity as identity
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(identity, "guard_tool_call", boom)
+    code, message = identity.hook_main(_payload("Edit", {"file_path": "x"}), root=tmp_path)
+    assert code == 2
+    assert message.startswith("profile guard refused this call")

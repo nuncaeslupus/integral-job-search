@@ -41,6 +41,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from integral.connector_health import BLOCK_PAGE_MARKERS
 from integral.connectors import SEARCH_SOURCE
@@ -245,7 +246,19 @@ def title_in_body(title: str, body: str) -> bool:
     wanted = visible_text(title)
     if not wanted:
         return False
-    return any(wanted in field for field in identity_fields(body))
+    if any(wanted in field for field in identity_fields(body)):
+        return True
+    # T271. A connector may compose the stored title (`"<company>: <role>"`) so
+    # the literal never appears. The rule, not a list of separators: casefold,
+    # reduce to word tokens, and require every token of the stored title to be
+    # in ONE identity field, in any order. A different vacancy lacks some role
+    # token, and fields are never pooled, so no phrase spans two of them.
+    needed = _tokens(wanted)
+    return bool(needed) and any(needed <= _tokens(f) for f in identity_fields(body))
+
+
+def _tokens(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.casefold()))
 
 
 #: Statuses that mean the record is retired. Liveness answers "is the advert
@@ -273,7 +286,21 @@ def same_page(a: str | None, b: str | None) -> bool:
     """Do two URLs name the same page, ignoring a fragment or trailing slash?"""
     if a is None or b is None:
         return True  # nothing to compare — `read_response` decides what that means
-    return a.split("#", 1)[0].rstrip("/") == b.split("#", 1)[0].rstrip("/")
+    ua, ub = (u.split("#", 1)[0].rstrip("/") for u in (a, b))
+    if ua == ub:
+        return True
+    # T271. A site that canonicalises its own URLs drops or adds a path segment
+    # and keeps the advert id: same host, same id-bearing last segment, and the
+    # shorter path's segments all present, in order, in the longer.
+    pa, pb = urlsplit(ua), urlsplit(ub)
+    if pa.netloc.casefold() != pb.netloc.casefold() or pa.query != pb.query:
+        return False
+    sa, sb = [x for x in pa.path.split("/") if x], [x for x in pb.path.split("/") if x]
+    if not sa or not sb or sa[-1] != sb[-1] or not re.search(r"\d", sa[-1]):
+        return False
+    short, long_ = sorted((sa, sb), key=len)
+    rest = iter(long_)
+    return all(seg in rest for seg in short)
 
 
 def read_response(
