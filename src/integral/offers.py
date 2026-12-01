@@ -462,6 +462,24 @@ class OfferScan:
 UNREADABLE_LOG = "_unreadable.jsonl"
 
 
+#: Failures that mean "this file is bad", not "the reader is". Anything else
+#: raised for every record is a defect in the code (#696 N1).
+_DATA_FAULTS = (OfferError, OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError)
+
+
+def _raise_if_systematic(offers: list[Offer], failures: list[Exception]) -> None:
+    """A bug that raises on every record must not read as an empty store.
+
+    Per-record skipping is for malformed files. When nothing loaded and two or
+    more records failed with one and the same non-data exception type, that is
+    the reader failing, so it is raised instead of reported as zero offers."""
+    kinds = {type(exc) for exc in failures}
+    if offers or len(failures) < 2 or len(kinds) != 1:
+        return
+    if not issubclass(next(iter(kinds)), _DATA_FAULTS):
+        raise failures[0]
+
+
 def load_offers(store: ProfileStore, *, record: bool = False) -> OfferScan:
     """Every readable offer in the store; one bad record never aborts the loop.
 
@@ -471,6 +489,7 @@ def load_offers(store: ProfileStore, *, record: bool = False) -> OfferScan:
     in a return value a caller may drop."""
     offers: list[Offer] = []
     skipped: list[SkippedOffer] = []
+    failures: list[Exception] = []
     directory = store.path("offers")
     if directory.is_dir():
         for path in sorted(directory.glob("*.json")):
@@ -484,9 +503,11 @@ def load_offers(store: ProfileStore, *, record: bool = False) -> OfferScan:
                 # Not only `OfferError`: a non-UTF-8 file (`UnicodeDecodeError`),
                 # a directory named `*.json` (`IsADirectoryError`) and deeply
                 # nested JSON (`RecursionError`) each escape `load_offer`.
+                failures.append(exc)
                 skipped.append(
                     SkippedOffer(id_from_name(path.stem), f"{type(exc).__name__}: {exc}")
                 )
+    _raise_if_systematic(offers, failures)
     if record and directory.is_dir():
         if skipped:
             store.write_text(

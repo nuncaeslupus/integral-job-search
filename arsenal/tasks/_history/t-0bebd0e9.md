@@ -3,6 +3,7 @@ id: t-0bebd0e9
 title: "T270: Offers: stored offers with an unvalidatable salary.period survive #538's backfill"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #543
