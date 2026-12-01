@@ -122,7 +122,7 @@ A candidate session can run long enough that the context fills before the proces
 The owner's rule (2026-12-01): nothing important may live only in the conversation. Every artefact a session writes for the candidate is a file under `<profiles-root>/<handle>/`, next to the offer or application it belongs to, written before the reply that mentions it. The chat only summarises and points to the file.
 
 - **What counts:** CVs and letters, form and email drafts (also the text actually sent), analyses, interview preparation and cheat sheets, call notes, transcripts, offer lists and comparisons.
-- **Where:** `interviews/<offer_id>/` for preparation, notes and transcripts; `applications/<offer_id>/` for forms and messages sent; `cv/generated/<offer_id>/` for CVs; `reports/` for lists and cross-offer analyses. Find `<offer_id>` by the company or title in `offers/*.json`. Something tied to no offer (an administrative deadline, a calendar file) goes in `tramites/`.
+- **Where:** `interviews/<offer_id>/` for preparation, notes and transcripts; `applications/<offer_id>/` for forms and messages sent; `cv/generated/<offer_id>/v<N>/` for CVs and letters (step 11 writes it); `reports/` for lists and cross-offer analyses. Find `<offer_id>` by the company or title in `offers/*.json`. Something tied to no offer (an administrative deadline, a calendar file) goes in `tramites/`.
 - **Never** in the repo, and never in the Downloads folder (`~/Descargas`). Pages the browser saves there for sourcing are inputs, not outputs; nothing the session writes goes there.
 - A copy elsewhere (a project's shared files, a chat attachment) is allowed, but the profile copy is the one that counts.
 
