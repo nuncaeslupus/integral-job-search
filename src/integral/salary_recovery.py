@@ -228,6 +228,41 @@ _NET = re.compile(
     re.IGNORECASE,
 )
 
+#: Units of each currency per one euro, **approximate and rounded**, because the
+#: bound only has to be right to an order of magnitude: it separates a yearly
+#: wage from a monthly one (a factor of twelve) and a misparse from either.
+#: Not a capture of any published feed: the rates were written by hand, from
+#: memory, to two significant figures, and no feed is called. T214 (second
+#: reader, #659 F1): the first version of this table was an enumeration that put PLN,
+#: SEK, NOK, DKK, BRL and RON at the euro scale, so a monthly `PLN 15000 - 20000`
+#: read as an
+#: annual wage. The bound is the euro bound times the rate, for every currency alike, so
+#: there is no scale to get wrong by omission. **A currency absent from this
+#: table has no bound at all** and `bounds_for` answers `None`: a figure in a
+#: currency nobody wrote a rate for is not shown on the euro scale.
+_UNITS_PER_EUR: dict[str, float] = {
+    "EUR": 1.0,
+    "USD": 1.1,
+    "GBP": 0.85,
+    "CHF": 0.95,
+    "CAD": 1.5,
+    "AUD": 1.6,
+    "PLN": 4.3,
+    "SEK": 11.0,
+    "NOK": 11.5,
+    "DKK": 7.5,
+    "BRL": 6.0,
+    "RON": 5.0,
+    "INR": 95.0,
+}
+
+
+#: An ISO 4217 code written in capitals, for exactly the currencies this module
+#: already holds a rate for (`_UNITS_PER_EUR`): derived, so a currency added there
+#: is readable here on the same commit, and an unrelated capitalised word (`AND`,
+#: `PER`) is never taken for one. Bounded by letters, so `CADENCE` is not `CAD`.
+_ISO_CODE = r"(?<![A-Za-z])(?-i:" + "|".join(sorted(_UNITS_PER_EUR)) + r")(?![A-Za-z])"
+
 #: An amount, with the currency that must be adjacent to it. Both currency
 #: groups are optional so bare numbers are still *found* — they are needed to
 #: recognise "30.000 - 36.000 €", where only the last member carries the symbol
@@ -243,28 +278,29 @@ _NET = re.compile(
 #: All three renderings of "30 000" now read identically — before this, U+00A0
 #: parsed, U+202F silently did not, and a plain space was not admitted at all.
 _MONEY = re.compile(
-    r"(?P<pre>US\$|€|\$|£|EUR|USD|GBP)?[ \u00a0\u202f]{0,2}"
+    r"(?P<pre>"
+    + _ISO_CODE
+    + r"[ ]?\$|US\$|CA\$|AU\$|(?-i:C\$|A\$)|€|\$|£|EUR|USD|GBP|"
+    + _ISO_CODE
+    + r")?[ \u00a0\u202f]{0,2}"
     r"(?P<num>\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d[\d.,]*\d|\d)"
     r"[ \u00a0\u202f]{0,2}(?P<k>[kK](?![A-Za-z]))?"
     r"[ \u00a0\u202f]{0,2}"
-    r"(?P<post>€|\$|£|EUR|USD|GBP|euros|euro|eurs|d[oó]lares|libras)?",
+    r"(?P<post>\$[ ]?"
+    + _ISO_CODE
+    + r"|€|\$|£|EUR|USD|GBP|euros|euro|eurs|d[oó]lares|libras|"
+    + _ISO_CODE
+    + r")?",
     re.IGNORECASE,
 )
 
-# ponytail: `$` is USD wherever it appears, with no locale check. That is wrong
-# for MXN, CAD, AUD, ARS, CLP and COP, all of which write `$`, and it is wrong
-# *loudly*: "Salario bruto anual de 600.000 $ en Ciudad de México" is a ~17x
-# overstatement presented to the candidate as a figure the employer stated. It
-# is not fixed here because no committed connector fetches from any of those
-# markets, so the fix would be untested guesswork and the guess ("Mexico in the
-# text ⇒ MXN") is a location parser this module has no business growing.
-# Upgrade path, when the first such connector lands: the connector already
-# declares its market in `connectors/<name>/meta.yaml`, so pass that market in
-# and let it choose the symbol's meaning — `band_in_text` gains a keyword
-# argument, `_CURRENCIES` gains a per-market table, and the three cases pinned
-# in `WORDING_CASES` under (h) flip from USD to the right currency. Until then
-# they pin what this actually does, so the next connector's author reads it in
-# the fixtures rather than in a candidate's ranked list.
+# ponytail: a bare `$` with no code beside it is still USD. It is wrong for MXN,
+# ARS, CLP and COP, and for CAD or AUD when the advert never names the code, and
+# it is wrong *loudly*. What is closed now: an ISO code beside the figure (`CAD
+# 80,000`, `80,000 $ CAD`), and the prefixed symbols `C$`, `CA$`, `A$`, `AU$`
+# win over a bare `$`. What is not: reading the market from the advert's place
+# of work, which needs the connector's declared market passed in (a
+# `band_in_text` keyword argument, no caller supplies one yet).
 _CURRENCIES: dict[str, str] = {
     "€": "EUR",
     "eur": "EUR",
@@ -279,6 +315,10 @@ _CURRENCIES: dict[str, str] = {
     "£": "GBP",
     "gbp": "GBP",
     "libras": "GBP",
+    "ca$": "CAD",
+    "c$": "CAD",
+    "au$": "AUD",
+    "a$": "AUD",
 }
 
 #: What may sit between two figures and still leave them one range. Anything
@@ -401,7 +441,16 @@ _WORKING_TIME = re.compile(
     r"|quatre|cinc|sis|set|vuit)\s*"
     r"(?:h|hrs?|hours?|hores|horas|d[ií]as?|dies|days?|jornades?|jornadas?)\s*"
     r"(?:/|per|a\s+la|a|por|cada)\s*"
-    r"(?:week|setmana|semana)\b",
+    r"(?:week|setmana|semana)\b"
+    # A count of hours per *day* is working time too (`8 h/day`), not a daily
+    # wage. Hours only: `5 days per day` is not a phrase, and `20 EUR/day`
+    # carries no count of hours.
+    r"|\b(?:\d{1,2}(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight"
+    r"|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho"
+    r"|quatre|cinc|sis|set|vuit)\s*"
+    r"(?:h|hrs?|hours?|hores|horas)\s*"
+    r"(?:/|per|a\s+la|a|por|al|cada)\s*"
+    r"(?:day|d[ií]a|dia)\b",
     re.IGNORECASE,
 )
 
@@ -425,34 +474,6 @@ _BOUNDS: dict[SalaryPeriod, tuple[float, float]] = {
     "hour": (3.0, 1_000.0),
 }
 
-#: Units of each currency per one euro, **approximate and rounded**, because the
-#: bound only has to be right to an order of magnitude: it separates a yearly
-#: wage from a monthly one (a factor of twelve) and a misparse from either.
-#: Source: the ECB euro foreign exchange reference rates, read at their level
-#: of early October 2026 and rounded to two significant figures; recorded by
-#: hand (no feed is called). T214 (second reader, #659 F1): the first version
-#: of this table was an enumeration that put PLN, SEK, NOK, DKK, BRL and RON at
-#: the euro scale, so a monthly `PLN 15000 - 20000` read as an annual wage.
-#: The bound is the euro bound times the rate, for every currency alike, so
-#: there is no scale to get wrong by omission. **A currency absent from this
-#: table has no bound at all** and `bounds_for` answers `None`: a figure in a
-#: currency nobody wrote a rate for is not shown on the euro scale.
-_UNITS_PER_EUR: dict[str, float] = {
-    "EUR": 1.0,
-    "USD": 1.1,
-    "GBP": 0.85,
-    "CHF": 0.95,
-    "CAD": 1.5,
-    "AUD": 1.6,
-    "PLN": 4.3,
-    "SEK": 11.0,
-    "NOK": 11.5,
-    "DKK": 7.5,
-    "BRL": 6.0,
-    "RON": 5.0,
-    "INR": 95.0,
-}
-
 
 def bounds_for(period: SalaryPeriod | None, currency: str | None) -> tuple[float, float] | None:
     """The `(low, high)` a real wage in `currency` looks like, or `None` when it
@@ -467,11 +488,34 @@ def bounds_for(period: SalaryPeriod | None, currency: str | None) -> tuple[float
 
 
 def _currency_of(match: re.Match[str]) -> str | None:
+    """The one currency a figure names, or `None`.
+
+    A bare `$` is the weakest claim there is (USD, CAD, AUD, MXN all write it),
+    so it yields to an explicit code beside the same figure: `$80,000 CAD` and
+    `CAD $80,000` are Canadian dollars. Two explicit codes that differ, or
+    nothing that resolves, name no currency.
+    """
+    named: set[str] = set()
+    bare = False
     for group in ("pre", "post"):
         token = match.group(group)
-        if token:
-            return _CURRENCIES.get(token.lower())
-    return None
+        if not token:
+            continue
+        if token == "$":
+            bare = True
+            continue
+        code = _CURRENCIES.get(token.lower())
+        if code is None:
+            # `CAD $` / `$ CAD`: an ISO code with the symbol beside it.
+            bare_code = token.replace("$", "").strip()
+            code = bare_code if bare_code in _UNITS_PER_EUR else None
+        if code:
+            named.add(code)
+    if len(named) > 1:
+        return None
+    if named:
+        return next(iter(named))
+    return "USD" if bare else None
 
 
 #: `_as_float` removes the plain space and U+00A0 and leaves U+202F, so a narrow

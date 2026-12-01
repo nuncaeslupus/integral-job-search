@@ -5,6 +5,7 @@ Split out of `integral.connectors` unchanged (#928); the package re-exports ever
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
@@ -70,6 +71,64 @@ def _format(exc: ValidationError) -> str:
     return "; ".join(parts)
 
 
+_JSON_INT = re.compile(r"-?(?:0|[1-9][0-9]*)")
+_JSON_FLOAT = re.compile(r"-?(?:0|[1-9][0-9]*)\.[0-9]+(?:[eE][+-]?[0-9]+)?")
+_YAML_TAG = "tag:yaml.org,2002:"
+
+
+def _unquoted_scalar_rewritten(node: yaml.Node) -> bool:
+    """Whether a plain (unquoted) scalar resolved to a value its text does not say.
+
+    `yaml.safe_load` is YAML 1.1: `01234` is octal 668, `12:30:00` is 45000,
+    `0x1F` is 31, `yes`/`on`/`NO` are booleans. In `body_json` those are valid
+    JSON types, so nothing downstream sees anything wrong — the file says one
+    thing and the request says another. A plain scalar must be a string, or
+    spell its JSON value exactly; anything else is written quoted.
+    """
+    if not isinstance(node, yaml.ScalarNode) or node.style is not None:
+        return False
+    text, tag = node.value, node.tag.removeprefix(_YAML_TAG)
+    if tag == "bool":
+        return text not in ("true", "false")
+    if tag == "int":
+        return _JSON_INT.fullmatch(text) is None
+    if tag == "float":
+        return _JSON_FLOAT.fullmatch(text) is None
+    if tag == "null":
+        return text not in ("null", "")
+    return tag in ("timestamp", "binary", "merge", "value")
+
+
+def _body_json_rewrites(text: str) -> list[str]:
+    """Plain scalars under `list.body_json` that YAML 1.1 rewrites (see above)."""
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    found: list[str] = []
+
+    def walk(node: yaml.Node | None) -> None:
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                walk(key)
+                walk(value)
+        elif isinstance(node, yaml.SequenceNode):
+            for item in node.value:
+                walk(item)
+        elif node is not None and _unquoted_scalar_rewritten(node):
+            found.append(f"{node.value!r} (read as {node.tag.removeprefix(_YAML_TAG)})")
+
+    top = root.value if isinstance(root, yaml.MappingNode) else []
+    for key, value in top:
+        if not (
+            isinstance(key, yaml.ScalarNode)
+            and key.value == "list"
+            and isinstance(value, yaml.MappingNode)
+        ):
+            continue
+        for inner_key, body in value.value:
+            if isinstance(inner_key, yaml.ScalarNode) and inner_key.value == "body_json":
+                walk(body)
+    return found
+
+
 def parse_connector(text: str) -> Connector:
     """Turn connector YAML text into a `Connector`, or raise `ConnectorError`.
 
@@ -85,9 +144,18 @@ def parse_connector(text: str) -> Connector:
     if not isinstance(raw, dict):
         raise ConnectorError(f"expected a mapping, got {type(raw).__name__}")
     try:
-        return Connector.model_validate(raw)
+        connector = Connector.model_validate(raw)
     except ValidationError as exc:
         raise ConnectorError(_format(exc)) from exc
+    # After validation, so a value with a more specific refusal (a date, `.nan`)
+    # keeps its own message.
+    if rewritten := _body_json_rewrites(text):
+        raise ConnectorError(
+            "list.body_json holds unquoted value(s) YAML 1.1 would silently turn into "
+            f"something else: {', '.join(rewritten)} — quote them so what is written is "
+            "what is sent"
+        )
+    return connector
 
 
 def _read(path: Path) -> str:

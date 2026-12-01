@@ -93,12 +93,12 @@ _RANGE_LOW = re.compile(
 _WANT_WORDS = (
     r"(?:floor|minimum|expect\w*|looking for|seeking|desired|ideal|(?:'d|would) like|"
     r"busco|m[ií]nim\w*|espero|expectativ\w*|dese\w+|pretens\w*|aspir\w+|"
-    r"cerco|desitj\w*|vull)"
+    r"cerco|desitj\w*|vull|voldria|quiero|quisiera|want|wish|hope)"
 )
 _WANT = re.compile(rf"\b{_WANT_WORDS}\b", re.I)
 # Earning verbs in any tense, ES/EN/CA: a sentence with one states pay the candidate has or had.
 _EARNS = re.compile(
-    r"\b(?:cobr\w*|gan(?:o|aba|[aá]s|a|é)|guany(?:o|ava|es|a)|vaig guanyar|"
+    r"\b(?:cobr\w*|gan(?:o|aba|[aá]s|a|é)|guany(?:o|ava|es|a)|v(?:aig|am)\s+guanyar|"
     r"earn(?:s|ed|ing)?|make|makes|made|paid|pays?|takes? home|taking home|took home|"
     r"pagan|paguen|perc[ei]b\w*|recib\w*|rebo)\b",
     re.I,
@@ -107,6 +107,14 @@ _EARNS = re.compile(
 _RATE = r"\b(?:rates?|tarifa\w*)\b|\bI(?:'m|\s+am)\s+on\b"
 _CTX = re.compile(rf"{_EARNS.pattern}|\b{_WHEN}\b|{_RATE}", re.I)
 _STRONG_CTX = re.compile(rf"{_EARNS.pattern}|{_RATE}", re.I)
+# An earning verb in the infinitive right after a want verb states what the candidate wants, not
+# what they earn: "I want to earn 45k", "quiero cobrar 45k", "vull guanyar 45k". The earning verb
+# is dropped (the want verb stays, and still has to come before the figure).
+_WANT_INFINITIVE = re.compile(
+    r"\b(want|wish|hope|expect|(?:would|'d) like|quiero|quisiera|espero|vull|voldria)"
+    r"(\s+(?:to\s+)?)(?:earn|make|cobrar|percibir|recibir|rebre)\b",
+    re.I,
+)
 # Comparison with what they have now, and past tense: "same as I have", "mínimo era 38k".
 _SAME = re.compile(
     r"\b(?:same as|igual que|lo mismo|el mateix|como en mi|com (?:al|en el) meu|como (?:en )?mi)\b",
@@ -139,7 +147,7 @@ def _bare_pay_number(text: str) -> bool:
             if yb and (
                 not _STRONG_CTX.fullmatch(ctx.group())
                 or _AMOUNT_WORD.search(yb.group()) is None
-                or text[ctx.end() : yb.start()].strip()
+                or text[ctx.end() : yb.start()].strip(" ,")
             ):
                 continue
             nxt = toks[i + 1].group() if i + 1 < len(toks) else ""
@@ -151,7 +159,10 @@ def _bare_pay_number(text: str) -> bool:
 def _sendable(sentence: str) -> bool:
     """Clearly an expectation or a floor: one figure (or range), a want word before it, and no
     current or past marker anywhere in the sentence."""
-    if re.search(rf"\b{_WHEN}\b", sentence, re.I) or _EARNS.search(sentence):
+    if re.search(rf"\b{_WHEN}\b", sentence, re.I):
+        return False
+    sentence = _WANT_INFINITIVE.sub(lambda m: m.group(1) + m.group(2), sentence)
+    if _EARNS.search(sentence):
         return False
     if _OWN_PAY.search(sentence) or _SAME.search(sentence) or _PAST.search(sentence):
         return False

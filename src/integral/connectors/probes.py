@@ -365,6 +365,32 @@ def write_array_path_evidence(evidence: Path) -> dict[str, Any]:
     return measured
 
 
+def write_body_json_evidence(evidence: Path) -> dict[str, Any]:
+    """Measure and record `status/evidence/T112.json` (#301).
+
+    Counts the plain `list.body_json` scalars, across every committed connector
+    package, that YAML 1.1 would resolve to a value their text does not spell.
+    `parse_connector` refuses such a file, so the count is zero while the
+    library loads; this records it over the committed files themselves.
+    """
+    from integral.connectors.read import _body_json_rewrites, connector_packages
+
+    packages = connector_packages(DEFAULT_CONNECTORS_DIR)
+    rewritten = [
+        f"{package.name}: {value}"
+        for package in packages
+        for value in _body_json_rewrites((package / "connector.yaml").read_text(encoding="utf-8"))
+    ]
+    measured: dict[str, Any] = {
+        "body_values_rewritten_by_scalar_resolution": len(rewritten),
+        "packages_checked": len(packages),
+        "rewritten": rewritten,
+    }
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    evidence.write_text(json.dumps(measured, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return measured
+
+
 def probe_connector_isolation() -> ProbeReport:
     """Try every way a connector file could try to run code, and count the
     ones that got through.
@@ -818,6 +844,12 @@ def _main(argv: list[str]) -> int:
     # T118 beside them, for the same reason: array indexing is a property of
     # this module's path grammar, not of any one connector package.
     arrays = write_array_path_evidence(target.parent / "T118.json")
+    # T112 beside them: a property of how every committed package is read.
+    body_json = write_body_json_evidence(target.parent / "T112.json")
+    if body_json["body_values_rewritten_by_scalar_resolution"]:
+        for row in body_json["rewritten"]:
+            print(f"body_json value rewritten by YAML 1.1: {row}", file=sys.stderr)
+        return 1
     print(json.dumps(measured, ensure_ascii=False))
     if charset["charset_contracts_failing"]:
         for failure in charset["failed_contracts"]:

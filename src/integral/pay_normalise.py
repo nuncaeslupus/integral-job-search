@@ -23,6 +23,11 @@ body (its refusals — two readings mean none, no currency means none — are
 inherited whole). The reading's `basis` says `read_from_text`, so a figure read
 out of prose never looks like a connector's field.
 
+**A ceiling is not a band.** "Up to USD 80,000" states only a maximum; reading it
+as the point `PayBand(x, x)` ranks a ceiling as if it were guaranteed. Such an
+offer is ordered among the unpaid, with a note that says why. A floor (`min`
+only) is read as the point it guarantees.
+
 **An offer with no published pay is ordered among the unpaid ones, and says so.**
 Of the two things the task allows — an estimate with its source and range, or
 placing the offer among the unpaid and saying that — this takes the second: an
@@ -175,6 +180,22 @@ def read_pay(offer: Offer, table: RateTable) -> PayReading:
             None,
             None,
             "no published pay: ordered among the unpaid offers, not estimated",
+        )
+    if salary.min is None and salary.max is not None:
+        # "up to 80,000" states a ceiling. Ranking that end as the whole band
+        # turns a ceiling into a guaranteed figure, so it is ordered among the
+        # unpaid, and says why. A floor (`min` only: "from 80,000", or a lone
+        # figure) stays a point: what it overstates is nothing, since the offer
+        # pays at least that.
+        return PayReading(
+            offer.id,
+            "unpaid",
+            None,
+            None,
+            None,
+            None,
+            'pay states only a ceiling ("up to"): ordered among the unpaid offers, '
+            "not read as a guaranteed figure",
         )
     if salary.currency is None:
         raise PayNormaliseError(f"{offer.id} states a figure with no currency")

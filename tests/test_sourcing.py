@@ -475,7 +475,7 @@ def test_which_buckets_a_reach_opens_is_decided_by_one_rule_over_every_reach() -
         # and `cross_border_remote_employer` are the two modes that leave the
         # country at all, and only the second names an employer abroad.
         opens_worldwide = bool({"remote", "cross_border_remote_employer"} & set(combination))
-        opens_foreign = "cross_border_remote_employer" in combination
+        opens_foreign = bool({"cross_border_remote_employer", "relocate"} & set(combination))
         assert domestic <= selected, (combination, sorted(domestic - selected))
         assert (worldwide <= selected) is opens_worldwide, (
             combination,
@@ -486,6 +486,37 @@ def test_which_buckets_a_reach_opens_is_decided_by_one_rule_over_every_reach() -
             sorted(foreign & selected),
         )
         assert not (worldwide & selected) or opens_worldwide, combination
+
+
+@pytest.mark.parametrize("size", [1, 2])
+def test_every_reach_mode_reaches_a_board_beyond_the_own_country_except_commute(
+    size: int,
+) -> None:
+    """#567: `relocate` was in neither predicate's set, so a candidate who would
+    move country was offered their own country alone. Population derived from
+    `ReachMode`'s own members; `commute` alone must stay domestic-only, or this
+    is "offer everything" wearing a fix's clothes."""
+    domestic = {p.name for p in installed_packages(_CONNECTORS) if p.usable and p.country == "ES"}
+    for combination in itertools.combinations(get_args(ReachMode), size):
+        constraints = _spain().model_copy(
+            update={"reach": Reach(state="stated", modes=combination)}
+        )
+        selected = {p.name for p in packages_for(constraints, _CONNECTORS)}
+        beyond = selected - domestic
+        if set(combination) == {"commute"}:
+            assert not beyond, combination
+        else:
+            assert beyond, combination
+
+
+def test_a_relocating_candidate_is_asked_foreign_boards_and_not_worldwide_ones() -> None:
+    constraints = _spain().model_copy(update={"reach": Reach(state="stated", modes=("relocate",))})
+    selected = {p.name for p in packages_for(constraints, _CONNECTORS)}
+    worldwide = {
+        p.name for p in installed_packages(_CONNECTORS) if p.usable and p.country == GLOBAL
+    }
+    assert _foreign_boards() <= selected
+    assert not worldwide & selected
 
 
 def test_an_unstated_reach_is_the_narrow_one_even_carrying_modes() -> None:
@@ -658,20 +689,18 @@ def _reach_axis() -> tuple[int, int]:
     is in the record, so neither side is a constant the other can drift away
     from.
 
-    The two numbers are not complements, and the reason is `packages_for`'s
-    shape: the foreign bucket sits inside the worldwide one, so a reach that
-    does not reach worldwide at all returns before the third bucket is
-    consulted and cannot see a mutation there. Only a reach that opens
-    worldwide and not foreign is in a position to be handed a foreign board it
-    did not ask for.
+    Each bucket is gated by its own predicate (#567), so every reach that does
+    not open the foreign bucket can see it being opened wrongly.
     """
     combinations = [
         combination
         for size in range(1, len(get_args(ReachMode)) + 1)
         for combination in itertools.combinations(get_args(ReachMode), size)
     ]
-    opens = sum("cross_border_remote_employer" in c for c in combinations)
-    observes = sum("cross_border_remote_employer" not in c and "remote" in c for c in combinations)
+    foreign_modes = {"cross_border_remote_employer", "relocate"}
+    opens = sum(bool(foreign_modes & set(c)) for c in combinations)
+    # Plus the unstated reach, which the measurement also compares.
+    observes = sum(not foreign_modes & set(c) for c in combinations) + 1
     return opens, observes
 
 
@@ -1151,6 +1180,41 @@ def test_a_board_whose_later_page_fails_still_spends_the_ceiling(
     )
     assert len(_written(store)) <= 100, run.summary()
     assert run.added == len(_written(store)), run.summary()
+
+
+@pytest.mark.parametrize(("status", "ends_cleanly"), [(404, True), (500, False)])
+def test_a_404_past_the_last_page_ends_the_pages_and_keeps_page_one(
+    store: ProfileStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    ends_cleanly: bool,
+) -> None:
+    """T331: a 404 on a later page is the end of the board's pages, so page one's
+    adverts stand and the board is not reported as failed; a 500 still is."""
+    monkeypatch.setattr("integral.sourcing.OFFER_CEILING", 100)
+    d = tmp_path / "connectors"
+    pages = flood_board(d, "deluge")
+    bad = "https://deluge.integral.local/jobs?page=2"
+
+    def fetch(request: ListRequest) -> Response:
+        if request.url == bad:
+            return Response(status, "")
+        return Response(200, pages[request.url].html)
+
+    run = source(
+        store,
+        _remote_spain(),
+        Aim(state="stated", terms=("python engineer",)),
+        fetch=fetch,
+        at=AT,
+        directory=d,
+        page_count=2,
+        robots=_robots(),
+    )
+    assert _written(store), run.summary()
+    errors = [o.error for o in run.outcomes if o.error]
+    assert (not errors) is ends_cleanly, run.outcomes
 
 
 @pytest.mark.parametrize(

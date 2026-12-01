@@ -179,6 +179,13 @@ GLOBAL = "GLOBAL"
 #: without moving.
 _WORLDWIDE_REACH = frozenset({"remote", "cross_border_remote_employer"})
 
+#: The reach modes that make another country's own national boards worth asking
+#: (#567). Working remotely for an employer abroad reaches them, and so does
+#: moving there: `relocate` is deliberately NOT in `_WORLDWIDE_REACH`, because a
+#: relocating candidate wants Germany's boards and not necessarily a remote-only
+#: aggregator.
+_ACROSS_BORDERS_REACH = frozenset({"cross_border_remote_employer", "relocate"})
+
 _COUNTRY_CODE = re.compile(r"[A-Z]{2}")
 
 _CEILING_SKIP = "the run reached its offer ceiling"
@@ -872,8 +879,10 @@ def packages_for(constraints: CandidateConstraints, directory: Path | None = Non
     candidate's own market spends `OFFER_CEILING` first.
 
     A package declaring some OTHER country is added last, and only for
-    `cross_border_remote_employer` (#562). Two buckets left the five foreign
-    national boards in the library — `builtin_en`, `jobsacuk_en`, `justjoin_en`,
+    `cross_border_remote_employer` or `relocate` (#562, #567), independently of
+    whether `GLOBAL` was opened: each bucket has its own predicate. Two buckets
+    left the five foreign national boards in the library — `builtin_en`,
+    `jobsacuk_en`, `justjoin_en`,
     `nofluffjobs_en`, `usajobs_en` — reachable by nobody, whatever anyone's reach
     said: they are neither the candidate's country nor `GLOBAL`, so they fell
     into neither. T167 made the same argument one step earlier and stopped.
@@ -895,12 +904,19 @@ def packages_for(constraints: CandidateConstraints, directory: Path | None = Non
         return []
     wanted = location.country.strip().upper()
     domestic = [p for p in packages if p.usable and p.country == wanted]
-    if not reaches_worldwide(constraints):
-        return domestic
-    worldwide = [p for p in packages if p.usable and p.country == GLOBAL]
-    if not reaches_across_borders(constraints):
-        return domestic + worldwide
-    foreign = [p for p in packages if p.usable and p.country not in (wanted, GLOBAL)]
+    # Each bucket is gated by its own predicate, not by a chain (#567): a chain
+    # made `relocate`, which reaches the foreign bucket and not `GLOBAL`, return
+    # at the first guard with the candidate's own country alone.
+    worldwide = (
+        [p for p in packages if p.usable and p.country == GLOBAL]
+        if reaches_worldwide(constraints)
+        else []
+    )
+    foreign = (
+        [p for p in packages if p.usable and p.country not in (wanted, GLOBAL)]
+        if reaches_across_borders(constraints)
+        else []
+    )
     return domestic + worldwide + foreign
 
 
@@ -916,15 +932,16 @@ def reaches_worldwide(constraints: CandidateConstraints) -> bool:
 
 
 def reaches_across_borders(constraints: CandidateConstraints) -> bool:
-    """Whether the candidate would work remotely for an employer in another country.
+    """Whether the candidate would work for an employer in another country.
 
-    Strictly narrower than `reaches_worldwide`, and deliberately: `remote` alone
+    Either remotely for one abroad or by relocating to it (#567). `remote` alone
     is compatible with wanting a domestic employer, so it opens the `GLOBAL`
-    boards and not another country's national ones. An unstated reach is the
-    narrow one, for `reaches_worldwide`'s reason.
+    boards and not another country's national ones. Independent of
+    `reaches_worldwide`: `relocate` opens this bucket and not that one. An
+    unstated reach is the narrow one, for `reaches_worldwide`'s reason.
     """
     reach = constraints.reach
-    return reach.state == "stated" and "cross_border_remote_employer" in reach.modes
+    return reach.state == "stated" and not _ACROSS_BORDERS_REACH.isdisjoint(reach.modes)
 
 
 def _why_not_worldwide(constraints: CandidateConstraints, withheld: Sequence[Package]) -> str:
@@ -984,11 +1001,13 @@ def _why_unreached(constraints: CandidateConstraints, withheld: Sequence[Package
     if location.state != "stated" or not location.country:
         return _why_no_location(constraints)
     if not reaches_worldwide(constraints):
+        # Names only the kinds actually withheld, so a relocating candidate who
+        # is denied `GLOBAL` alone is told about worldwide boards alone.
         return _why_not_worldwide(constraints, withheld)
     if not reaches_across_borders(constraints):
         return (
             "other countries' own job boards, since you have not said you would work "
-            "remotely for an employer abroad"
+            "remotely for an employer abroad or relocate"
         )
     # Every bucket is open, so anything still withheld is unusable rather than
     # out of reach — `installed_packages` already filtered those out, which is
@@ -1640,7 +1659,11 @@ def _one_board(
     limit = min(room, board_room)
     requests_not_made = 0
     per_origin = employer_in_host(connector.list.url_pattern)
+    asked: set[str | None] = set()  # whose first page has been requested
+    past_the_end: set[str | None] = set()  # whose pages ran out (T331)
     for index, request in enumerate(requests):
+        if request.employer in past_the_end:
+            continue
         if added >= limit:
             if board_room < room:
                 requests_not_made = len(requests) - index
@@ -1706,11 +1729,20 @@ def _one_board(
             )
         # The site's own Crawl-delay, or the floor, between requests to one
         # host. An ATS host is dozens of boards (T144).
+        later_page = request.employer in asked
+        asked.add(request.employer)
         if steerable or request.method != "GET":
             space(robots, request.url)
             response = fetch(request)
         else:
             response = _list_of_the_day(store, request, at, fetch, robots)
+        if later_page and response.status == 404:
+            # T331. A board that holds 25 adverts at 25 a page answers 404 for
+            # page 2: that is the end of its pages, not a failed fetch, and page
+            # one's adverts stand. Only a 404 on a page after the first; a 5xx,
+            # a 429 or a timeout there is still a failure.
+            past_the_end.add(request.employer)
+            continue
         if response.error is None and response.status is not None and response.status >= 400:
             # An error page is a failed read, not a board that was reached and is empty.
             response = Response(response.status, response.body, error=f"HTTP {response.status}")
@@ -2475,7 +2507,9 @@ def measure_reach_selection() -> dict[str, Any]:
         if {"remote", "cross_border_remote_employer"} & set(carried)
     }
     opens_foreign = {
-        name for name, carried in stated.items() if "cross_border_remote_employer" in carried
+        name
+        for name, carried in stated.items()
+        if {"cross_border_remote_employer", "relocate"} & set(carried)
     }
     components = {
         # #562 itself: the board a cross-border candidate is asking for.

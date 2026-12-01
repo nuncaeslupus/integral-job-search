@@ -511,3 +511,60 @@ def test_many_unclosed_openers_read_in_linear_time(opener: str) -> None:
     start = time.perf_counter()
     liveness.dead_phrase_in(body)
     assert time.perf_counter() - start < 2.0
+
+
+_WWR_PAGE = (
+    "<html><head><title>Remote Senior Independent AI Engineer / Architect at A.Team</title>"
+    "</head><body><h1>Senior Independent AI Engineer / Architect</h1></body></html>"
+)
+
+
+def test_a_composed_title_is_confirmed_by_the_role_the_page_states() -> None:
+    """T271: the stored title is `<company>: <role>`; the page names both halves
+    in the other order, so the literal never appears."""
+    title = "A.Team: Senior Independent AI Engineer / Architect"
+    check = liveness.read_response("o", 200, _WWR_PAGE, title=title)
+    assert check.liveness == "live"
+    # control: a different role at the same company is not this advert
+    other = "A.Team: Senior Backend Engineer"
+    assert liveness.read_response("o", 200, _WWR_PAGE, title=other).liveness == "unverified"
+
+
+def test_a_canonical_redirect_is_the_same_page_but_another_vacancy_is_not() -> None:
+    asked = "https://ticjob.es/esp/busqueda/trabajo/full-stack-developer-java/70691"
+    canon = "https://ticjob.es/esp/trabajo/full-stack-developer-java/70691"
+    assert liveness.same_page(asked, canon)
+    assert liveness.same_page(canon, asked)
+    # controls: another advert, a generic listings page, another host
+    assert not liveness.same_page(
+        asked, "https://ticjob.es/esp/trabajo/full-stack-developer-java/70692"
+    )
+    assert not liveness.same_page(asked, "https://ticjob.es/esp/trabajo")
+    assert not liveness.same_page(
+        asked, "https://other.example/esp/trabajo/full-stack-developer-java/70691"
+    )
+    check = liveness.read_response(
+        "o",
+        200,
+        "<h1>Full Stack Developer Java</h1>",
+        advert_url=asked,
+        final_url=canon,
+        title="Full Stack Developer Java",
+    )
+    assert check.liveness == "live"
+    generic = liveness.read_response(
+        "o",
+        200,
+        "<h1>Trabajo</h1>",
+        advert_url=asked,
+        final_url="https://ticjob.es/esp/trabajo",
+        title="Full Stack Developer Java",
+    )
+    assert generic.liveness == "unverified"
+
+
+def test_a_javascript_shell_is_unverified() -> None:
+    shell = "<html><head><title>all Hiring</title></head><body><div id=app></div></body></html>"
+    assert (
+        liveness.read_response("o", 200, shell, title="Staff ML Engineer").liveness == "unverified"
+    )

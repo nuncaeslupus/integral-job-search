@@ -144,7 +144,7 @@ def test_take_period_cuts_one_known_word_or_nothing(text: str, expected: str | N
 # --- nofluffjobs, end to end ---
 
 
-def test_nofluffjobs_hourly_bands_read_as_hour_and_the_monthly_one_stays_refused() -> None:
+def test_nofluffjobs_bands_read_with_their_period() -> None:
     package = _CONNECTORS / "nofluffjobs_en"
     connector = load_connector(package / "connector.yaml")
     rows = parse_list_page(
@@ -164,7 +164,7 @@ def test_nofluffjobs_hourly_bands_read_as_hour_and_the_monthly_one_stays_refused
             )
         )
     assert read[0] == (105.0, 115.0, "PLN", "hour")
-    assert read[1] is None  # `33 000 - 45 000 PLN / month`: four numbers, still refused
+    assert read[1] == (33000.0, 45000.0, "PLN", "month")  # space-grouped thousands
     assert read[2] == (35.0, 43.0, "USD", "hour")
 
 
@@ -289,6 +289,16 @@ def test_every_currency_separates_a_monthly_band_from_an_annual_one(currency: st
     assert _salary(currency, round(annual[0]), round(annual[1])) is not None, currency
 
 
+@pytest.mark.parametrize("currency", sorted(_RATES))
+def test_both_ends_of_every_bound_sit_near_the_independent_rate(currency: str) -> None:
+    """Pins the rate itself, not just the minimum of a band: a rate wrong by x2
+    in either direction (SEK 5.5 or 22) moves both ends and fails here (#661)."""
+    base_low, base_high = bounds_for("year", "EUR") or (0.0, 0.0)
+    low, high = bounds_for("year", currency) or (0.0, 0.0)
+    assert 0.8 <= low / (base_low * _RATES[currency]) <= 1.25, currency
+    assert 0.8 <= high / (base_high * _RATES[currency]) <= 1.25, currency
+
+
 @pytest.mark.parametrize("phrase", ["por hora", "la hora", "al mes", "/ mes", "per hour"])
 def test_the_no_period_waiver_does_not_stand_over_a_spanish_period_word(
     tmp_path: Path, phrase: str
@@ -349,6 +359,10 @@ def test_reverting_the_period_take_and_rewording_the_refusal_is_still_counted(
         "2 days per week in office",
         "days per week",
         "4 000 PLN, 40 horas por semana",
+        "4000 PLN, 8 h/day",
+        "4000 PLN, 8h/day",
+        "4000 PLN, 8 hours per day",
+        "4000 EUR, 8 horas al día",
     ],
 )
 def test_take_period_does_not_read_working_time(text: str) -> None:
@@ -357,3 +371,24 @@ def test_take_period_does_not_read_working_time(text: str) -> None:
 
 def test_take_period_still_reads_pay_beside_working_time() -> None:
     assert _take("period", "105 PLN / h, 40 h/week") == "h"
+    assert _take("period", "105 PLN / h, 8 h/day") == "h"
+    assert _take("period", "200 PLN / day") == "day"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("33 000 \u2013 45 000 PLN / month", [33000.0, 45000.0]),
+        ("33\u00a0000 \u2013 45\u202f000", [33000.0, 45000.0]),
+        ("33\u2009000 - 45\u2009000", [33000.0, 45000.0]),
+        ("5 000 000", [5000000.0]),
+        ("2024 33 000", [2024.0, 33.0, 0.0]),  # a year beside a figure is not grouped
+        ("1 2 3 4", [1.0, 2.0, 3.0, 4.0]),
+        ("12 3456", [12.0, 3456.0]),
+        ("0 000", [0.0, 0.0]),
+    ],
+)
+def test_numbers_in_groups_thousands_only_in_the_closed_shape(
+    text: str, expected: list[float]
+) -> None:
+    assert connectors._numbers_in(text) == expected

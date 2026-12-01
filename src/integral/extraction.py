@@ -191,17 +191,35 @@ class EvidenceSpan(Strict):
 class DimensionScore(Strict):
     """One dimension's value on one advert, with the advert's own words for it.
 
-    `spans` is `min_length=1` for the same reason T8 refuses an episode with no
-    dimension: a score with no evidence is unqueryable and unreviewable. The
-    named test `test_score_without_evidence_span_is_rejected` pins it here
+    `spans` needs at least one entry for the same reason T8 refuses an episode
+    with no dimension: a score with no evidence is unqueryable and unreviewable.
+    The named test `test_score_without_evidence_span_is_rejected` pins it here
     rather than at the call sites, so no caller can produce one.
+
+    The one exception is a 0.0 "not stated" score, because absence has no quote
+    and a span chosen only to satisfy the validator argues for nothing. It
+    carries `absence` instead: why absence was concluded (the fields read, or
+    the whole-advert search that found no cue).
     """
 
     dimension: str = Field(min_length=1)
     value: float = Field(ge=-1.0, le=1.0)
-    spans: list[EvidenceSpan] = Field(min_length=1)
+    spans: list[EvidenceSpan] = Field(default_factory=list)
+    absence: str | None = None
     negated: bool = False
     provenance: Provenance
+
+    @model_validator(mode="after")
+    def _evidence_or_a_reasoned_absence(self) -> DimensionScore:
+        if self.spans:
+            if self.absence is not None:
+                raise ValueError("a score with evidence spans does not also claim absence")
+            return self
+        if self.value != 0.0:
+            raise ValueError("spans must have at least 1 item unless the value is 0.0")
+        if self.absence is None or not self.absence.strip():
+            raise ValueError("a 0.0 score with no spans must say why absence was concluded")
+        return self
 
 
 SkillRole = Literal["required", "optional", "alternative", "plus"]

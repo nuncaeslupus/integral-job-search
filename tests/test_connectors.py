@@ -11,6 +11,7 @@ candidate's own browser session.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -736,12 +737,45 @@ def test_build_offer_feeds_a_correctly_parsed_european_salary_into_the_offer() -
     assert offer.salary.max == 45000.0
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "2026-08-30 00:00:00",
+        "'2026-08-30T00:00:00'",
+        "2026-08-30T00:00:00Z",
+        "'2026-8-30'",
+        "20260830",
+    ],
+)
+def test_connector_yaml_last_verified_refuses_a_non_canonical_date(written: str) -> None:
+    body = VALID.replace("last_verified: 2026-08-01", f"last_verified: {written}")
+    if body == VALID:
+        body = re.sub(r"(?m)^last_verified:.*$", f"last_verified: {written}", VALID)
+    assert f"last_verified: {written}" in body
+    with pytest.raises(ConnectorError, match="last_verified"):
+        parse_connector(body)
+
+
 def test_build_list_urls_fills_only_the_page_placeholder() -> None:
     connector = parse_connector(VALID)
     urls = build_list_urls(connector, page_count=2)
     assert urls == [
         "https://www.examplejobs.test/jobs?page=1",
         "https://www.examplejobs.test/jobs?page=2",
+    ]
+
+
+@pytest.mark.parametrize("start", [0, 1, 7])
+def test_build_list_urls_counts_pages_from_the_declared_start(start: int) -> None:
+    """`pagination.start` is the first page number; a 0-indexed board's first
+    URL must carry 0, not 1."""
+    connector = parse_connector(VALID)
+    pagination = connector.list.pagination.model_copy(update={"start": start})
+    connector = connector.model_copy(
+        update={"list": connector.list.model_copy(update={"pagination": pagination})}
+    )
+    assert build_list_urls(connector, page_count=3) == [
+        f"https://www.examplejobs.test/jobs?page={start + n}" for n in range(3)
     ]
 
 
@@ -1868,6 +1902,23 @@ def post_board(old: str, new: str) -> str:
     """`POST_BOARD` with one line swapped — one edit per adversarial case."""
     assert old in POST_BOARD, old
     return POST_BOARD.replace(old, new)
+
+
+@pytest.mark.parametrize(
+    "written", ["01234", "12:30:00", "0x1F", "yes", "on", "NO", "1_000", "~", "+5"]
+)
+def test_an_unquoted_body_json_scalar_yaml_would_rewrite_is_refused(written: str) -> None:
+    """`yaml.safe_load` is YAML 1.1: `01234` is 668, `12:30:00` is 45000, `yes`
+    is True. The body would go out as something other than what the file says."""
+    with pytest.raises(ConnectorError, match="quote them"):
+        parse_connector(post_board(KEYWORD_LINE, f"    Keyword: {written}"))
+
+
+@pytest.mark.parametrize("written", ["'01234'", '"12:30:00"', "'yes'", "0", "-12", "2.5", "true"])
+def test_a_quoted_or_json_exact_body_json_scalar_is_kept(written: str) -> None:
+    connector = parse_connector(post_board(KEYWORD_LINE, f"    Keyword: {written}"))
+    assert connector.list.body_json is not None
+    assert connector.list.body_json["Keyword"] == yaml.safe_load(written)
 
 
 def test_a_list_page_may_declare_a_post_method_and_a_literal_body() -> None:

@@ -3,6 +3,7 @@ id: t-eecbc6ef
 title: "T279: A 'not stated' score cannot cite evidence, so absence is recorded with a quote that means nothing"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #556
