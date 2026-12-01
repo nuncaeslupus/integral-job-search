@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import unicodedata
 from collections.abc import Callable, Mapping
@@ -305,6 +306,58 @@ def compute_offer_id(text: str) -> str:
     return f"sha256:{digest}"
 
 
+#: What an application form's field list looks like when it was typed in as an
+#: advert (T255 N6, #793): a few lines, each a short label or question, none of
+#: them prose. An advert has sentences; a form has "Name", "Why us?", "CV upload".
+_FORM_LINES_MAX = 12
+_FORM_LINE_WORDS_MAX = 8
+_FORM_TEXT_MAX = 300
+_SENTENCE_STOP = re.compile(r"[.!;](\s|$)")
+
+
+def is_hand_written_open_application(record: Offer | Mapping[str, Any]) -> bool:
+    """Whether `record` looks like a CV-to-an-employer typed in as an ordinary advert
+    (a suspicion for reporting, never a reason to refuse a paste).
+
+    The rule is about the record, never one title: an advert-kind record from the
+    paste door (`source: manual`) that names an employer and a destination url
+    (what an open application needs) and whose whole text is a short list of
+    form-field labels. A record built by `open_application` has `kind` declared
+    and is not one; neither is an advert with any sentence in its text."""
+    data: Mapping[str, Any] = record.model_dump() if isinstance(record, Offer) else record
+    get = data.get
+    if not is_advert(record) or get("source") != "manual":
+        return False
+    if not (str(get("company") or "").strip() and str(get("url") or "").strip()):
+        return False
+    text = str(get("text") or "")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines or len(lines) > _FORM_LINES_MAX or len(text) > _FORM_TEXT_MAX:
+        return False
+    return all(
+        len(line.split()) <= _FORM_LINE_WORDS_MAX and not _SENTENCE_STOP.search(line)
+        for line in lines
+    )
+
+
+def hand_written_open_applications(store: ProfileStore) -> list[str]:
+    """Ids of stored records of that shape: they are still ranked, liveness-checked
+    and deduplicated as vacancies until re-recorded with `open_application`."""
+    directory = store.path("offers")
+    found: list[str] = []
+    if directory.is_dir():
+        for path in sorted(directory.glob("*.json")):
+            if path.name.startswith("_"):
+                continue
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, RecursionError):
+                continue
+            if isinstance(raw, dict) and is_hand_written_open_application(raw):
+                found.append(path.stem)
+    return found
+
+
 def connect_manual(
     text: str,
     *,
@@ -327,6 +380,10 @@ def connect_manual(
     `OfferError` on a blank paste, because storing an empty offer would hand
     every later stage a record with nothing to extract from — a loader raises
     when what it's given cannot become the thing it promises.
+
+    It never refuses on the shape of the text: a short real advert can look like
+    a form's field list. `hand_written_open_applications` reports suspect stored
+    records instead; it does not block.
     """
     if not text.strip():
         raise OfferError("pasted text is empty or whitespace-only — nothing to connect")
