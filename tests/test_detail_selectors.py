@@ -85,6 +85,13 @@ def test_the_label_anchored_selector_reads_the_committed_advert_body() -> None:
     assert body.startswith("¿Resides en Ontinyent"), body[:80]
     assert len(body) > 400, len(body)
     assert "Descripción del trabajo" not in body
+    # #557: the page's related-listings sidebar is outside the body node. Its
+    # titles and recency stamps ("hace 18 días") must never be in the stored body.
+    assert "related_jobs" in html
+    for sidebar_title in ("Comercial exportación", "OPERARIO DE PRODUCCION"):
+        assert sidebar_title in html
+        assert sidebar_title not in body
+    assert "hace " not in body
 
 
 def test_a_detail_selector_on_a_styled_components_class_is_refused(tmp_path: Path) -> None:
