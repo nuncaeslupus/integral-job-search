@@ -1182,6 +1182,41 @@ def test_a_board_whose_later_page_fails_still_spends_the_ceiling(
     assert run.added == len(_written(store)), run.summary()
 
 
+@pytest.mark.parametrize(("status", "ends_cleanly"), [(404, True), (500, False)])
+def test_a_404_past_the_last_page_ends_the_pages_and_keeps_page_one(
+    store: ProfileStore,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    ends_cleanly: bool,
+) -> None:
+    """T331: a 404 on a later page is the end of the board's pages, so page one's
+    adverts stand and the board is not reported as failed; a 500 still is."""
+    monkeypatch.setattr("integral.sourcing.OFFER_CEILING", 100)
+    d = tmp_path / "connectors"
+    pages = flood_board(d, "deluge")
+    bad = "https://deluge.integral.local/jobs?page=2"
+
+    def fetch(request: ListRequest) -> Response:
+        if request.url == bad:
+            return Response(status, "")
+        return Response(200, pages[request.url].html)
+
+    run = source(
+        store,
+        _remote_spain(),
+        Aim(state="stated", terms=("python engineer",)),
+        fetch=fetch,
+        at=AT,
+        directory=d,
+        page_count=2,
+        robots=_robots(),
+    )
+    assert _written(store), run.summary()
+    errors = [o.error for o in run.outcomes if o.error]
+    assert (not errors) is ends_cleanly, run.outcomes
+
+
 @pytest.mark.parametrize(
     ("weaken", "unmet"),
     [

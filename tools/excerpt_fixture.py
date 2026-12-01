@@ -49,14 +49,21 @@ _WS = re.compile(r"\s+")
 _CHILD = re.compile(r"<(p|ul)\b[^>]*>.*?</\1>", re.S | re.I)
 _ITEM = re.compile(r"<li\b[^>]*>.*?</li>", re.S | re.I)
 _CLASS = re.compile(r"\.([\w-]+)")
+# The first `tag.class` the selector names; the tag is optional (`.body`).
+_TARGET = re.compile(r"(?:^|[\s>+~])([A-Za-z][\w-]*)?\.([\w-]+)")
 
 
 def visible(html: str) -> str:
     return _WS.sub(" ", _TAGS.sub(" ", html)).strip()
 
 
-def _spans(raw: str, css_class: str) -> list[tuple[int, int, str]]:
-    """(start, end, inner) for every `<div class="…">…</div>` with that class."""
+def _spans(raw: str, css_class: str, tag: str | None = None) -> list[tuple[int, int, str]]:
+    """(start, end, inner) for every `<tag class="…">…</tag>` with that class.
+
+    `tag` is the element the connector's own selector names (`aside.x` is an
+    `<aside>`); with none named, any element carrying the class is a target.
+    """
+    name = re.escape(tag) if tag else r"[A-Za-z][\w-]*"
     found = []
     # The class list is split rather than pattern-matched, because a board that
     # ships one class per container is not the general case: `es.talent.com`
@@ -71,10 +78,11 @@ def _spans(raw: str, css_class: str) -> list[tuple[int, int, str]]:
     # re-excerpted at all. `(?=[\s>])` keeps `<divider>` out, and requiring
     # whitespace before `class` keeps `data-class` out. Either quote is valid
     # HTML, and `factorial_es` serves `class='styledText'`.
-    for match in re.finditer(r"""<div(?=[\s>])[^>]*?\sclass=(?:"([^"]*)"|'([^']*)')[^>]*>""", raw):
-        if css_class not in (match.group(1) or match.group(2) or "").split():
+    opener = re.compile(rf"""<({name})(?=[\s>])[^>]*?\sclass=(?:"([^"]*)"|'([^']*)')[^>]*>""", re.I)
+    for match in opener.finditer(raw):
+        if css_class not in (match.group(2) or match.group(3) or "").split():
             continue
-        close = raw.find("</div>", match.end())
+        close = raw.lower().find(f"</{match.group(1).lower()}>", match.end())
         if close != -1:
             found.append((match.end(), close, raw[match.end() : close]))
     return found
@@ -120,10 +128,10 @@ def excerpt_package(package: Path) -> dict[str, int]:
         path = fixture / filename
         if not path.exists() or field is None:
             continue
-        classes = _CLASS.findall(field.css)
-        if not classes:
+        target = _TARGET.search(field.css)
+        if target is None:
             raise SystemExit(f"{filename}: {field.css!r} names no class to locate in the raw bytes")
-        css_class = classes[0]
+        tag, css_class = target.group(1), target.group(2)
         # newline="" — not read_text(). Universal-newline translation turns a
         # server's CRLF into LF on the way in, so a round-trip through
         # read_text/write_text silently rewrites every line ending in the file.
@@ -133,8 +141,16 @@ def excerpt_package(package: Path) -> dict[str, int]:
         with path.open(encoding="utf-8", newline="") as handle:
             raw = handle.read()
         count = 0
+        spans = _spans(raw, css_class, tag)
+        if not spans:
+            # Located nothing is a failure, not "nothing needed cutting": the
+            # tool would report success and the fixture would ship whole (T264).
+            raise SystemExit(
+                f"{filename}: no <{tag or '*'}> with class {css_class!r} found for "
+                f"{field.css!r} — nothing was located, so nothing was excerpted"
+            )
         # Right to left, so each replacement leaves earlier offsets valid.
-        for start, end, inner in reversed(_spans(raw, css_class)):
+        for start, end, inner in reversed(spans):
             replacement = rewrite(inner)
             if replacement is None:
                 continue
