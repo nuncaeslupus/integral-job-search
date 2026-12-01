@@ -73,7 +73,8 @@ def test_a_missing_employer_is_untracked_not_flagged(store: ProfileStore) -> Non
 
 
 @pytest.mark.parametrize(
-    ("language", "word"), [("en", "republished"), ("es", "republica"), ("ca", "republica")]
+    ("language", "word"),
+    [("en", "listed since"), ("es", "publicado desde"), ("ca", "publicat des de")],
 )
 def test_the_card_says_so_in_each_language(language: str, word: str) -> None:
     card = presentation.card(_offer("Acme"), language=language, recurring_since="2026-03")
@@ -83,3 +84,15 @@ def test_the_card_says_so_in_each_language(language: str, word: str) -> None:
 
 def test_a_card_without_the_flag_says_nothing() -> None:
     assert "2026-03" not in presentation.card(_offer("Acme"))
+
+
+def test_an_unreadable_record_does_not_abort_and_is_kept(store: ProfileStore) -> None:
+    path = store.path("recurring_adverts.json") if store.exists("recurring_adverts.json") else None
+    assert path is None
+    store.write_text("{not json", "recurring_adverts.json")
+    offer = _offer("Acme")
+    assert recurring_since(store, offer) is None
+    with pytest.warns(UserWarning, match="unreadable"):
+        assert record_sighting(store, offer, "2026-01")
+    assert store.path("recurring_adverts.json.corrupt").read_text() == "{not json"
+    assert recurring_since(store, offer) is None

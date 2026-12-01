@@ -518,14 +518,14 @@
       }
     },
     "recurring_advert": {
-      "en": "This advert has been republished since {month}.",
+      "en": "This advert has been listed since {month}.",
       "es": {
-        "text": "Este anuncio se republica desde {month}.",
-        "of": "7a334c02687818129aafff1d085bc1b736c30a4c8261f1386553c3b4cb690881"
+        "text": "Este anuncio está publicado desde {month}.",
+        "of": "97567388fb13488b0bf92097c33f062e10c7d1602dc84811c61cff578932d3ca"
       },
       "ca": {
-        "text": "Aquest anunci es republica des de {month}.",
-        "of": "7a334c02687818129aafff1d085bc1b736c30a4c8261f1386553c3b4cb690881"
+        "text": "Aquest anunci està publicat des de {month}.",
+        "of": "97567388fb13488b0bf92097c33f062e10c7d1602dc84811c61cff578932d3ca"
       }
     }
   }

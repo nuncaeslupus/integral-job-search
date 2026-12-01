@@ -1,4 +1,4 @@
-"""An advert republished in three or more different months is flagged `recurring`.
+"""An advert listed in three or more different months is flagged `recurring`.
 
 Sourcing records, per employer and normalised title, the first and last month
 the pair was seen and which distinct months it appeared in. The flag is shown
@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import warnings
 from typing import Any
 
-from integral.identity import ProfileStore
+from integral.identity import IdentityError, ProfileStore
 from integral.offers import Offer, names_an_employer
 
-#: Distinct months at which a pair counts as republished.
+#: Distinct months at which a pair counts as recurring.
 RECURRING_MONTHS = 3
 _FILE = "recurring_adverts.json"
 
@@ -31,8 +32,25 @@ def pair_key(company: str, title: str) -> str:
     return f"{_fold(company)}|{_fold(title)}"
 
 
-def _load(store: ProfileStore) -> dict[str, Any]:
-    return dict(store.read_json(_FILE)) if store.exists(_FILE) else {}
+def _load(store: ProfileStore, *, set_aside: bool = False) -> dict[str, Any]:
+    """The record, or empty when there is none or it is unreadable.
+
+    An unreadable record never aborts a run. When about to write (`set_aside`),
+    it is moved to `<file>.corrupt` with one warning, so it is not overwritten.
+    """
+    if not store.exists(_FILE):
+        return {}
+    try:
+        data = store.read_json(_FILE)
+        if isinstance(data, dict):
+            return data
+    except (IdentityError, OSError, UnicodeDecodeError):
+        pass
+    if set_aside:
+        path = store.path(_FILE)
+        path.replace(path.with_name(path.name + ".corrupt"))
+        warnings.warn(f"{_FILE} was unreadable; moved aside as .corrupt", stacklevel=3)
+    return {}
 
 
 def record_sighting(store: ProfileStore, offer: Offer, at: str) -> bool:
@@ -42,7 +60,7 @@ def record_sighting(store: ProfileStore, offer: Offer, at: str) -> bool:
     """
     if not names_an_employer(offer.company):
         return False
-    seen = _load(store)
+    seen = _load(store, set_aside=True)
     entry = seen.setdefault(pair_key(offer.company or "", offer.title or ""), {"months": []})
     month = at[:7]
     if month not in entry["months"]:
