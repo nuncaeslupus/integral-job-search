@@ -2923,9 +2923,7 @@ def test_a_failed_or_refused_detail_fetch_keeps_the_list_only_offer(
         outcome = _tecnoempleo(
             store,
             Response(200, ""),
-            robots=_robots(
-                "User-agent: *\nDisallow: /programador\nDisallow: /ofertas-trabajo/rf-\n"
-            ),
+            robots=_robots("User-agent: *\nDisallow: /*rf-\n"),
         )
     assert outcome.added == outcome.items > 0, outcome
     assert outcome.list_text_only == outcome.added, outcome
@@ -2943,3 +2941,62 @@ def test_a_stored_advert_is_not_read_again_from_its_own_page(store: ProfileStore
     # One fixture page serves every row, so the rows that collapse into a twin of
     # the first are not stored and are read again; the stored one is not.
     assert second.detail_fetched == first.detail_fetched - first.added, (first, second)
+
+
+def test_a_complete_row_past_the_budget_is_counted_where_it_is_kept(
+    store: ProfileStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every row of the fixture completes from its list card; with no page budget
+    each is kept on its teaser and each is counted, once, as an offer kept."""
+    monkeypatch.setattr("integral.sourcing.DETAIL_FETCH_CEILING", 0)
+    outcome = _tecnoempleo(store, Response(200, ""))
+    assert outcome.detail_fetched == 0 and outcome.added > 0, outcome
+    assert outcome.list_text_only == outcome.added, outcome
+    assert outcome.refused_rows == 0 and outcome.dropped == 0, outcome
+
+
+def test_a_detail_page_with_fields_but_no_text_keeps_the_teaser_and_says_so(
+    store: ProfileStore,
+) -> None:
+    page = (
+        '<html><body><h1 itemprop="title">Backend Python</h1>'
+        '<span class="badge bg-secondary-soft">Madrid</span></body></html>'
+    )
+    outcome = _tecnoempleo(store, Response(200, page))
+    assert outcome.added > 0 and outcome.dropped == 0, outcome
+    assert outcome.empty_detail == outcome.detail_fetched > 0, outcome
+    assert outcome.list_text_only == outcome.added, outcome
+
+
+def test_a_complete_row_whose_merged_page_is_invalid_falls_back_to_the_list_offer(
+    store: ProfileStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "integral.sourcing._detail_record",
+        lambda connector, url, *, fetch: ({"location_raw": "Madrid", "text": ""}, None),
+    )
+    outcome = _tecnoempleo(store, Response(200, ""))
+    assert outcome.dropped == 0 and outcome.added == outcome.items > 0, outcome
+    assert outcome.list_text_only == outcome.added, outcome
+
+
+def test_a_refusal_on_a_complete_rows_advert_page_is_said_as_a_refusal(
+    store: ProfileStore,
+) -> None:
+    outcome = _tecnoempleo(store, Response(429, "", error="HTTP 429"))
+    assert outcome.added == outcome.items > 0, outcome
+    assert outcome.refused, outcome
+    assert outcome.list_text_only == outcome.added, outcome
+
+
+def test_a_robots_case_refuses_every_fixture_advert_page(store: ProfileStore) -> None:
+    """Every advert URL of the fixture is disallowed, so no page is fetched and
+    every row is refused by robots, none of them 'fetched and empty'."""
+    outcome = _tecnoempleo(
+        store,
+        Response(200, "<html></html>"),
+        robots=_robots("User-agent: *\nDisallow: /*rf-\n"),
+    )
+    assert outcome.detail_fetched == 0, outcome
+    assert outcome.list_text_only == outcome.added == outcome.items > 0, outcome
+    assert outcome.empty_detail == 0, outcome

@@ -10,7 +10,7 @@ import pytest
 
 import integral.presentation_log as pl
 from integral.dedup import detect_expired, find_duplicates
-from integral.identity import ProfileStore
+from integral.identity import ProfileStore, id_from_name
 from integral.lifecycle import (
     LifecycleError,
     collect_offer,
@@ -20,7 +20,16 @@ from integral.lifecycle import (
     track_new_offer,
 )
 from integral.liveness import needs_source_check, presentable
-from integral.offers import Offer, OfferError, compute_offer_id, is_advert, open_application
+from integral.offers import (
+    Offer,
+    OfferError,
+    compute_offer_id,
+    connect_manual,
+    hand_written_open_applications,
+    is_advert,
+    open_application,
+    save_offer,
+)
 
 SKILL = Path(__file__).resolve().parent.parent / ".claude/skills/step-11-application/SKILL.md"
 AT = "2026-01-01T00:00:00+00:00"
@@ -246,3 +255,48 @@ def test_record_open_application_does_not_overwrite_an_unreadable_record(tmp_pat
     with pytest.raises(Exception):  # noqa: B017
         pl.record_open_application(store, "Forja Ejemplo", URL, [], at=AT)
     assert store.path("offers", f"{app.id}.json").read_text(encoding="utf-8") == "{not json"
+
+
+# --- #793: a hand-written open application is detected, and refused at the door ---
+
+_FORM = "Name\nWhy us?\nCV upload"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Barista\nMadrid\nFull time\nApply now",
+        "- Cocinero\n- Turno de noche\n- Valencia",
+        "Camarero/a\nBarcelona\nJornada completa\nIncorporacion inmediata",
+        "Mozo de almacen, Sevilla, contrato indefinido, jornada completa",
+    ],
+)
+def test_short_real_adverts_are_accepted_even_with_company_and_url(text: str) -> None:
+    assert connect_manual(text, company="Nimbus Ficticia", url=URL).kind == "advert"
+
+
+def test_the_form_shape_is_reported_not_refused() -> None:
+    offer = connect_manual(_FORM, title="Open application", company="Nimbus Ficticia", url=URL)
+    assert offer.kind == "advert"
+
+
+def test_a_store_holding_hand_written_records_names_them(tmp_path: Path) -> None:
+    from integral.identity import create_profile
+
+    create_profile(tmp_path, "Fixture", handle="fixture", language="es", fiction=True)
+    store = ProfileStore(tmp_path, "fixture")
+    old = Offer(
+        id=compute_offer_id(_FORM),
+        source="manual",
+        url=URL,
+        title="Open application",
+        company="Nimbus Ficticia",
+        text=_FORM,
+    )
+    real = connect_manual("Barista needed. Full time, Madrid.", company="Nimbus Ficticia", url=URL)
+    declared = open_application("Nimbus Ficticia", URL, ["Name", "Why us?"])
+    for offer in (old, real, declared):
+        save_offer(store, offer)
+    named = hand_written_open_applications(store)
+    assert len(named) == 1
+    assert id_from_name(named[0]) == id_from_name(old.id)

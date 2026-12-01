@@ -228,10 +228,10 @@ def test_percent_canonicalisation_resolves_only_the_unreserved_set() -> None:
     assert sr.canonical("/%7Euser") == sr.canonical("/~user")
     assert sr.canonical("/a%2Fb") != sr.canonical("/a/b")
     assert sr.canonical("/a%2fb") == sr.canonical("/a%2Fb")
-    # A `%` that begins no valid escape stays a literal `%` rather than raising
-    # or being dropped, so both sides of a comparison spell it the same way.
-    assert sr.canonical("/100%") == "/100%"
-    assert sr.canonical("/%zz") == "/%zz"
+    # A `%` that begins no valid escape is a literal `%` octet (RFC 3986 §2.1),
+    # spelled `%25` — neither raised on nor dropped, and not left raw (#669).
+    assert sr.canonical("/100%") == "/100%25"
+    assert sr.canonical("/%zz") == "/%25zz"
 
 
 def test_the_same_table_is_run_against_the_repo_matcher_and_the_gap_is_pinned() -> None:
@@ -751,3 +751,52 @@ def test_a_ledger_row_naming_an_unreadable_path_is_a_problem_not_a_crash() -> No
     )
     problems = row.problems()
     assert any("declined to answer" in p and "//h/zq" in p for p in problems), problems
+
+
+_BARE_PERCENT_RULES = ("/*%", "/%", "/a%", "/100%", "/a%b", "/%zz", "/%2", "/*%$", "/s?q=%", "/*%x")
+_BARE_PERCENT_TARGETS = (
+    "/x?éx",
+    "/x",
+    "/a",
+    "/a%",
+    "/100%",
+    "/100%25",
+    "/a%b",
+    "/%zz",
+    "/%2",
+    "/%2F",
+    "/s?q=%",
+    "/s?q=%25",
+    "/s?q=%C3%A9",
+    "/x%41",
+)
+
+
+def test_a_bare_percent_in_a_rule_is_a_literal_percent_for_both_readers() -> None:
+    """#669: RFC 3986 §2.1 — `%` not followed by two hex digits is no escape.
+
+    RFC 9309 §2.2.2 compares octets, so a bare `%` is the octet `%` (`%25`) and
+    must not match the `%` heading some escape in the other string. Measured
+    over the whole rule x target product, the population is the floor: nothing
+    is sampled, and every pair is answered by both readers identically.
+    """
+    population = 0
+    for rule in _BARE_PERCENT_RULES:
+        for kind in ("Disallow", "Allow"):
+            text = f"User-agent: *\nDisallow: /\n{kind}: {rule}\n"
+            for target in _BARE_PERCENT_TARGETS:
+                population += 1
+                assert sr.allows(text, AGENT, target) is robots.allows_text(text, AGENT, target), (
+                    text,
+                    target,
+                )
+    assert population == len(_BARE_PERCENT_RULES) * 2 * len(_BARE_PERCENT_TARGETS)
+
+
+def test_a_bare_percent_rule_does_not_reach_an_escape_it_does_not_name() -> None:
+    text = "User-agent: *\nDisallow: /*%\n"
+    assert sr.allows(text, AGENT, "/x?éx") is True
+    assert robots.allows_text(text, AGENT, "/x?éx") is True
+    # ... while the literal `%` it does name is still refused (fail-closed kept).
+    assert sr.allows(text, AGENT, "/100%") is False
+    assert sr.allows(text, AGENT, "/100%25") is False

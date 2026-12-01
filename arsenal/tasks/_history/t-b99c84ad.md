@@ -3,6 +3,7 @@ id: t-b99c84ad
 title: "T289: Exclusion backfill skips advert-tied refusals, so steps 5 and 10 surface almost nothing"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #668
