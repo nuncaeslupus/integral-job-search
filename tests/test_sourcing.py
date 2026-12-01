@@ -35,6 +35,7 @@ from integral.connectors import (
     accepts_query,
     build_list_requests,
     build_list_urls,
+    collect_listing,
     load_connector,
 )
 from integral.identity import ProfileStore, create_profile, id_from_name
@@ -52,7 +53,6 @@ from integral.sourcing import (
     _why_not_worldwide,
     aim_tier,
     browser_urls,
-    collect_listing,
     flood_board,
     from_captures,
     matches_aim,
