@@ -85,6 +85,7 @@ from integral.lifecycle import (
     track_new_offer,
 )
 from integral.offers import Offer, SourceKind, compute_offer_id, names_an_employer
+from integral.recurring_adverts import record_sighting
 from integral.relevance import RelevanceRule, load_rule
 from integral.relevance import record as record_relevance
 from integral.robots import Robots, RobotsError, RobotsUnreachable
@@ -1937,6 +1938,7 @@ def _one_board(
                 # the row.
                 no_employer += 1
             outcome = collect_offer(store, offer, at=at)
+            record_sighting(store, offer, at)
             # T224. A refused duplicate was never stored under this id; the
             # fetch record names the copy that is.
             collected.append(outcome.duplicate_of or offer.id)
