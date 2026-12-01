@@ -3,6 +3,7 @@ id: t-a3f7ad2a
 title: "Close the pay-statement leftovers from #981"
 label: "pay statement leftovers 4"
 priority: 5
+status: merged
 ---
 
 Review leftovers from #981, batched per policy G after its second review round (report on #981, round 2).

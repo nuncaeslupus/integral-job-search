@@ -264,6 +264,13 @@ MIXED_OR_MISSED_ROWS = [
     "Vaig guanyar 2000.",
     "En 2024 gané 2000.",
     "El 2024 vaig guanyar 2000.",
+    # #985: first-person plural past (CA), two spaces, a comma before the year word.
+    "Vam guanyar 2000.",
+    "Vaig  guanyar 2000.",
+    "Cobro, el 2000.",
+    "Gané, el 2000.",
+    "Guanyo, el 2000.",
+    "We earned 2000.",
 ]
 
 STILL_SENDABLE_ROWS = [
@@ -311,6 +318,12 @@ STILL_SENDABLE_ROWS = [
     "Currently until 2025 I work in Madrid.",
     "Actualmente durante 2023 lideré 5 ingenieros.",
     "Vull guanyar 45k.",
+    # #985: a want verb before the earning verb is an expectation (ES, EN, CA).
+    "Quiero ganar 45k.",
+    "Quiero cobrar 45k.",
+    "I want to earn 45k.",
+    "I would like to earn 45k.",
+    "Vull cobrar 45k.",
     "Espero que gane 45k.",
     "Vaig guanyar el premi el 2019.",
     "Gano 3 lanzamientos a la semana.",
