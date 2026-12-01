@@ -35,12 +35,14 @@ from integral.connectors import (
     accepts_query,
     build_list_requests,
     build_list_urls,
+    collect_listing,
     load_connector,
 )
 from integral.identity import ProfileStore, create_profile, id_from_name
 from integral.relevance import record as record_relevance
 from integral.robots import Robots
 from integral.sourcing import (
+    CARD_TEXT_LIMIT,
     FETCH_LOG,
     GLOBAL,
     OFFER_CEILING,
@@ -49,6 +51,7 @@ from integral.sourcing import (
     Response,
     Run,
     _why_not_worldwide,
+    aim_tier,
     browser_urls,
     flood_board,
     from_captures,
@@ -1714,6 +1717,31 @@ def test_rows_past_the_detail_budget_are_unopened_not_dropped(
 )
 def test_the_aim_match(row: dict[str, str], phrases: tuple[str, ...], matches: bool) -> None:
     assert matches_aim(row, phrases) is matches
+
+
+def test_a_descriptions_boilerplate_does_not_widen_the_aim_match() -> None:
+    """T272. A description-sized `text` is not a signal; a title is."""
+    boilerplate = "We build LLM products. Prompt engineer teams across the company. " * 8
+    phrases = ("prompt engineer",)
+    assert len(boilerplate) > CARD_TEXT_LIMIT
+    assert not matches_aim({"title": "Account Executive", "text": boilerplate}, phrases)
+    assert not matches_aim({"title": "Account Executive"}, phrases)
+    assert aim_tier({"title": "Prompt Engineer", "text": boilerplate}, phrases) == 0
+    # A row with no title has nothing else to be read by.
+    assert matches_aim({"text": boilerplate}, phrases)
+
+
+def test_card_tags_are_a_weaker_second_tier_on_the_nofluffjobs_fixture() -> None:
+    """T272. Terse titles ("Python Developer") rely on the card's category tag
+    (`Backend`): admitted, but after any title match."""
+    package = _CONNECTORS / "nofluffjobs_en"
+    rows = collect_listing(
+        load_connector(package), (package / "fixture" / "list.html").read_text(encoding="utf-8")
+    ).items
+    phrases = ("backend developer",)
+    tiers = [aim_tier(row, phrases) for row in rows]
+    assert tiers == [1, None, 1]
+    assert [matches_aim(row, phrases) for row in rows] == [True, False, True]
 
 
 def test_an_unstated_location_sources_nothing(store: ProfileStore) -> None:
