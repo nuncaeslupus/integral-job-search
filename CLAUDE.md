@@ -117,6 +117,15 @@ A candidate session can run long enough that the context fills before the proces
 - **Once per session:** suggest it a single time. If the candidate declines or ignores it, never raise it again in that session.
 - **What to say:** that compacting keeps `session/state.json`, the profile and every step's outputs, because they live on disk and not in the conversation, so resuming after it is safe and the candidate loses nothing; it only shortens the chat history. Then invite them forward as the step's Boundary does; compacting is a suggestion and never a condition for the next step.
 
+## Everything a candidate session produces is saved in the profile
+
+The owner's rule (2026-12-01): nothing important may live only in the conversation. Every artefact a session writes for the candidate is a file under `<profiles-root>/<handle>/`, next to the offer or application it belongs to, written before the reply that mentions it. The chat only summarises and points to the file.
+
+- **What counts:** CVs and letters, form and email drafts (also the text actually sent), analyses, interview preparation and cheat sheets, call notes, transcripts, offer lists and comparisons.
+- **Where:** `interviews/<offer_id>/` for preparation, notes and transcripts; `applications/<offer_id>/` for forms and messages sent; `cv/generated/<offer_id>/` for CVs; `reports/` for lists and cross-offer analyses. Find `<offer_id>` by the company or title in `offers/*.json`. Something tied to no offer (an administrative deadline, a calendar file) goes in `tramites/`.
+- **Never** in the repo, and never in the Downloads folder (`~/Descargas`). Pages the browser saves there for sourcing are inputs, not outputs; nothing the session writes goes there.
+- A copy elsewhere (a project's shared files, a chat attachment) is allowed, but the profile copy is the one that counts.
+
 ## End of a candidate session: what was learned goes to the process, not only to the profile
 
 A correction a candidate makes (how a gap is worded, what a letter must not say, a screening rule) usually lands in their `profile/evidence.jsonl` and helps nobody else unless it is routed. The route reads the evidence log, not the session's memory: every `statement`, `constraint`, `retraction` and `candidate_statement` row from `TRIAGE_FROM` (2026-10-05) on is open until it has exactly one outcome, whichever session wrote it. There is no per-session window, so a row left open by one session is open in the next. Known gaps: a screening rule recorded by `sourcing_exclusions` lives in `search/exclusions.json`, which is not read, and a `reaction` that carries a correction is not in scope unless it is also a `statement`. Run these from the repo root with `uv run python -m integral.lesson_triage --root <profiles root> --handle <handle> …`:
