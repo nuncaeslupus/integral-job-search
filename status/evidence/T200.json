@@ -1,6 +1,6 @@
 {
   "boards_that_publish_a_salary_we_do_not_read": 0,
-  "salary_rows_refused": 10,
+  "salary_rows_refused": 9,
   "salary_rows_refused_for_bound_or_period": 0,
   "salary_expectation_mismatches": 0,
   "rows_adjudicated_by_a_wildcard": 7,
