@@ -1032,8 +1032,8 @@ def matches_aim(item: dict[str, str], phrases: Sequence[str]) -> bool:
     """Whether a listing row matches any of the candidate's phrases (T167).
 
     A phrase matches when **every** word of it is a whole word of the row's
-    `title` plus any list-row `text`, in any order — the AND a board applies to
-    a query, so an unsteered board is narrowed the way a steered one narrows
+    `title` (its list-row `text` only when it has no title), in any order — the
+    AND a board applies to a query, so an unsteered board is narrowed the way a steered one narrows
     itself. `Aim`'s objection to a title filter is to a *silent* one; the rows
     this removes are counted in `BoardOutcome.off_aim` and printed.
 
@@ -1046,7 +1046,12 @@ def matches_aim(item: dict[str, str], phrases: Sequence[str]) -> bool:
     `.NET` as `NET` too (infojobs_es's capture: "Arquitecto NET"), and the
     stricter rule would lose those adverts to save a row the ceiling bounds.
     """
-    have = _words(" ".join(item.get(key) or "" for key in ("title", "text")))
+    # T272. The title is the signal. A list row's `text` is boilerplate on some
+    # boards and absent on others, so unioning it in made the same phrase mean a
+    # title on one board and a whole description on another. It is read only
+    # when the row has no title to read.
+    title = item.get("title") or ""
+    have = _words(title if title.strip() else item.get("text") or "")
     return any((need := _words(phrase)) and need <= have for phrase in phrases)
 
 

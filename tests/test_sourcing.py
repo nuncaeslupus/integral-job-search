@@ -1683,7 +1683,7 @@ def test_rows_past_the_detail_budget_are_unopened_not_dropped(
         ({"title": "Engineer, Python"}, ("python engineer",), True),
         ({"title": "Python Developer"}, ("python engineer",), False),
         ({"title": "Ingeniería de datos"}, ("ingenieria de datos",), True),
-        ({"title": "Account Manager", "text": "Python tooling"}, ("python",), True),
+        ({"title": "Account Manager", "text": "Python tooling"}, ("python",), False),
         ({"title": "JavaScript Developer"}, ("java",), False),
         ({"title": "C# Developer"}, ("c++",), False),
         ({"title": "Anything at all"}, ("  ", "--"), False),
@@ -1714,6 +1714,18 @@ def test_rows_past_the_detail_budget_are_unopened_not_dropped(
 )
 def test_the_aim_match(row: dict[str, str], phrases: tuple[str, ...], matches: bool) -> None:
     assert matches_aim(row, phrases) is matches
+
+
+def test_a_list_rows_text_does_not_widen_the_aim_match() -> None:
+    """T272. The same phrase means the title on a title-only board and on a
+    board whose rows carry the whole description."""
+    boilerplate = "We build LLM products. Prompt engineer teams across the company."
+    phrases = ("prompt engineer",)
+    assert not matches_aim({"title": "Account Executive", "text": boilerplate}, phrases)
+    assert not matches_aim({"title": "Account Executive"}, phrases)
+    assert matches_aim({"title": "Prompt Engineer", "text": "x"}, phrases)
+    # A row with no title has nothing else to be read by.
+    assert matches_aim({"text": boilerplate}, phrases)
 
 
 def test_an_unstated_location_sources_nothing(store: ProfileStore) -> None:

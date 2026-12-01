@@ -141,7 +141,11 @@ def test_the_gate_measures_zero_in_both_directions() -> None:
 # --- the serving path ------------------------------------------------------
 
 
-def _round(store: ProfileStore, tmp_path: Path):  # type: ignore[no-untyped-def]
+def _round(store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    # T272: `matches_aim` reads the title only, so these off-role titles would be
+    # cut before the relevance rule this module tests ever saw them. The aim
+    # match is pinned in test_sourcing; here it lets every row through.
+    monkeypatch.setattr("integral.sourcing.matches_aim", lambda item, phrases: True)
     package = tmp_path / "connectors" / "roles_en"
     package.mkdir(parents=True)
     (package / "connector.yaml").write_text(
@@ -151,9 +155,7 @@ def _round(store: ProfileStore, tmp_path: Path):  # type: ignore[no-untyped-def]
         f"site: roles.integral.local\ncountry: {GLOBAL}\nlanguage: en\n", encoding="utf-8"
     )
     titles = [*rel.OFF_ROLE, *rel.ON_AIM]
-    # Every body names the aim, as the live round's did (an unsteered board's
-    # `matches_aim` reads title and body, so this is what lets the row through):
-    # the body must not decide.
+    # Every body names the aim, as the live round's did: the body must not decide.
     cards = "".join(
         f'<div class="job"><a href="/jobs/{i}">{t}</a><span class="title">{t}</span>'
         f'<span class="company">Employer {i}</span>'
@@ -188,25 +190,27 @@ def _round(store: ProfileStore, tmp_path: Path):  # type: ignore[no-untyped-def]
 
 
 def test_without_a_file_the_default_floor_filters_the_round(
-    store: ProfileStore, tmp_path: Path
+    store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run, stored = _round(store, tmp_path)
+    run, stored = _round(store, tmp_path, monkeypatch)
     assert stored == sorted(rel.ON_AIM)
     assert f"OFF ROLE roles_en: {len(rel.OFF_ROLE)} of" in run.summary()
 
 
-def test_a_zero_floor_presents_every_offer(store: ProfileStore, tmp_path: Path) -> None:
+def test_a_zero_floor_presents_every_offer(
+    store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     rel.record(store, 0.0)
-    run, stored = _round(store, tmp_path)
+    run, stored = _round(store, tmp_path, monkeypatch)
     assert len(stored) == len(rel.OFF_ROLE) + len(rel.ON_AIM)
     assert "OFF ROLE" not in run.summary()
 
 
 def test_with_a_floor_only_the_role_is_stored_and_the_rest_is_said(
-    store: ProfileStore, tmp_path: Path
+    store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rel.record(store, 0.5, rel.RELATED)
-    run, stored = _round(store, tmp_path)
+    run, stored = _round(store, tmp_path, monkeypatch)
     assert stored == sorted(rel.ON_AIM)
     (outcome,) = run.outcomes
     assert outcome.off_role == len(rel.OFF_ROLE)

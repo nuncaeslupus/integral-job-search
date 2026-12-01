@@ -336,7 +336,9 @@ def attribution_round() -> tuple[list[tuple[str, SourceKind | None]], str]:
             if answer == "badrow":
                 return Response(200, json.dumps({"jobs": [{"title": f"{site}{index}"}]}))
             body = ATTRIBUTION_KNOWN_TEXT if answer == "known" else f"an advert at {site} {index}"
-            return Response(200, json.dumps({"jobs": [{"title": f"{site}{index}", "body": body}]}))
+            return Response(
+                200, json.dumps({"jobs": [{"title": f"advert {site}{index}", "body": body}]})
+            )
 
         with no_waiting():
             run = source(
@@ -344,9 +346,9 @@ def attribution_round() -> tuple[list[tuple[str, SourceKind | None]], str]:
                 CandidateConstraints(
                     location=Location(state="stated", country="ES", accepts_onsite_in_country=True)
                 ),
-                # T167 filters an unsteered board's rows by phrase; every
-                # constructed row that has a body (the "offer" and "known"
-                # answers) carries the word "advert", and none of the others
+                # T167 filters an unsteered board's rows by phrase (T272: on the
+                # title); every constructed row that has a body (the "offer" and
+                # "known" answers) carries the word "advert" in its title, and none of the others
                 # (badrow, norows, refused, timeout) has any text to match
                 # regardless of the phrase chosen, so this is the one term that
                 # neither starves the matrix nor privileges any one board.
