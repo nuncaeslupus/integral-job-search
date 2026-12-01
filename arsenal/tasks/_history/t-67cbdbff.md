@@ -3,6 +3,7 @@ id: t-67cbdbff
 title: "T291: State-home backup and OS defaults: follow-ups deferred from T193 (#675)"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #676

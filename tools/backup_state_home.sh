@@ -36,6 +36,13 @@ if [ -z "$dir" ]; then
   }
 fi
 
+# `candidate_root()` expands a leading `~`; the shell does not inside a variable
+# (`INTEGRAL_HOME='~/x'`), so do the same here and the two resolve one directory.
+case "$dir" in
+  "~") dir="${HOME:-}" ;;
+  "~/"*) dir="${HOME:-}/${dir#\~/}" ;;
+esac
+
 if [ ! -d "$dir" ]; then
   echo "backup_state_home: $dir does not exist; nothing to back up" >&2
   exit 2
@@ -62,9 +69,32 @@ if [ -L "$dir/.git" ] || { [ -e "$dir/.git" ] && [ ! -d "$dir/.git" ]; }; then
   exit 2
 fi
 
+# A backup that "succeeds" holding no data is worse than none (#676 F3). A symlink
+# is committed as a link, not its contents, and a nested repository is committed
+# as an empty gitlink, so either one means the candidate's files are not in the
+# commit: refuse and say which, rather than report success.
+hollow="$(find "$dir" -path "$dir/.git" -prune -o \( -type l -o -name .git \) -print -quit)"
+if [ -n "$hollow" ]; then
+  echo "backup_state_home: $hollow is a symlink or a nested repository; its contents would not be in the backup; refusing" >&2
+  exit 2
+fi
+
 [ -d "$dir/.git" ] || git -C "$dir" init --quiet
 
-git -C "$dir" add -A
+# The user's global ignore file must not decide what a candidate's backup holds.
+git -C "$dir" -c core.excludesFile=/dev/null add -A
+# Files the state dir's OWN ignore rules hide are the owner's choice and are only
+# named; but a profiles/ holding files with none of them tracked is a backup of
+# nothing, and that is refused.
+ignored="$(git -C "$dir" -c core.excludesFile=/dev/null ls-files --others --ignored --exclude-standard | head -n 1)"
+if [ -n "$ignored" ]; then
+  echo "backup_state_home: note: $ignored (and maybe more) is ignored by a rule inside $dir and is not backed up" >&2
+fi
+if [ -d "$dir/profiles" ] && [ -n "$(find "$dir/profiles" -type f -print -quit)" ] &&
+  [ -z "$(git -C "$dir" ls-files -- profiles | head -n 1)" ]; then
+  echo "backup_state_home: no file under $dir/profiles is in the backup; refusing" >&2
+  exit 2
+fi
 if ! git -C "$dir" diff --cached --quiet; then
   git -C "$dir" \
     -c core.hooksPath=/dev/null \

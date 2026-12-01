@@ -360,10 +360,15 @@ def canonical(text: str, *, query_delimits: bool = True, as_pattern: bool = True
       mention. Encoding one side only is what breaks, and that is the mistake
       the paragraph below is about.
 
-    A `%` that begins no valid escape is a literal `%`, kept as one: a decoder
-    that raised on `/sale/100%discount` would have to answer somehow, and the
-    answer such an error path reaches for is "allow" — fail-open on a rule the
-    operator wrote in plain sight.
+    A `%` that begins no valid escape is a literal `%` octet, and RFC 3986 §2.1
+    spells that octet `%25` — a `%` not followed by two hex digits is not an
+    escape, and RFC 9309 §2.2.2 has the rule and the target compared as octets
+    after percent-encoding. It is therefore encoded here, as `integral.robots`
+    does, and never kept raw: kept raw it matched the `%` that heads a real
+    escape in the other string, so `Disallow: /*%` refused `/x?éx` (#669).
+    A decoder that raised on `/sale/100%discount` would have to answer somehow,
+    and the answer such an error path reaches for is "allow" — fail-open on a
+    rule the operator wrote in plain sight; encoding keeps it a literal match.
 
     The transform is applied to rules and to request targets alike. Applying it
     to one side only is how an encoded and a literal spelling of the same path
@@ -383,7 +388,7 @@ def canonical(text: str, *, query_delimits: bool = True, as_pattern: bool = True
                 out.append(octet if octet in _UNRESERVED else "%" + escape.upper())
                 index += 3
                 continue
-            out.append("%")
+            out.append("%25")
             index += 1
             continue
         if char == "?" and query_delimits and not in_query:

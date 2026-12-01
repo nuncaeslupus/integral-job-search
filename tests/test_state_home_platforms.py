@@ -457,3 +457,84 @@ def test_hooks_in_the_state_repository_never_run(tmp_path: Path, via_local_confi
 
     assert _git(origin, "rev-parse", "main").strip() == _git(state, "rev-parse", "HEAD").strip()
     assert not marker.exists()
+
+
+def test_backup_expands_a_leading_tilde_like_the_python_resolver(tmp_path: Path) -> None:
+    """#676 F5: `INTEGRAL_HOME='~/x'` is one directory for both resolvers."""
+    home = tmp_path / "home"
+    state = home / "x"
+    (state / "profiles" / "p").mkdir(parents=True)
+    (state / "profiles" / "p" / "a.json").write_text("{}")
+    done = _backup(Path("~/x"), home)
+    assert done.returncode == 0, done.stderr
+    assert "profiles/p/a.json" in _git(state, "ls-files")
+
+
+def test_backup_refuses_a_symlinked_profiles_dir(tmp_path: Path) -> None:
+    """#676 F3: a link is committed as a link, so the data would not be in the commit."""
+    home = tmp_path / "home"
+    state = home / "state"
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "a.json").write_text("{}")
+    state.mkdir(parents=True)
+    (state / "profiles").symlink_to(real)
+    done = _backup(state, home)
+    assert done.returncode == 2
+    assert "symlink" in done.stderr
+    assert not (state / ".git").exists()
+
+
+def test_backup_refuses_a_nested_repository(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    state = home / "state"
+    (state / "profiles" / "p").mkdir(parents=True)
+    (state / "profiles" / "p" / "a.json").write_text("{}")
+    subprocess.run(["git", "init", "--quiet", str(state / "profiles" / "p")], check=True)
+    done = _backup(state, home)
+    assert done.returncode == 2
+    assert "nested repository" in done.stderr
+
+
+def test_backup_is_not_emptied_by_the_global_gitignore(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    state = home / "state"
+    (state / "profiles" / "p").mkdir(parents=True)
+    (state / "profiles" / "p" / "a.json").write_text("{}")
+    (home / ".gitignore_global").write_text("*.json\n")
+    (home / ".gitconfig").write_text("[core]\n\texcludesFile = ~/.gitignore_global\n")
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    assert "profiles/p/a.json" in _git(state, "ls-files")
+
+
+def test_backup_refuses_when_nothing_under_profiles_would_be_in_the_commit(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    state = home / "state"
+    (state / "profiles").mkdir(parents=True)
+    (state / "profiles" / "a.json").write_text("{}")
+    (state / ".gitignore").write_text("profiles/\n")
+    done = _backup(state, home)
+    assert done.returncode == 2
+    assert "no file under" in done.stderr
+
+
+@pytest.mark.parametrize("platform", ("darwin", "win32"))
+def test_a_profile_left_at_the_old_default_is_announced(
+    monkeypatch: pytest.MonkeyPatch, clean_env: Path, platform: str
+) -> None:
+    """#676 F6: nothing migrates it, so the resolver says where it is."""
+    monkeypatch.setattr(sys, "platform", platform)
+    (clean_env / f".{APP_DIR}" / "profiles" / "p").mkdir(parents=True)
+    with pytest.warns(UserWarning, match="old location"):
+        candidate_root()
+
+
+def test_no_warning_when_the_new_default_already_holds_profiles(
+    monkeypatch: pytest.MonkeyPatch, clean_env: Path, recwarn: pytest.WarningsRecorder
+) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    (clean_env / f".{APP_DIR}" / "profiles").mkdir(parents=True)
+    (clean_env / "Library" / "Application Support" / APP_DIR / "profiles").mkdir(parents=True)
+    candidate_root()
+    assert not [w for w in recwarn if "old location" in str(w.message)]

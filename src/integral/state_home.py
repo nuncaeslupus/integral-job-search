@@ -52,6 +52,7 @@ import subprocess
 import sys
 import tempfile
 import tokenize
+import warnings
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -227,6 +228,25 @@ def _platform_default(env: Mapping[str, str]) -> Path:
     return base / f".{APP_DIR}"
 
 
+def _warn_if_legacy_default_holds_the_data(root: Path, env: Mapping[str, str]) -> None:
+    """macOS and Windows moved the default off `~/.integral-job-search` (T193), and
+    nothing moves existing data. A profile left there is invisible from the new
+    root, so say where it is rather than let the candidate start over unaware (#676 F6)."""
+    if sys.platform not in ("darwin", "win32"):
+        return
+    home = env.get("HOME", "").strip() or env.get("USERPROFILE", "").strip()
+    if not home:
+        return
+    legacy = Path(home) / f".{APP_DIR}"
+    if legacy != root and (legacy / PROFILES_DIR).is_dir() and not (root / PROFILES_DIR).is_dir():
+        warnings.warn(
+            f"profiles exist at the old location {legacy} but this OS now defaults to {root}, "
+            f"which has none. Move them (mv '{legacy / PROFILES_DIR}' '{root}/') or set "
+            f"{HOME_ENV}='{legacy}' to keep using the old location.",
+            stacklevel=3,
+        )
+
+
 def candidate_root(
     *,
     env: Mapping[str, str] | None = None,
@@ -250,7 +270,10 @@ def candidate_root(
         else:
             root, source = _platform_default(env), "HOME"
 
-    return ensure_outside_a_work_tree(root, source=source, env=env, dev=dev)
+    resolved = ensure_outside_a_work_tree(root, source=source, env=env, dev=dev)
+    if source == "HOME":
+        _warn_if_legacy_default_holds_the_data(resolved, env)
+    return resolved
 
 
 def profiles_root(
