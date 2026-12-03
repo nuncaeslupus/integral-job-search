@@ -219,6 +219,8 @@ a sentence never decides what the ranking is denominated in.
 
 **Recurring adverts.** Build `recurring = {o.id: m for o in shown if (m := recurring_since(store, o))}` (`from integral.recurring_adverts import recurring_since`) and pass it to `presentation.render(..., recurring=recurring)`; a card then says the advert has been listed since that month. It is a flag only: never hide or demote the offer for it.
 
+**Re-listed vacancies already applied to.** Run `uv run python -m integral.applications prior --id <handle> <offer_id>…` over every offer in `show`. Each `PRIOR` line means the same employer, at the same level, with a near title (one title's words inside the other's) was applied to in the last 365 days; boards such as Ashby refuse a second application in that window. Say the line next to its offer. It is a warning, not a filter: the candidate decides.
+
 Showing a batch is itself a fact, and it is the one that later turns into a
 question worth asking. Two calls, around the list:
 

@@ -34,6 +34,8 @@ The link the candidate gets, and the URL the package records, is the employer's 
 
 **Reads:** `cv/master.json`; the offer and its extraction; `profile/stories.jsonl`; previous versions in `cv/generated/<offer_id>/`; and the digest of the candidate's other generated documents (next section).
 
+**Check for a prior application first.** Before preparing anything, run `uv run python -m integral.applications prior --id <handle> <offer_id>`. If it prints a `PRIOR` line (same employer and level, near title, applied to within 365 days), tell the candidate the date and title and prepare nothing until they say to go ahead: the board may refuse the application as a duplicate.
+
 ## Lead with the recommendation
 
 A gap is a decision the tool is better placed to frame than the candidate. Recommend: when the

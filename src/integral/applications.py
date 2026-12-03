@@ -6,6 +6,11 @@ transition (`lifecycle.transition`, so `ALLOWED_TRANSITIONS` decides) and, for
 `applied` and `rejected`, the §5.2 application status. `expired` has no
 application status — an expired advert was never sent.
 
+`python -m integral.applications prior --id <handle> <offer_id>...` warns, before
+an application is prepared, when the candidate applied to the same employer for a
+title that may be the same vacancy within `PRIOR_WINDOW_DAYS` (ATSs such as Ashby
+re-list a vacancy under a new id and refuse a second application within a year).
+
 `python -m integral.applications known --id <handle> <url>...` answers, for an
 advert found outside `source()` (a careers-page scan, an aggregator, a link the
 candidate pastes), whether it is already in the store and how far it got. A scan
@@ -26,12 +31,13 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from integral.identity import IdentityError, ProfileLeak, ProfileStore
 from integral.lifecycle import (
     LifecycleError,
+    _application_status_parts,
     _parse_at,
     advert_identity,
     load_lifecycle_offer,
@@ -42,6 +48,7 @@ from integral.lifecycle import (
 from integral.offers import Offer, OfferError, OfferStatus, load_offers
 from integral.profile import ProfileError
 from integral.profile_capture import capture_offer_decision_reason
+from integral.same_vacancy import possibly_same_vacancy
 from integral.state_home import StateHomeRefused, ensure_outside_a_work_tree, profiles_root
 
 # offer status -> application status written beside it (§5.2 has no "expired").
@@ -115,6 +122,55 @@ def known(store: ProfileStore, urls: list[str]) -> tuple[list[str], list[str]]:
     return out, err
 
 
+#: How far back an earlier application blocks one to the same vacancy.
+PRIOR_WINDOW_DAYS = 365
+
+
+def _applied_at(store: ProfileStore, offer: Offer) -> str | None:
+    """When `offer` was applied to: its lifecycle's `applied` transition, else its
+    application record's date when that says applied or later; `None` if never."""
+    try:
+        _, record = load_lifecycle_offer(store, offer.id)
+        for event in record.history:
+            if event.to_status == "applied":
+                return event.at
+    except (LifecycleError, OfferError, IdentityError):
+        pass
+    if read_application_status(store, offer.id) not in (None, "drafted"):
+        raw = store.read_json(*_application_status_parts(offer.id))
+        return str(raw["recorded_at"])
+    return None
+
+
+def prior(store: ProfileStore, offer_ids: list[str], *, now: datetime) -> list[str]:
+    """One `PRIOR <id>: posible duplicada: ya aplicado el <date> a <title> (<id>)`
+    line per earlier application that `possibly_same_vacancy` matches within
+    `PRIOR_WINDOW_DAYS` of `now`; nothing for an offer with none."""
+    scan = load_offers(store)
+    by_id = {o.id: o for o in scan.offers}
+    since = now - timedelta(days=PRIOR_WINDOW_DAYS)
+    applied = [
+        (o, at)
+        for o in scan.offers
+        if o.status in ("applied", "rejected", "archived") or read_application_status(store, o.id)
+        if (at := _applied_at(store, o)) and _parse_at(at) >= since
+    ]
+    out = []
+    for offer_id in offer_ids:
+        offer = by_id.get(offer_id)
+        if offer is None:
+            raise OfferError(f"{offer_id}: no such offer")
+        for earlier, at in applied:
+            if earlier.id != offer.id and possibly_same_vacancy(
+                offer.company, offer.title, earlier.company, earlier.title
+            ):
+                out.append(
+                    f"PRIOR {offer.id}: posible duplicada: ya aplicado el {at[:10]} "
+                    f"a {earlier.title} ({earlier.id})"
+                )
+    return out
+
+
 def _cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m integral.applications")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -129,6 +185,10 @@ def _cli(argv: list[str]) -> int:
     seen.add_argument("urls", nargs="+")
     seen.add_argument("--id", required=True, dest="handle")
     seen.add_argument("--input-dir", default=None)
+    before = sub.add_parser("prior")
+    before.add_argument("offer_ids", nargs="+")
+    before.add_argument("--id", required=True, dest="handle")
+    before.add_argument("--input-dir", default=None)
     args = parser.parse_args(argv)
     at = getattr(args, "at", None)
     if at is None:
@@ -147,6 +207,11 @@ def _cli(argv: list[str]) -> int:
             if err:
                 print("\n".join(err), file=sys.stderr)
             return 1 if err else 0
+        if args.command == "prior":
+            lines = prior(store, args.offer_ids, now=datetime.now(UTC))
+            if lines:
+                print("\n".join(lines))
+            return 1 if lines else 0
         mark(store, args.offer_id, args.status, at=at, reason=args.reason)
     except (
         LifecycleError,
