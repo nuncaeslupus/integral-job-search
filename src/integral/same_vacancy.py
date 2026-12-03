@@ -246,3 +246,23 @@ def same_vacancy(
     if employer_a is None or employer_a != employer_key(company_b):
         return False
     return title_similarity(title_a, title_b) >= TITLE_THRESHOLD
+
+
+def possibly_same_vacancy(
+    company_a: str | None, title_a: str | None, company_b: str | None, title_b: str | None
+) -> bool:
+    """Looser than `same_vacancy`, for a *warning* before applying, never to hide
+    an advert. Same employer and level, and either `same_vacancy`'s overlap or
+    the significant words of one title (two at least) all inside the other's:
+    an ATS re-lists a vacancy under a new id with a trimmed title (`Fullstack
+    Software Engineer - Internal Agentic AI Platform` -> `... - Agentic
+    Platform`), and refuses a second application to it within a year. Two
+    teams' titles (`... - Mo Companion` / `... - Mo Medical`) stay apart."""
+    if employer_key(company_a) is None or employer_key(company_a) != employer_key(company_b):
+        return False
+    if title_similarity(title_a, title_b) >= TITLE_THRESHOLD:
+        return True
+    if title_similarity(title_a, title_b) == 0.0:  # level, grade or no words differ
+        return False
+    small, large = sorted((title_words(title_a)[0], title_words(title_b)[0]), key=len)
+    return len(small) >= 2 and small <= large
