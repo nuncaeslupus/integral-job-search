@@ -9,8 +9,13 @@ from pathlib import Path
 import pytest
 
 from integral.applications import _cli
-from integral.identity import ProfileStore, create_profile
-from integral.lifecycle import save_lifecycle_offer, track_new_offer, transition
+from integral.identity import ProfileStore, create_profile, file_safe
+from integral.lifecycle import (
+    record_application_status,
+    save_lifecycle_offer,
+    track_new_offer,
+    transition,
+)
 from integral.offers import Offer, compute_offer_id
 from integral.same_vacancy import possibly_same_vacancy
 
@@ -95,3 +100,43 @@ def test_other_team_other_employer_and_old_application_are_not_named(
 )
 def test_possibly_same_vacancy(a: str, b: str, expected: bool) -> None:
     assert possibly_same_vacancy("Alan", a, "alan", b) is expected
+
+
+def test_on_disk_folder_form_of_an_id_is_accepted(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _save(root, INTERNAL, applied_at="2026-10-01T17:05:00+00:00")
+    relisted = _save(root, RELISTED, applied_at=None)
+    assert _prior(root, file_safe(relisted)) == 1
+    assert f"({earlier})" in capsys.readouterr().out
+
+
+def test_status_record_alone_dates_a_rejected_application(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No `applied` transition in the lifecycle: the application record's
+    `recorded_at` is the date named, which for `rejected` is the rejection date."""
+    earlier = _save(root, INTERNAL, applied_at=None)
+    record_application_status(
+        ProfileStore(root, "fixture"), earlier, status="rejected", at="2026-10-05T09:00:00+00:00"
+    )
+    relisted = _save(root, RELISTED, applied_at=None)
+    assert _prior(root, relisted) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"PRIOR {relisted}: posible duplicada: ya aplicado el 2026-10-05 a {INTERNAL} ({earlier})"
+    ]
+
+
+def test_one_corrupt_status_record_is_skipped_with_a_warning(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _save(root, INTERNAL, applied_at="2026-10-01T17:05:00+00:00")
+    broken = _save(root, "Data Engineer", applied_at=None)
+    status = ProfileStore(root, "fixture").path("applications", broken, "status.json")
+    status.parent.mkdir(parents=True, exist_ok=True)
+    status.write_text("{not json", encoding="utf-8")
+    relisted = _save(root, RELISTED, applied_at=None)
+    assert _prior(root, relisted) == 1
+    captured = capsys.readouterr()
+    assert f"({earlier})" in captured.out
+    assert captured.err.startswith(f"WARN {broken}: skipped")
