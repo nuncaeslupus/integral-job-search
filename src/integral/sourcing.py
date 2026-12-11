@@ -50,6 +50,7 @@ import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from dataclasses import fields as dataclass_fields
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -1799,7 +1800,7 @@ def _one_board(
             continue
         if response.error is not None:
             return ended(request.url, response.status, error=response.error)
-        result = collect_listing(connector, response.body)
+        result = collect_listing(connector, response.body, today=datetime.fromisoformat(at).date())
         stale = stale or result.stale
         refusal = rate_limited(response.body, response.status, parsed_items=len(result.items))
         if refusal is not None:
