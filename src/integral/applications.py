@@ -34,7 +34,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from integral.identity import IdentityError, ProfileLeak, ProfileStore
+from integral.identity import IdentityError, ProfileLeak, ProfileStore, id_from_name
 from integral.lifecycle import (
     LifecycleError,
     _application_status_parts,
@@ -142,22 +142,38 @@ def _applied_at(store: ProfileStore, offer: Offer) -> str | None:
     return None
 
 
-def prior(store: ProfileStore, offer_ids: list[str], *, now: datetime) -> list[str]:
+def prior(
+    store: ProfileStore,
+    offer_ids: list[str],
+    *,
+    now: datetime,
+    skipped: list[str] | None = None,
+) -> list[str]:
     """One `PRIOR <id>: posible duplicada: ya aplicado el <date> a <title> (<id>)`
     line per earlier application that `possibly_same_vacancy` matches within
-    `PRIOR_WINDOW_DAYS` of `now`; nothing for an offer with none."""
+    `PRIOR_WINDOW_DAYS` of `now`; nothing for an offer with none. An offer
+    whose application record cannot be read is left out, and a warning for it
+    is appended to `skipped`, so one corrupt record does not stop the check."""
     scan = load_offers(store)
     by_id = {o.id: o for o in scan.offers}
     since = now - timedelta(days=PRIOR_WINDOW_DAYS)
-    applied = [
-        (o, at)
-        for o in scan.offers
-        if o.status in ("applied", "rejected", "archived") or read_application_status(store, o.id)
-        if (at := _applied_at(store, o)) and _parse_at(at) >= since
-    ]
+    applied = []
+    for o in scan.offers:
+        try:
+            if o.status not in ("applied", "rejected", "archived") and not (
+                read_application_status(store, o.id)
+            ):
+                continue
+            at = _applied_at(store, o)
+        except (LifecycleError, IdentityError, KeyError) as exc:
+            if skipped is not None:
+                skipped.append(f"WARN {o.id}: skipped, unreadable application record: {exc}")
+            continue
+        if at and _parse_at(at) >= since:
+            applied.append((o, at))
     out = []
     for offer_id in offer_ids:
-        offer = by_id.get(offer_id)
+        offer = by_id.get(id_from_name(offer_id))
         if offer is None:
             raise OfferError(f"{offer_id}: no such offer")
         for earlier, at in applied:
@@ -208,7 +224,10 @@ def _cli(argv: list[str]) -> int:
                 print("\n".join(err), file=sys.stderr)
             return 1 if err else 0
         if args.command == "prior":
-            lines = prior(store, args.offer_ids, now=datetime.now(UTC))
+            skipped: list[str] = []
+            lines = prior(store, args.offer_ids, now=datetime.now(UTC), skipped=skipped)
+            if skipped:
+                print("\n".join(skipped), file=sys.stderr)
             if lines:
                 print("\n".join(lines))
             return 1 if lines else 0
