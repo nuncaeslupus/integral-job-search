@@ -34,12 +34,15 @@ Only ``http`` and ``https`` addresses become links. The page is built by
     python -m integral.applications_board --id <handle> --track <offer_id> <url>
     python -m integral.applications_board --id <handle> --pending
 
-``--pending`` answers "what have I sent that is still waiting?": one Markdown
-table (offer with link, date, status, summary) of every row whose status is not a
-closing one, stalled rows (60+ days, no answer) in a second table. It is printed
-and written to ``reports/pending.md``. The summary is ``status.json``'s ``note``,
-else the first line of ``applications/<offer>/notas.md``; the link is the advert
-while it is not expired, else the tracking link, else the application folder.
+``--pending`` answers "what have I sent, and how did it go?": Markdown tables
+(offer with link, date, status, conditions, note) of the open applications, those
+silent for 60+ days, and the closed ones, printed and written to
+``reports/pending.md``. Conditions are the first line of
+``applications/<offer>/conditions.txt`` (``status.json`` is a closed schema), else
+the offer's salary and location; the note is ``status.json``'s ``note``, else the first
+line of ``applications/<offer>/notas.md``. The link is the advert while it is not
+expired (``--check-links`` fetches each one first), else the tracking link, else
+the stored copy of the advert, else the application folder.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from integral import report_style
+from integral.canonical_ad import Fetch, guarded_fetch
 from integral.identity import (
     IdentityError,
     ProfileStore,
@@ -63,6 +67,9 @@ from integral.identity import (
     file_safe,
     id_from_name,
 )
+from integral.liveness import read_response
+from integral.robots import RobotsError
+from integral.transport import FetchRefused, shared_robots
 
 BOARD_PARTS = ("reports", "applications.html")
 PENDING_PARTS = ("reports", "pending.md")
@@ -138,6 +145,10 @@ class Row:
     follow_up: str = ""
     #: The candidate's own one-line note on the application, or "".
     summary: str = ""
+    #: Pay, place, contract: ``conditions.txt``'s first line, else the offer's salary and place.
+    conditions: str = ""
+    #: The stored advert's file name under ``offers/`` (old trees keep a ``:`` in it).
+    offer_file: str = ""
 
 
 @dataclass(frozen=True)
@@ -193,6 +204,21 @@ def tracking_links(store: ProfileStore) -> dict[str, str]:
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def offer_conditions(offer: dict[str, Any]) -> str:
+    """The stored offer's stated salary and location, e.g. ``30-42k EUR/year · Barcelona``."""
+    parts = []
+    pay = offer.get("salary")
+    if isinstance(pay, dict) and isinstance(pay.get("min"), int | float):
+        low = round(pay["min"] / 1000)
+        high = round((pay.get("max") or pay["min"]) / 1000)
+        span = f"{low}k" if low == high else f"{low}-{high}k"
+        parts.append(f"{span} {pay.get('currency') or ''}/{pay.get('period') or 'year'}")
+    place = offer.get("location")
+    if isinstance(place, dict) and isinstance(place.get("raw"), str) and place["raw"].strip():
+        parts.append(place["raw"].strip())
+    return " · ".join(part.replace(" /", "/") for part in parts)
 
 
 def _first_line(path: Path) -> str:
@@ -399,6 +425,8 @@ def collect(store: ProfileStore, today: date | None = None) -> Board:
                 notes=tuple(notes),
                 follow_up=follow_up(status, date, today or datetime.now(UTC).date()),
                 summary=summary,
+                offer_file=store.path("offers", f"{offer_id}.json").name if offer else "",
+                conditions=_first_line(directory / "conditions.txt") or offer_conditions(offer),
             )
         )
     rows.sort(key=lambda r: (r.date == NOT_RECORDED, r.date))
@@ -500,45 +528,84 @@ def _cell(text: str, limit: int = 160) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _offer_link(row: Row) -> str:
+def _offer_link(row: Row, dead: frozenset[str]) -> str:
     named = [part for part in (row.employer, row.role) if part != NOT_RECORDED]
     fallback = row.summary.split(",")[0] or row.offer_id  # a folder with no stored offer
     label = _cell(" — ".join(named) or fallback, 90).replace("]", ")")
-    live = row.source_status != "expired" and _WEB_URL.fullmatch(row.advert_url)
-    url = row.advert_url if live else row.tracking_url
-    if not _WEB_URL.fullmatch(url):
-        url = f"../applications/{file_safe(row.offer_id)}/"
-    return f"[{label}](<{url}>)"
+    gone = row.source_status == "expired" or row.offer_id in dead
+    url = row.advert_url if not gone and _WEB_URL.fullmatch(row.advert_url) else row.tracking_url
+    if _WEB_URL.fullmatch(url):
+        return f"[{label}](<{url}>)"
+    if row.offer_file:  # the stored copy of the advert is what is left
+        return f"[{label}](<../offers/{row.offer_file}>) (advert gone)"
+    return f"[{label}](<../applications/{file_safe(row.offer_id)}/>)"
 
 
-def _table(rows: list[Row]) -> list[str]:
-    lines = ["| Offer | Date | Status | Summary |", "|---|---|---|---|"]
+def _table(rows: list[Row], dead: frozenset[str]) -> list[str]:
+    lines = ["| Offer | Date | Status | Conditions | Note |", "|---|---|---|---|---|"]
     for row in sorted(rows, key=lambda r: r.date, reverse=True):
         mark = "" if row.date_kind == SENT else " (noted)"
         lines.append(
-            f"| {_offer_link(row)} | {row.date}{mark} | {row.status} | {_cell(row.summary)} |"
+            f"| {_offer_link(row, dead)} | {row.date}{mark} | {row.status} | "
+            f"{_cell(row.conditions) or '—'} | {_cell(row.summary) or '—'} |"
         )
     return lines
 
 
-def render_pending(board: Board, *, generated_at: str) -> str:
-    """Every application not closed (rejected, withdrawn…), newest first; stalled apart."""
+def dead_adverts(rows: list[Row], fetch: Fetch | None = None) -> frozenset[str]:
+    """Offer ids whose advert page now reads dead, by ``liveness.read_response``.
+
+    A page that cannot be read (robots, 403, network) is not dead: its link stays.
+    """
+    get = fetch or guarded_fetch(shared_robots())
+    dead = set()
+    for row in rows:
+        if not _WEB_URL.fullmatch(row.advert_url):
+            continue
+        try:
+            reply = get(row.advert_url)
+        except (FetchRefused, RobotsError, OSError):
+            continue
+        check = read_response(
+            row.offer_id,
+            reply.status,
+            reply.body,
+            advert_url=row.advert_url,
+            final_url=reply.final_url,
+        )
+        if check.liveness == "dead":
+            dead.add(row.offer_id)
+    return frozenset(dead)
+
+
+def render_pending(board: Board, *, generated_at: str, dead: frozenset[str] = frozenset()) -> str:
+    """Open applications newest first, 60+ day silences apart, then the closed ones."""
     waiting = [r for r in board.rows if r.status not in _NEGATIVE and r.status != NOT_RECORDED]
     active = [r for r in waiting if r.follow_up != STALLED]
     stalled = [r for r in waiting if r.follow_up == STALLED]
+    closed = [r for r in board.rows if r.status in _NEGATIVE]
     out = [f"# Sent and waiting ({len(active)})", "", f"Generated {generated_at}.", ""]
-    out += _table(active) if active else ["Nothing sent is waiting for an answer."]
+    out += _table(active, dead) if active else ["Nothing sent is waiting for an answer."]
     if stalled:
         out += ["", f"## No answer in {STALLED_DAYS}+ days ({len(stalled)})", ""]
-        out += _table(stalled)
+        out += _table(stalled, dead)
+    if closed:
+        out += ["", f"## Closed ({len(closed)})", ""]
+        out += _table(closed, dead)
     return "\n".join(out) + "\n"
 
 
-def write_pending(store: ProfileStore, *, now: datetime | None = None) -> tuple[Path, str]:
+def write_pending(
+    store: ProfileStore,
+    *,
+    now: datetime | None = None,
+    check_links: bool = False,
+    fetch: Fetch | None = None,
+) -> tuple[Path, str]:
     moment = now or datetime.now(UTC)
-    text = render_pending(
-        collect(store, moment.date()), generated_at=moment.isoformat(timespec="seconds")
-    )
+    board = collect(store, moment.date())
+    dead = dead_adverts(list(board.rows), fetch) if check_links else frozenset()
+    text = render_pending(board, generated_at=moment.isoformat(timespec="seconds"), dead=dead)
     path = store.path(*PENDING_PARTS)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -559,6 +626,9 @@ def _main(argv: list[str]) -> int:
     parser.add_argument(
         "--pending", action="store_true", help="print and save what is sent and still waiting"
     )
+    parser.add_argument(
+        "--check-links", action="store_true", help="with --pending: fetch each advert first"
+    )
     args = parser.parse_args(argv)
     store = ProfileStore(args.input_dir or default_profiles_root(), args.id)
     try:
@@ -568,7 +638,7 @@ def _main(argv: list[str]) -> int:
                 store, offer_id, url, reported_at=datetime.now(UTC).isoformat(timespec="seconds")
             )
         if args.pending:
-            _, text = write_pending(store)
+            _, text = write_pending(store, check_links=args.check_links)
             print(text, end="")
             return 0
         path = write_board(store)

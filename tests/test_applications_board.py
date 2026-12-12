@@ -516,10 +516,56 @@ def test_pending_lists_only_open_applications_with_link_note_and_stalled_apart(
     path, text = board.write_pending(store, now=datetime(2026, 12, 12, tzinfo=UTC))
 
     assert path.read_text() == text
-    main, _, stalled = text.partition("## No answer")
+    main, _, rest = text.partition("## No answer")
+    stalled, _, closed = rest.partition("## Closed")
     assert "(<https://jobs.example/1>)" in main and "acuse / recibido" in main
-    assert "https://jobs.example/2" not in main and "(<../applications/o-gone/>)" in main
+    assert (
+        "https://jobs.example/2" not in main and "(<../offers/o-gone.json>) (advert gone)" in main
+    )
     assert "[Diputació R-19](<../applications/bare/>)" in main
-    assert "jobs.example/3" not in text
+    assert "jobs.example/3" in closed and "jobs.example/3" not in main + stalled
     assert "jobs.example/4" in stalled and "jobs.example/4" not in main
     assert main.index("o-gone") < main.index("jobs.example/1")  # newest first
+
+
+def test_pending_conditions_come_from_conditions_txt_else_the_offer(store: ProfileStore) -> None:
+    _offer(
+        store,
+        "o-pay",
+        salary={"min": 30000.0, "max": 42000.0, "currency": "EUR", "period": "year"},
+        location={"raw": "Barcelona (Híbrido)"},
+    )
+    _status(store, "o-pay", "applied", "2026-12-10T10:00:00Z")
+    _offer(store, "o-said", salary={"min": 1.0, "currency": "EUR"})
+    _status(store, "o-said", "applied", "2026-12-10T10:00:00Z")
+    store.path("applications", "o-said", "conditions.txt").write_text("55k · remoto\n")
+
+    text = board.write_pending(store, now=datetime(2026, 12, 12, tzinfo=UTC))[1]
+
+    assert "| 30-42k EUR/year · Barcelona (Híbrido) |" in text
+    assert "| 55k · remoto |" in text
+
+
+def test_check_links_sends_only_a_dead_advert_to_its_stored_copy(store: ProfileStore) -> None:
+    from integral.canonical_ad import Response
+
+    for name in ("o-dead", "o-live", "o-blocked"):
+        _offer(store, name, url=f"https://jobs.example/{name}")
+        _status(store, name, "applied", "2026-12-10T10:00:00Z")
+    replies = {
+        "https://jobs.example/o-dead": Response(404, None),
+        "https://jobs.example/o-live": Response(200, "<h1>Data engineer</h1> apply now"),
+    }
+
+    def fetch(url: str) -> Response:
+        if url not in replies:
+            raise OSError("refused")
+        return replies[url]
+
+    text = board.write_pending(
+        store, now=datetime(2026, 12, 12, tzinfo=UTC), check_links=True, fetch=fetch
+    )[1]
+
+    assert "(<../offers/o-dead.json>) (advert gone)" in text
+    assert "(<https://jobs.example/o-live>)" in text
+    assert "(<https://jobs.example/o-blocked>)" in text
