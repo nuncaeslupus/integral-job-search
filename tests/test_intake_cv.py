@@ -415,7 +415,7 @@ def test_the_import_log_never_carries_the_document_text(
     asked this to keep, in a file whose whole purpose is to be read by
     something that failed.
     """
-    secret = "Zylofoundry Q9 supply-chain rescue, 2019"  # noqa: S105  not a credential: a parsed currency token
+    secret = "Zylofoundry Q9 supply-chain rescue, 2019"  # noqa: S105  not a credential: a test fixture string
     import_document(store, _docx(tmp_path, "cv.docx", ("Núria Bosch", secret)))
 
     assert secret not in store.path(*IMPORT_LOG_PARTS).read_text(encoding="utf-8")
