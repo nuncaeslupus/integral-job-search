@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "integral-job-search"
+abstract: "A candidate-centred job search that runs as a conversation in Claude Code, judging every offer in terms of what you actually need."
+authors:
+  - alias: nuncaeslupus
+repository-code: "https://github.com/nuncaeslupus/integral-job-search"
+license: MIT
+version: 0.1.0
