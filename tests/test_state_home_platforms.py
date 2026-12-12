@@ -35,10 +35,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     # platformdirs picks its Windows folder resolver at import time (ctypes), which a
     # patched `sys.platform` on a non-Windows host cannot run. Its own env-var
-    # fallback reads the same %LOCALAPPDATA% a real Windows host reports.
+    # fallback reads the same %LOCALAPPDATA% a real Windows host reports. Patch the
+    # public `get_win_folder` the Windows class calls: the private resolver it
+    # dispatches to was renamed in platformdirs 4.14.
     monkeypatch.setattr(
         platformdirs.windows,
-        "_resolve_win_folder",
+        "get_win_folder",
         platformdirs.windows.get_win_folder_from_env_vars,
     )
     return home
