@@ -7,6 +7,7 @@ is not "lacks"), not from running the writer.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -489,3 +490,36 @@ def test_an_impossible_send_date_is_still_a_row_without_a_reminder(store: Profil
     rows = _rows(store)
     assert set(rows) == {"bad", "ok"}
     assert rows["bad"].follow_up == ""
+
+
+def _status(store: ProfileStore, offer_id: str, status: str, at: str, **extra: str) -> None:
+    store.write_json(
+        {"status": status, "recorded_at": at, **extra}, "applications", offer_id, "status.json"
+    )
+
+
+def test_pending_lists_only_open_applications_with_link_note_and_stalled_apart(
+    store: ProfileStore,
+) -> None:
+    _offer(store, "o-open", url="https://jobs.example/1")
+    _status(store, "o-open", "applied", "2026-12-01T10:00:00Z", note="acuse | recibido")
+    _offer(store, "o-gone", url="https://jobs.example/2", status="expired")
+    _status(store, "o-gone", "interview", "2026-12-02T10:00:00Z")
+    _offer(store, "o-no", url="https://jobs.example/3")
+    _status(store, "o-no", "rejected", "2026-12-03T10:00:00Z")
+    _offer(store, "o-old", url="https://jobs.example/4")
+    _status(store, "o-old", "applied", "2026-09-01T10:00:00Z")
+    store.path("applications", "bare").mkdir(parents=True)
+    store.path("applications", "bare", "status.json").write_text('{"status": "applied"}')
+    store.path("applications", "bare", "notas.md").write_text("\n# Diputació R-19\nmore\n")
+
+    path, text = board.write_pending(store, now=datetime(2026, 12, 12, tzinfo=UTC))
+
+    assert path.read_text() == text
+    main, _, stalled = text.partition("## No answer")
+    assert "(<https://jobs.example/1>)" in main and "acuse / recibido" in main
+    assert "https://jobs.example/2" not in main and "(<../applications/o-gone/>)" in main
+    assert "[Diputació R-19](<../applications/bare/>)" in main
+    assert "jobs.example/3" not in text
+    assert "jobs.example/4" in stalled and "jobs.example/4" not in main
+    assert main.index("o-gone") < main.index("jobs.example/1")  # newest first

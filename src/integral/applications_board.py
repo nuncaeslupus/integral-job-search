@@ -32,6 +32,14 @@ Only ``http`` and ``https`` addresses become links. The page is built by
 
     python -m integral.applications_board --id <handle> [--input-dir <profiles-root>]
     python -m integral.applications_board --id <handle> --track <offer_id> <url>
+    python -m integral.applications_board --id <handle> --pending
+
+``--pending`` answers "what have I sent that is still waiting?": one Markdown
+table (offer with link, date, status, summary) of every row whose status is not a
+closing one, stalled rows (60+ days, no answer) in a second table. It is printed
+and written to ``reports/pending.md``. The summary is ``status.json``'s ``note``,
+else the first line of ``applications/<offer>/notas.md``; the link is the advert
+while it is not expired, else the tracking link, else the application folder.
 """
 
 from __future__ import annotations
@@ -57,6 +65,7 @@ from integral.identity import (
 )
 
 BOARD_PARTS = ("reports", "applications.html")
+PENDING_PARTS = ("reports", "pending.md")
 TRACKING_PARTS = ("tracking", "links.jsonl")
 
 NOT_RECORDED = "not recorded"
@@ -127,6 +136,8 @@ class Row:
     fit: Fit
     notes: tuple[str, ...] = field(default=())
     follow_up: str = ""
+    #: The candidate's own one-line note on the application, or "".
+    summary: str = ""
 
 
 @dataclass(frozen=True)
@@ -182,6 +193,14 @@ def tracking_links(store: ProfileStore) -> dict[str, str]:
 
 
 _ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _first_line(path: Path) -> str:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, ValueError):
+        return ""
+    return next((line.strip().lstrip("# ") for line in lines if line.strip()), "")
 
 
 def _sent_at(directory: Path) -> tuple[str, bool, bool]:
@@ -341,9 +360,12 @@ def collect(store: ProfileStore, today: date | None = None) -> Board:
         status_record = _json(store, "applications", offer_id, "status.json")
         status = NOT_RECORDED
         noted = ""
+        summary = ""
         if isinstance(status_record, dict):
             status = _text(status_record.get("status")).replace("_", " ")
             noted = _text(status_record.get("recorded_at"))
+            note = status_record.get("note")
+            summary = note.strip() if isinstance(note, str) else ""
         elif store.path("applications", offer_id, "status.json").exists():
             notes.append("status.json could not be read")
         # "Never sent" means no send record FILE exists, whatever it parses to: an
@@ -355,6 +377,8 @@ def collect(store: ProfileStore, today: date | None = None) -> Board:
             date, kind = _day(sent), SENT
         else:
             date, kind = _day(noted if noted != NOT_RECORDED else ""), NOTED
+        if not summary:
+            summary = _first_line(directory / "notas.md")
         offer = _json(store, "offers", f"{offer_id}.json")
         offer = offer if isinstance(offer, dict) else {}
         if not offer:
@@ -374,6 +398,7 @@ def collect(store: ProfileStore, today: date | None = None) -> Board:
                 fit=fit_for(store, offer_id, levels),
                 notes=tuple(notes),
                 follow_up=follow_up(status, date, today or datetime.now(UTC).date()),
+                summary=summary,
             )
         )
     rows.sort(key=lambda r: (r.date == NOT_RECORDED, r.date))
@@ -467,6 +492,60 @@ def write_board(store: ProfileStore, *, now: datetime | None = None) -> Path:
 
 
 # ---------------------------------------------------------------------------
+# what is still waiting, as a Markdown table
+
+
+def _cell(text: str, limit: int = 160) -> str:
+    text = " ".join(text.split()).replace("|", "/")
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _offer_link(row: Row) -> str:
+    named = [part for part in (row.employer, row.role) if part != NOT_RECORDED]
+    fallback = row.summary.split(",")[0] or row.offer_id  # a folder with no stored offer
+    label = _cell(" — ".join(named) or fallback, 90).replace("]", ")")
+    live = row.source_status != "expired" and _WEB_URL.fullmatch(row.advert_url)
+    url = row.advert_url if live else row.tracking_url
+    if not _WEB_URL.fullmatch(url):
+        url = f"../applications/{file_safe(row.offer_id)}/"
+    return f"[{label}](<{url}>)"
+
+
+def _table(rows: list[Row]) -> list[str]:
+    lines = ["| Offer | Date | Status | Summary |", "|---|---|---|---|"]
+    for row in sorted(rows, key=lambda r: r.date, reverse=True):
+        mark = "" if row.date_kind == SENT else " (noted)"
+        lines.append(
+            f"| {_offer_link(row)} | {row.date}{mark} | {row.status} | {_cell(row.summary)} |"
+        )
+    return lines
+
+
+def render_pending(board: Board, *, generated_at: str) -> str:
+    """Every application not closed (rejected, withdrawn…), newest first; stalled apart."""
+    waiting = [r for r in board.rows if r.status not in _NEGATIVE and r.status != NOT_RECORDED]
+    active = [r for r in waiting if r.follow_up != STALLED]
+    stalled = [r for r in waiting if r.follow_up == STALLED]
+    out = [f"# Sent and waiting ({len(active)})", "", f"Generated {generated_at}.", ""]
+    out += _table(active) if active else ["Nothing sent is waiting for an answer."]
+    if stalled:
+        out += ["", f"## No answer in {STALLED_DAYS}+ days ({len(stalled)})", ""]
+        out += _table(stalled)
+    return "\n".join(out) + "\n"
+
+
+def write_pending(store: ProfileStore, *, now: datetime | None = None) -> tuple[Path, str]:
+    moment = now or datetime.now(UTC)
+    text = render_pending(
+        collect(store, moment.date()), generated_at=moment.isoformat(timespec="seconds")
+    )
+    path = store.path(*PENDING_PARTS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path, text
+
+
+# ---------------------------------------------------------------------------
 # the command
 
 
@@ -477,6 +556,9 @@ def _main(argv: list[str]) -> int:
     parser.add_argument(
         "--track", nargs=2, metavar=("OFFER_ID", "URL"), help="record a tracking link, then render"
     )
+    parser.add_argument(
+        "--pending", action="store_true", help="print and save what is sent and still waiting"
+    )
     args = parser.parse_args(argv)
     store = ProfileStore(args.input_dir or default_profiles_root(), args.id)
     try:
@@ -485,6 +567,10 @@ def _main(argv: list[str]) -> int:
             record_tracking(
                 store, offer_id, url, reported_at=datetime.now(UTC).isoformat(timespec="seconds")
             )
+        if args.pending:
+            _, text = write_pending(store)
+            print(text, end="")
+            return 0
         path = write_board(store)
     except (BoardError, IdentityError, ValueError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
