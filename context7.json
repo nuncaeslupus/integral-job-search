@@ -1,0 +1,7 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "integral-job-search",
+  "description": "A candidate-centred job search that runs as a conversation in Claude Code, judging every offer in terms of what you actually need.",
+  "folders": ["docs", "dimensions"],
+  "excludeFolders": ["tests", "tmp", "corpus", "connectors", "claude-arsenal", "arsenal", "docs/diagrams", "docs/spec-v2", "docs/spec-v2-steps", "docs/spec-v3"]
+}

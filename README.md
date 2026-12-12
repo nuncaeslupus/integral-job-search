@@ -5,6 +5,8 @@
 <!-- /claude-arsenal:attribution -->
 
 [![CI](https://github.com/nuncaeslupus/integral-job-search/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nuncaeslupus/integral-job-search/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nuncaeslupus/integral-job-search/badge)](https://scorecard.dev/viewer/?uri=github.com/nuncaeslupus/integral-job-search)
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/nuncaeslupus/integral-job-search)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
@@ -19,6 +21,19 @@ whether the schedule survives a school run) through every stage: the questions
 it asks you, the evidence it quotes from each advert, the ranking, the CV and
 letter, and the interview. Each step ends when a checkpoint script says so, not
 when it feels finished.
+
+## Why this, not X
+
+| If you want | Pick | Why |
+|---|---|---|
+| Offers judged on what you need (remote that is really remote, a schedule that survives a school run), with quoted advert evidence | **integral-job-search** | One dimension model runs from the questions through ranking, CV and interview |
+| A Claude Code job-search workflow to start from | [ai-job-search](https://github.com/MadsLorentzen/ai-job-search) | The source of this project's failure-handling layer; check its README for what it covers today |
+| A hosted tracker with a browser extension and a polished UI | A job-tracker service such as Teal or Huntr | This tool is a Claude Code project with no UI of its own and no hosted service |
+| A keyword score of your CV against one advert | A resume-scanner service such as Jobscan | Those are built for that one job; this tool ranks whole offers against your stated needs |
+| Quick, one-off CV advice | A plain Claude chat | Lighter. [docs/simulation-prompt.md](docs/simulation-prompt.md) simulates the conversation, but saves nothing and measures nothing |
+
+Sourcing is the thinnest part here: how many real offers reach you depends on
+whether your boards have connectors.
 
 ## Quick start
 
