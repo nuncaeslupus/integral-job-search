@@ -6,6 +6,7 @@
 
 [![CI](https://github.com/nuncaeslupus/integral-job-search/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nuncaeslupus/integral-job-search/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nuncaeslupus/integral-job-search/badge)](https://scorecard.dev/viewer/?uri=github.com/nuncaeslupus/integral-job-search)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18042/badge)](https://www.bestpractices.dev/projects/18042)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/nuncaeslupus/integral-job-search)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
