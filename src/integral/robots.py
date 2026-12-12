@@ -213,11 +213,10 @@ def _parse_groups(text: str) -> list[_Group]:
                 started = True
                 if value:
                     rules.append((field_name == "allow", value))
-        elif field_name == "crawl-delay":
-            if agents:
-                with contextlib.suppress(ValueError):
-                    crawl_delay = float(value)
-                started = True
+        elif field_name == "crawl-delay" and agents:
+            with contextlib.suppress(ValueError):
+                crawl_delay = float(value)
+            started = True
         # Any other field (Sitemap, Host, ...) is neither a group boundary nor
         # a rule, so it is read and dropped.
     flush()

@@ -98,7 +98,7 @@ class RobotFileParser:
                     if state != 0:
                         entry.rulelines.append(_RuleLine(value, key == "allow"))
                         state = 2
-                elif key in ("crawl-delay", "request-rate"):
+                elif key in ("crawl-delay", "request-rate"):  # noqa: SIM102 - kept as in CPython 3.12
                     if state != 0:
                         state = 2
         if state == 2:
