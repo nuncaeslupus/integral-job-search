@@ -246,7 +246,7 @@ def _shared_dimensions(choices: ChoiceSet) -> tuple[str, ...]:
                     "every package must describe the same dimensions — "
                     f"{list(names)} then {list(here)}"
                 )
-    assert names is not None  # ChoiceSet requires at least one choice
+    assert names is not None  # noqa: S101  ChoiceSet has at least one choice
     return names
 
 

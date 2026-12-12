@@ -113,3 +113,13 @@ A pull request adding a connector or a language pack should touch **only**
 `connectors/<package>/` or `strings/`. If you think a change under `src/` is
 needed to support your board, open an issue first — that is a change to the
 connector schema, and it needs a different conversation.
+
+## Secure development
+
+- `ruff` runs the flake8-bandit security rules (`S`); a `# noqa: S###` needs a stated reason.
+- `mypy` runs in strict mode over `src/`, `tests/` and `tools/`.
+- Parsers of untrusted text (DOCX CVs, advert bodies) are fuzzed with `hypothesis` in
+  `tests/test_fuzz_untrusted_text.py`; add a property test when you add such a parser.
+- GitGuardian scans every push for committed secrets; Dependabot proposes dependency updates.
+- OpenSSF Scorecard runs on a schedule (`.github/workflows/scorecard.yml`).
+- Report vulnerabilities privately, as described in `SECURITY.md`; never in a public issue.

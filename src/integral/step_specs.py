@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
 
     measured = write_evidence(evidence)
     violations = measured["violations"]
-    assert isinstance(violations, list)
+    assert isinstance(violations, list)  # noqa: S101  type narrowing / invariant, not input validation
 
     for violation in violations:
         print(f"✗ {violation}", file=sys.stderr)

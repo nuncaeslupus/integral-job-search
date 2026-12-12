@@ -47,7 +47,7 @@ def test_no_wanted_board_already_has_a_connector() -> None:
     for package in connector_packages():
         try:
             have.add(load_connector(package / "connector.yaml").site)
-        except Exception:
+        except Exception:  # noqa: S112  skip unreadable entry by design
             continue
     overlap = {str(e["site"]) for e in _wanted()} & have
     assert not overlap, f"already has a connector: {sorted(overlap)}"

@@ -68,7 +68,7 @@ _USER = "@fixture-user"
 
 # Invented, and obviously so. Nothing about a real person goes anywhere near a
 # test that exists to prove nothing about a person goes anywhere.
-_CANDIDATE_SECRET = "Fixture Candidate, looking for work in an invented city"
+_CANDIDATE_SECRET = "Fixture Candidate, looking for work in an invented city"  # noqa: S105  not a credential: a test fixture string
 
 
 @pytest.fixture

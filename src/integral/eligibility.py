@@ -2050,7 +2050,7 @@ def _parity_verdict(group: _ParityGroup, language: str) -> Verdict:
         )
         verdict, _, _ = _verdict_for_requirement(requirement, group.candidate)
         return verdict
-    assert group.texts is not None
+    assert group.texts is not None  # noqa: S101  type narrowing / invariant, not input validation
     text = group.texts[language]
     return evaluate_text(f"{group.name}-{language}", text, group.candidate).verdict
 
@@ -2083,7 +2083,7 @@ def measure_language_parity() -> dict[str, Any]:
     readings: list[dict[str, Any]] = []
     for group in _PARITY_GROUPS:
         by_language = group.language_targets if group.language_targets is not None else group.texts
-        assert by_language is not None
+        assert by_language is not None  # noqa: S101  type narrowing / invariant, not input validation
         languages = sorted(by_language)
         verdicts = {language: _parity_verdict(group, language) for language in languages}
         agreed = len(set(verdicts.values())) == 1

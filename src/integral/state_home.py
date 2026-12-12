@@ -290,8 +290,8 @@ def profiles_root(
 
 
 def _git(*args: str, cwd: Path) -> None:
-    subprocess.run(  # fixed argv, no shell
-        ["git", *args],
+    subprocess.run(  # noqa: S603  fixed argv, no shell
+        ["git", *args],  # noqa: S607  CLI from PATH
         cwd=cwd,
         check=True,
         capture_output=True,

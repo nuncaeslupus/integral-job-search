@@ -713,7 +713,7 @@ def check_script(script: str) -> str | None:
     with tempfile.TemporaryDirectory() as scratch:
         target = Path(scratch) / "reader.cjs"
         target.write_text(script, encoding="utf-8")
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  fixed argv, no shell
             [node, "--check", str(target)], capture_output=True, text=True, timeout=60, check=False
         )
     return None if done.returncode == 0 else done.stderr.strip() or "node --check failed"
@@ -1162,7 +1162,7 @@ def drive(reader: str, steps: Sequence[Mapping[str, Any]], **extra: Any) -> dict
             ),
             encoding="utf-8",
         )
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  fixed argv, no shell
             [node, str(harness), str(payload)],
             capture_output=True,
             text=True,

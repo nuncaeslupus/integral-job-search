@@ -1397,7 +1397,7 @@ def _main(argv: list[str]) -> int:
     for failure in measured["failures"]:
         print(failure, file=sys.stderr)
     live_args = [str(Path(positional[0]).with_name("T203.json"))] if positional else []
-    live = subprocess.run(
+    live = subprocess.run(  # noqa: S603  fixed argv, no shell
         [sys.executable, "-m", "integral.exclusion_live_round", *live_args], check=False
     ).returncode
     if measured["restated_exclusions_resurfaced"] or live == 1:

@@ -175,7 +175,7 @@ TEXT_X = LOGO_X + LOGO_SIZE + round(0.25 * WORD_SIZE)
 def logo() -> list[str]:
     """The approved logo, nested inline so the hero stays one self-contained SVG."""
     inner = re.search(r"<svg[^>]*>(.*)</svg>", LOGO_SVG.read_text(), re.S)
-    assert inner, "docs/logo.svg has no <svg> element"
+    assert inner, "docs/logo.svg has no <svg> element"  # noqa: S101  guards a repo-owned asset
     return [
         f'<svg x="{LOGO_X}" y="{LOGO_Y}" width="{LOGO_SIZE}" height="{LOGO_SIZE}" '
         f'viewBox="0 0 64 64">{inner.group(1)}'
@@ -353,8 +353,11 @@ def width(s: str, size: float, face: str) -> float:
     """Advance of `s` in an installed face (an fc-match pattern)."""
     from PIL import ImageFont  # type: ignore[import-not-found, unused-ignore]
 
-    path = subprocess.run(
-        ["fc-match", "-f", "%{file}", face], capture_output=True, text=True, check=True
+    path = subprocess.run(  # noqa: S603  fixed argv, no shell
+        ["fc-match", "-f", "%{file}", face],  # noqa: S607  fc-match from PATH
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return float(ImageFont.truetype(path, 100).getlength(s)) * size / 100
 
@@ -432,7 +435,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "hero.html"
         page.write_text(f'<html><body style="margin:0;overflow:hidden">{svg()}</body></html>')
-        subprocess.run(
+        subprocess.run(  # noqa: S603  fixed argv, no shell
             [
                 chromium(),
                 "--headless=new",
