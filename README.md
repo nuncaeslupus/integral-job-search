@@ -8,6 +8,7 @@
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nuncaeslupus/integral-job-search/badge)](https://scorecard.dev/viewer/?uri=github.com/nuncaeslupus/integral-job-search)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18042/badge)](https://www.bestpractices.dev/projects/18042)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/nuncaeslupus/integral-job-search)
+[![Context7](https://img.shields.io/badge/Context7-docs-0a7cff)](https://context7.com/nuncaeslupus/integral-job-search)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
