@@ -59,7 +59,7 @@ def test_refusal_names_the_restore_command(tmp_path: Path) -> None:
     assert ada.handle not in words[4]
     # and executing the Python it names, handle filled in, really restores it
     python = words[4].replace("default_profiles_root()", "Path(R)").replace("<handle>", ada.handle)
-    exec(python, {"R": str(root), "Path": Path})
+    exec(python, {"R": str(root), "Path": Path})  # noqa: S102  test compiles trusted fixed source
     assert read_active_handle(root, session_id="s1") == ada.handle
     assert hook_main(_payload("Edit", {"file_path": str(target)}), root=root)[0] == 0
 

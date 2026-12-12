@@ -748,7 +748,7 @@ def _captures_outside_their_charset(
     for package in connector_packages(directory):
         try:
             connector = load_connector(package / CONNECTOR_FILENAME)
-        except Exception:
+        except Exception:  # noqa: S112  skip unreadable entry by design
             continue
         codec = encoding_for(connector.charset)
         for capture in sorted(package.rglob("*.html")):

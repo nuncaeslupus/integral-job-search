@@ -1101,7 +1101,7 @@ def _render_version(directory: Path, country: str | None, chosen: dict[str, Any]
         except (RenderError, ValueError, OSError) as exc:
             print(f"{source}: {exc}", file=sys.stderr)
             return 2
-        assert data is not None
+        assert data is not None  # noqa: S101  type narrowing / invariant, not input validation
         built.append((source, page, data))
     for source, page, data in built:
         html, pdf = source.with_suffix(".html"), source.with_suffix(".pdf")

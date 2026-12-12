@@ -187,7 +187,7 @@ GENERATOR_SECONDS = 300
 def _run(cmd: list[str]) -> int:
     """Run the generator; a hung one is a failure with a message, not an endless wait."""
     try:
-        return subprocess.run(cmd, check=False, timeout=GENERATOR_SECONDS).returncode
+        return subprocess.run(cmd, check=False, timeout=GENERATOR_SECONDS).returncode  # noqa: S603  fixed argv, no shell
     except subprocess.TimeoutExpired:
         print(f"✗ the reader generator did not finish in {GENERATOR_SECONDS}s", file=sys.stderr)
         return 1

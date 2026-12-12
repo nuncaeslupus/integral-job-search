@@ -56,7 +56,7 @@ class _Listed:
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str] | None:
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  fixed argv, no shell
             args, capture_output=True, text=True, timeout=_TIMEOUT_SECONDS, check=False
         )
     except (OSError, subprocess.SubprocessError):

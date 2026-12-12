@@ -69,7 +69,7 @@ def jobs() -> int:
 
 
 def _run(module: str) -> tuple[str, int, str]:
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603  fixed argv, no shell
         [sys.executable, "-m", f"integral.{module}"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,

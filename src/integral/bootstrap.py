@@ -322,7 +322,7 @@ def _run(argv: Sequence[str], cwd: Path) -> CommandResult:
     becomes a `CommandResult` like any other failure.
     """
     try:
-        completed = subprocess.run(  # fixed argv, no shell
+        completed = subprocess.run(  # noqa: S603  fixed argv, no shell
             list(argv),
             cwd=cwd,
             capture_output=True,

@@ -142,7 +142,7 @@ def _locate(
     """The field's container spans: by its anchor label if it has one, else its tag.class."""
     if after_text is not None:
         return _after_text_spans(raw, after_text)
-    assert css_class is not None
+    assert css_class is not None  # noqa: S101  type narrowing / invariant, not input validation
     return _spans(raw, css_class, tag)
 
 

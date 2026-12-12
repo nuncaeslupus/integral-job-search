@@ -130,7 +130,7 @@ def load_tasks(queue: Path) -> list[dict[str, object]]:
 
 def check_payload(payload: Path) -> tuple[bool, str]:
     """Run the shared checker over one payload; `(passed, its output)`."""
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603  fixed argv, no shell
         [sys.executable, str(GATE_EVIDENCE), str(payload)],
         capture_output=True,
         text=True,

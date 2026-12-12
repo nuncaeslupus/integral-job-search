@@ -362,8 +362,11 @@ def _case_bare_repository_checkout(tmp: Path) -> Verdict:
     `state_home.probe_refusals`'s own construction)."""
     work_tree = tmp / "clone"
     work_tree.mkdir()
-    subprocess.run(
-        ["git", "init", "-q", str(work_tree)], cwd=work_tree, check=True, capture_output=True
+    subprocess.run(  # noqa: S603  fixed argv, no shell
+        ["git", "init", "-q", str(work_tree)],  # noqa: S607  git from PATH
+        cwd=work_tree,
+        check=True,
+        capture_output=True,
     )
     env = {"INTEGRAL_HOME": str(work_tree / "state"), "HOME": str(tmp / "unused-home")}
     return resolve_session_kind(session_id="gate-engineering", env=env)

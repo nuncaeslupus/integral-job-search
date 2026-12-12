@@ -160,7 +160,7 @@ def _has_figure(salary: Salary | None) -> bool:
 def _published(offer: Offer) -> tuple[Salary | None, Basis]:
     """The figure to rank on, and where it came from. Only a stated one counts."""
     if _has_figure(offer.salary):
-        assert offer.salary is not None
+        assert offer.salary is not None  # noqa: S101  type narrowing / invariant, not input validation
         return (offer.salary, "stated") if offer.salary.stated else (None, "unpaid")
     found = band_in_text(offer.text)
     if found is not None and found.stated:

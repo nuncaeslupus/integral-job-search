@@ -308,7 +308,7 @@ def primary_offer(store: ProfileStore, offer_id: str) -> Offer:
     if record and record.get("outcome") == "canonical" and record.get("canonical_offer_id"):
         try:
             return load_offer(store, str(record["canonical_offer_id"]))
-        except Exception:  # an unreadable employer copy falls back to the original
+        except Exception:  # noqa: S110  unreadable employer copy: fall back to the original
             pass
     return load_offer(store, offer_id)
 

@@ -158,8 +158,8 @@ def text_layer(path: Path) -> str:
     if path.suffix.lower() != ".pdf":
         return path.read_text(encoding="utf-8")
     try:
-        completed = subprocess.run(  # fixed argv, no shell
-            ["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"],
+        completed = subprocess.run(  # noqa: S603  fixed argv, no shell
+            ["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"],  # noqa: S607  CLI from PATH
             capture_output=True,
             text=True,
             check=False,

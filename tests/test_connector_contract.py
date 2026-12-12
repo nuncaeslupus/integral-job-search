@@ -1386,7 +1386,7 @@ def _execute_module_source(source: str) -> None:
     module.__file__ = connector_contract.__file__
     sys.modules[name] = module
     try:
-        exec(compile(source, f"<{name}>", "exec"), module.__dict__)
+        exec(compile(source, f"<{name}>", "exec"), module.__dict__)  # noqa: S102  test compiles trusted fixed source
     finally:
         del sys.modules[name]
 

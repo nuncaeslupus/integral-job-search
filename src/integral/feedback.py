@@ -160,7 +160,7 @@ def orphaned_reasons(store: ProfileStore) -> list[dict[str, str]]:
             reason = event.reason
             if event.from_status is None or not (reason or "").strip():
                 continue
-            assert reason is not None  # narrowed by the guard above
+            assert reason is not None  # noqa: S101  narrowed by the guard above
             key = (record.offer_id, reason)
             if unspent[key]:
                 unspent[key] -= 1

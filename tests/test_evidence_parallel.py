@@ -30,7 +30,7 @@ _OLD_PIPELINE = (
 
 
 def test_discovery_equals_the_old_shell_pipeline() -> None:
-    out = subprocess.run(
+    out = subprocess.run(  # noqa: S602  test compares against the legacy fixed shell pipeline
         _OLD_PIPELINE, shell=True, cwd=_ROOT, capture_output=True, text=True, check=True
     ).stdout.split()
     found = evidence_runner.discover()

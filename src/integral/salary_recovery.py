@@ -501,7 +501,7 @@ def _currency_of(match: re.Match[str]) -> str | None:
         token = match.group(group)
         if not token:
             continue
-        if token == "$":
+        if token == "$":  # noqa: S105  not a credential: a parsed currency token
             bare = True
             continue
         code = _CURRENCIES.get(token.lower())

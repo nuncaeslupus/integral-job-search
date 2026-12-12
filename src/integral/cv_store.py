@@ -681,8 +681,13 @@ def _docx_part_paragraphs(path: Path, archive: zipfile.ZipFile, part: str) -> li
     is silently absent from the extracted text — only now for a reason the
     candidate could not even guess at.
     """
+    raw = archive.read(part)
+    # WordprocessingML never declares a DTD; refusing one closes entity-expansion
+    # (billion-laughs) and external-entity tricks without a new dependency.
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise CVStoreError(f"{path}'s {part} declares a DTD, which a DOCX never does")
     try:
-        root = ElementTree.fromstring(archive.read(part))
+        root = ElementTree.fromstring(raw)  # noqa: S314  DTD/entities refused above
     except ElementTree.ParseError as exc:
         raise CVStoreError(f"{path}'s {part} is not well-formed XML: {exc}") from exc
     return [_paragraph_text(paragraph) for paragraph in root.iter(f"{{{_DOCX_W_NS}}}p")]

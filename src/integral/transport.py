@@ -251,7 +251,7 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
                 return socket.create_connection(checked, timeout, source_address)
             except OSError as exc:
                 last = exc
-        assert last is not None  # `_checked_addresses` returns at least one address
+        assert last is not None  # noqa: S101  `_checked_addresses` yields at least one
         raise last
 
     return create
@@ -325,7 +325,7 @@ def urllib_send(
     max_bytes: int,
 ) -> Hop:
     """The real socket. Network failures raise `OSError`; an HTTP status never does."""
-    request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)
+    request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)  # noqa: S310  http(s) only
     try:
         with _OPENER.open(request, timeout=timeout) as reply:
             return Hop(reply.status, dict(reply.headers), _read_capped(reply, max_bytes, url), url)

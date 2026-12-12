@@ -167,7 +167,7 @@ class BrandPalette:
 
 def neutral_palette(reason: str, measured: tuple[tuple[str, int], ...] = ()) -> BrandPalette:
     ink, paper, accent = (parse_colour(c) for c in (NEUTRAL_INK, NEUTRAL_PAPER, NEUTRAL_ACCENT))
-    assert ink and paper and accent
+    assert ink and paper and accent  # noqa: S101  type narrowing / invariant, not input validation
     return BrandPalette(
         "neutral", reason, ink, paper, accent, text_variant(accent, paper), measured
     )
@@ -204,7 +204,7 @@ def extract_palette(samples: Mapping[str, int] | None) -> BrandPalette:
         (rgb for rgb, _ in ranked if contrast_ratio(rgb, paper) >= INK_MIN_CONTRAST),
         parse_colour(NEUTRAL_INK),
     )
-    assert ink is not None
+    assert ink is not None  # noqa: S101  type narrowing / invariant, not input validation
     low, high = ACCENT_LIGHTNESS
     accent = next(
         (
