@@ -367,3 +367,41 @@ def test_main_writes_the_evidence_and_the_probe_plants_its_own_violation(
     assert written["pareto_dominance_violations"] == 0
     assert written["violation_detected_when_planted"] == 1
     assert write_evidence(tmp_path / "nested" / "T18.json") == written
+
+
+def test_a_ranking_with_no_total_says_which_priced_dimension_nobody_states() -> None:
+    """Priced dimensions no advert states leave an order with no preference in it (#548)."""
+    offers = [_candidate("sha256:aa", 3000.0), _candidate("sha256:bb", 3100.0, commute=0.5)]
+    ranking = rank(
+        offers, dimensions=DIMENSIONS, revision=REVISION, weights=WEIGHTS, at="2026-08-24T09:00:00Z"
+    )
+    assert ranking["salary_equivalent_total"] == {}
+    assert ranking["degenerate"] == {
+        "offers": 2,
+        "stated_by": {"commute": 1, "mentoring": 0, "remote": 0},
+        "never_stated": ["mentoring", "remote"],
+        "moved_order": ["commute"],
+    }
+
+
+def test_a_degenerate_ranking_names_the_dimension_that_still_moved_the_order() -> None:
+    """A lower-paid offer above a higher-paid one: the order is not pay alone (#548 review)."""
+    offers = [_candidate("sha256:aa", 3100.0), _candidate("sha256:bb", 3000.0, commute=1.0)]
+    ranking = rank(
+        offers, dimensions=DIMENSIONS, revision=REVISION, weights=WEIGHTS, at="2026-08-24T09:00:00Z"
+    )
+    assert ranking["pareto"] == ["sha256:bb", "sha256:aa"]
+    assert ranking["degenerate"]["moved_order"] == ["commute"]
+    assert ranking["degenerate"]["never_stated"] == ["mentoring", "remote"]
+
+
+def test_a_ranking_with_a_total_is_not_degenerate() -> None:
+    offers = [
+        _candidate("sha256:aa", 3000.0, remote=0.1, commute=0.1, mentoring=0.1),
+        _candidate("sha256:bb", 3100.0),
+    ]
+    ranking = rank(
+        offers, dimensions=DIMENSIONS, revision=REVISION, weights=WEIGHTS, at="2026-08-24T09:00:00Z"
+    )
+    assert ranking["salary_equivalent_total"]
+    assert ranking["degenerate"] is None

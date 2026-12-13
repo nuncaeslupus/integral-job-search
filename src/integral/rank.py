@@ -731,12 +731,39 @@ def rank(
             for offer_id in ordered
             if by_id[offer_id].unknown & set(dimensions)
         },
+        "degenerate": degeneracy(ordered, by_id, priced, totals),
     }
     if stack is not None:
         ranking["stack_fit"] = {
             offer_id: dict(stack[offer_id]) for offer_id in ordered if offer_id in stack
         }
     return ranking
+
+
+def degeneracy(
+    ordered: Sequence[str],
+    by_id: Mapping[str, Candidate],
+    priced: Mapping[str, float],
+    totals: Mapping[str, float],
+) -> dict[str, Any] | None:
+    """The ranking's own report that it ordered nothing by the candidate's weights (#548).
+
+    Priced dimensions no advert states leave every offer without a total. The
+    order is still the interval midpoint, pay plus the price of each dimension an
+    advert does state, then the id: so `never_stated` dimensions carry nothing,
+    and `moved_order` (those with a non-zero `stated_by`) moved it only where an
+    advert states them. Both empty-handed means the order is pay alone. `None`
+    when any offer has a total, or fewer than two offers were ranked.
+    """
+    if len(ordered) < 2 or totals or not priced:
+        return None
+    stated = {name: sum(name in by_id[o].scores for o in ordered) for name in sorted(priced)}
+    return {
+        "offers": len(ordered),
+        "stated_by": stated,
+        "never_stated": [name for name, count in stated.items() if count == 0],
+        "moved_order": [name for name, count in stated.items() if count > 0],
+    }
 
 
 #: A score is bounded by `extraction.Score.value` (`ge=-1.0, le=1.0`). An unknown
