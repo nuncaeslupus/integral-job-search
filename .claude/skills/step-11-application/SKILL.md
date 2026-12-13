@@ -121,6 +121,19 @@ Why: the first letter this repository generated for a real application was fluen
 4. Record who wrote each paragraph of `carta.md` in a `## Authorship` table in `trazabilidad.md`, one row per paragraph, `| paragraph number | author | evidence ids | changes |`. Authors are `candidate` (their words untouched: the paragraph is exactly the cited sentences, in order), `edited` (their sentence with a named change, so `changes` must say what changed, not `-` or `none`, the paragraph must differ from the cited words, and it has no sentence beyond the cited ones: a sentence of yours is its own `assistant` paragraph) and `assistant` (nothing the candidate said, so no evidence ids). `candidate` and `edited` must cite the harvested ids. `carta.md` has no headings, because a heading is a line nobody on record wrote.
 5. Before ending the step run `integral.application_authorship.check_package(<cv/generated/<offer_id>/v<N>>, store)`; a paragraph with no named author, or a candidate source that is not a live harvested row, fails it.
 
+### What the edit checks
+
+Hold the candidate's draft against these points. Each gap is either a named change they can veto or a question asked of them; a fact the store and the draft do not hold (a name, a number, why this company) is asked for, never supplied.
+
+- **About one page.** Long enough to answer the advert, short enough to fit one printed page; cut with the relevance weighting above.
+- **Requirement by requirement.** Walk the advert's requirements in its own order and make sure each one the candidate holds is answered with their evidence. Do not restate the CV line by line: the letter says what the CV cannot, and why it fits this role.
+- **Explain the candidate's own projects.** A project of theirs the reader cannot know (a side product, an open-source tool) gets one plain sentence on what it is and does before it is used as evidence, with the link exactly as the candidate gave it.
+- **A named reader when there is one.** If the advert, the employer's site or the recruiter's message names the hiring manager or recruiter, greet that person by name in `to` and the salutation; otherwise address the hiring team, never "To whom it may concern". Never guess a name.
+- **Something specific about the company.** One concrete thing about this employer (its product, a recent launch, its mission, a stated value) and why it matters to the candidate. Ask the candidate what draws them if the draft does not say; do not invent enthusiasm.
+- **Impact with numbers.** Where the draft claims a result, ask for the figure (users, time saved, scale, volume) and use it only if the candidate gives it or the store holds it.
+- **Do not open with "I am applying for…".** The first sentence says what draws the candidate to this role or what they bring; the role title can follow. If their draft opens that way, propose the reorder as a named change.
+- **Match the tone to the employer.** Formal for public institutions, large corporations and agencies (full salutation, no contractions); more direct and conversational for startups and small product companies. Adjust only the register of the candidate's own sentences, never their content.
+
 This is not a template with the candidate's phrases pasted in. Whether the letter can be read aloud without flinching is for the candidate to say, and no gate checks it; the gate checks only the mechanical half, that the package says who wrote each paragraph.
 
 ## Public projects
