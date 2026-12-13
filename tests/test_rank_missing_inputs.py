@@ -191,10 +191,9 @@ RULE = {
     "step-09": "never ask whether to rank before showing the list",
     "spec": "The ranked view follows at once, with no question first",
 }
-ASKING = re.compile(r"\b(ask|asks|asking|want|wants|shall|should)\b", re.I)
-RANKING = re.compile(r"\brank(?:ed|ing)?\b", re.I)
-BEFORE = re.compile(r"\b(whether|if|before)\b", re.I)
-EXEMPT = re.compile(r"\b(never|no question|not|without|nor|only after|comes last)\b", re.I)
+ASKING_WHETHER = re.compile(
+    r"\b(ask|asks|asking|want|wants|shall|should)\b[^.?!]*\b(whether|if)\b", re.I
+)
 
 
 def instruction_defects(name: str, text: str) -> list[str]:
@@ -205,12 +204,9 @@ def instruction_defects(name: str, text: str) -> list[str]:
     flat = " ".join(text[text.index(start) : text.index(end, text.index(start))].split())
     defects = [] if RULE[name] in flat else [f"{name}: the rule sentence is missing"]
     for sentence in re.split(r"(?<=[.?!])\s+", flat):
-        if (
-            ASKING.search(sentence)
-            and RANKING.search(sentence)
-            and BEFORE.search(sentence)
-            and not EXEMPT.search(sentence)
-        ):
+        # Only the rule sentence itself may mention asking; a "not" in any other sentence
+        # does not exempt it, so a contradiction appended after the rule is still refused.
+        if ASKING_WHETHER.search(sentence) and RULE[name] not in sentence:
             defects.append(f"{name}: asks before ranking: {sentence[:80]}")
         if "Want to see them" in sentence:
             defects.append(f"{name}: the old question is back")
@@ -227,6 +223,25 @@ def test_the_check_refuses_an_inverted_instruction(name: str) -> None:
     inverted = "Ask the candidate whether they want the list ranked before showing it."
     assert instruction_defects(name, inverted)
     assert instruction_defects(name, "Want to see them?")
+
+
+@pytest.mark.parametrize("name", sorted(TEXTS))
+def test_a_contradiction_appended_after_the_rule_is_refused(name: str) -> None:
+    text = TEXTS[name].read_text(encoding="utf-8")
+    end = REGION[name][1]
+    # one with no "rank" in it, one with a "not" in it: neither may hide behind the rule sentence
+    for extra in (
+        "Ask the candidate whether they would like it first.",
+        "Do not skip asking if they want it.",
+    ):
+        broken = text.replace(end, extra + "\n" + end, 1)
+        assert instruction_defects(name, broken), extra
+
+
+def test_step_9_never_asks_the_candidate_for_the_adverts_silence() -> None:
+    text = " ".join(TEXTS["step-09"].read_text(encoding="utf-8").split())
+    assert "never ask the candidate for it" in text
+    assert "does not publish it" in text
 
 
 def test_the_step_9_section_caps_what_is_said_and_does_not_claim_a_separation() -> None:
