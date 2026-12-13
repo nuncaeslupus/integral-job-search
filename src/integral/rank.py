@@ -944,7 +944,9 @@ def missing_inputs(
     `{"input", "offers", "answer_would", "asked_of"}`, most offers first, where
     `offers` is how many unseparated offers that input bears on. `[]` beside a
     non-empty `unseparated_units` means the offers are level on everything
-    asked: nothing is missing, and the session says they are level.
+    asked: nothing is missing, and the session says they are level. At L1 `weights`
+    is also named whenever offers with a salary differ on a ranked dimension, tied on
+    the salary or not.
     """
     by_id = {c.offer_id: c for c in candidates}
     priced = {name for names in ranking["priced_by"].values() for name in names}
@@ -979,6 +981,18 @@ def missing_inputs(
                 else:
                     kind = "weight" if name in traits else "preference"
                     bears.setdefault(f"{kind}:{name}", set()).update(members)
+    if ranking["level"] == "L1":
+        # With no weights the order is the salary alone, tied or not: offers that differ on a
+        # ranked dimension are not weighed on it, so "weights" is said whether or not a pair
+        # happens to tie on the salary.
+        for name in ranked:
+            scored = {
+                c.offer_id
+                for c in candidates
+                if c.salary_per_month is not None and c.scores.get(name) is not None
+            }
+            if len(scored) > 1 and len({by_id[o].scores[name] for o in scored}) > 1:
+                bears.setdefault("weights", set()).update(scored)
     entries = []
     for name, offers in bears.items():
         advert = name == "salary" or name.startswith("unknown:")
@@ -1676,12 +1690,12 @@ def write_order_evidence(evidence: Path = DEFAULT_T242_EVIDENCE_PATH) -> dict[st
 
 
 #: T233's floor on constructed rankings that leave offers unseparated: the gate's
-#: zero means nothing over fewer than these. All thirteen constructed cases of
+#: zero means nothing over fewer than these. All seventeen constructed cases of
 #: `_t233_cases` are unseparated, four of them with nothing missing (the controls
 #: that catch an input named for no reason), so the margin is nil by design:
 #: dropping one is a refusal, not a slack.
-#: arsenal-floor-margin: MINIMUM_UNSEPARATED_RANKINGS value=13
-MINIMUM_UNSEPARATED_RANKINGS = 13
+#: arsenal-floor-margin: MINIMUM_UNSEPARATED_RANKINGS value=17
+MINIMUM_UNSEPARATED_RANKINGS = 17
 
 
 def _t233_cases() -> list[dict[str, Any]]:
@@ -1794,6 +1808,44 @@ def _t233_cases() -> list[dict[str, Any]]:
             "weights": fixed,
             "extra_dimensions": ("fit_stack",),
         },
+        # Two causes in one unit (#791): L1, both silent on `remote`, differing on `commute`.
+        {
+            "candidates": offers(
+                ("a", 3000.0, {"commute": 0.5, "mentoring": 0.5}),
+                ("b", 3000.0, {"commute": 0.0, "mentoring": 0.5}),
+            ),
+            "weights": None,
+        },
+        # L1, one silent on `remote`, the other scoring it, both differing on `commute`.
+        {
+            "candidates": offers(
+                ("a", 3000.0, {"commute": 0.5, "mentoring": 0.5}),
+                ("b", 3000.0, {"remote": 0.5, "commute": 0.0, "mentoring": 0.5}),
+            ),
+            "weights": None,
+        },
+        # L2, one silent on priced `remote`, and both score an unpriced axis differently.
+        {
+            "candidates": offers(
+                ("a", 3000.0, {"commute": 0.5, "mentoring": 0.5, "company_kind": 1.0}),
+                (
+                    "b",
+                    3000.0,
+                    {"remote": 0.0, "commute": 0.0, "mentoring": 0.0, "company_kind": -1.0},
+                ),
+            ),
+            "weights": fixed,
+            "extra_dimensions": ("company_kind",),
+        },
+        # L2, one silent on priced `remote`, the other on an unpriced axis the first scores.
+        {
+            "candidates": offers(
+                ("a", 3000.0, {"commute": 0.5, "mentoring": 0.5, "company_kind": 1.0}),
+                ("b", 3000.0, {"remote": -1.0, "commute": 0.5, "mentoring": 0.5}),
+            ),
+            "weights": fixed,
+            "extra_dimensions": ("company_kind",),
+        },
     ]
 
 
@@ -1814,25 +1866,34 @@ def _t233_rank(case: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
-def _t233_answers(case: Mapping[str, Any], ranking: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Every single answer that could be given, each as the case with that answer in.
+def _t233_answers(
+    case: Mapping[str, Any], ranking: Mapping[str, Any]
+) -> dict[str, list[dict[str, Any]]]:
+    """Every single answer that could be given, each as the cases that answer could mean.
 
     Derived from the case and the ranking's dimensions, not from `missing_inputs`:
     this is the ground truth the reporter is measured against. Keys: `weights`
-    (L1), `price:<dim>`, `unknown:<dim>`, `salary`.
+    (L1), `price:<dim>`, `unknown:<dim>`, `salary`. An L1 `weights` answer is the
+    fixture weights, or weights pricing one dimension alone: a candidate may price
+    only some, and which ones decides whether an unknown still overlaps.
     """
     candidates = _t233_candidates(case)
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, list[dict[str, Any]]] = {}
     priced = {n for names in ranking["priced_by"].values() for n in names}
+    ranked = [n for n in ranking["dimensions"] if n not in FIT_DIMENSIONS]
 
-    def with_price(base: Mapping[str, Any], name: str) -> dict[str, Any]:
+    def with_price(base: Mapping[str, Any], name: str) -> list[dict[str, Any]]:
         if ranking["level"] == "L1":
-            return {**base, "weights": _FIXTURE_WEIGHTS}
+            parts = _FIXTURE_WEIGHTS["part_worths"]
+            alone = [
+                {**_FIXTURE_WEIGHTS, "part_worths": {n: parts[n]}} for n in ranked if n in parts
+            ]
+            return [{**base, "weights": w} for w in (_FIXTURE_WEIGHTS, *alone)]
         worths = {
             **base["weights"]["part_worths"],
             name: {"utility_per_unit": 0.2, "salary_equivalent_per_month": 300.0},
         }
-        return {**base, "weights": {**base["weights"], "part_worths": worths}}
+        return [{**base, "weights": {**base["weights"], "part_worths": worths}}]
 
     if ranking["level"] == "L1":
         out["weights"] = with_price(case, "")
@@ -1861,19 +1922,23 @@ def _t233_answers(case: Mapping[str, Any], ranking: Mapping[str, Any]) -> dict[s
                 for c in candidates
             ],
         }
-        out[f"unknown:{name}"] = answered if name in priced else with_price(answered, name)
+        out[f"unknown:{name}"] = [answered] if name in priced else with_price(answered, name)
     if any(c.salary_per_month is None for c in candidates):
-        out["salary"] = {
-            **case,
-            "candidates": [
-                c
-                if c.salary_per_month is not None
-                else replace(
-                    c, salary_per_month=2000.0 + 100 * i, pay=point_band(2000.0 + 100 * i, "EUR")
-                )
-                for i, c in enumerate(candidates)
-            ],
-        }
+        out["salary"] = [
+            {
+                **case,
+                "candidates": [
+                    c
+                    if c.salary_per_month is not None
+                    else replace(
+                        c,
+                        salary_per_month=2000.0 + 100 * i,
+                        pay=point_band(2000.0 + 100 * i, "EUR"),
+                    )
+                    for i, c in enumerate(candidates)
+                ],
+            }
+        ]
     return out
 
 
@@ -1881,19 +1946,62 @@ def _t233_key(name: str) -> str:
     return "price:" + name.split(":", 1)[1] if name.startswith(("preference:", "weight:")) else name
 
 
+def _t233_both(
+    base: Mapping[str, Any], first: Mapping[str, Any], second: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The case with two answers given together: what each changed from `base`, kept."""
+    merged = []
+    for original, one, two in zip(
+        _t233_candidates(base), first["candidates"], second["candidates"], strict=True
+    ):
+        if two == original:
+            merged.append(one)
+        elif one == original:
+            merged.append(two)
+        else:
+            merged.append(
+                replace(
+                    one,
+                    scores={**one.scores, **two.scores},
+                    unknown=one.unknown & two.unknown,
+                    **(
+                        {"salary_per_month": two.salary_per_month, "pay": two.pay}
+                        if two.salary_per_month != original.salary_per_month
+                        else {}
+                    ),
+                )
+            )
+    weights = first["weights"]
+    if weights == base["weights"]:
+        weights = second["weights"]
+    elif second["weights"] != base["weights"]:
+        weights = {
+            **weights,
+            "part_worths": {**weights["part_worths"], **second["weights"]["part_worths"]},
+        }
+    return {**base, "candidates": merged, "weights": weights}
+
+
 def _t233_effective(case: Mapping[str, Any]) -> set[str]:
-    """The answers that, actually given, leave fewer pairs unordered."""
+    """The answers that, actually given, leave fewer pairs unordered.
+
+    An answer counts when it does so alone, or when adding it to another answer
+    does: a unit with two causes is separated by neither answer alone.
+    """
 
     def pairs(ranking: Mapping[str, Any]) -> int:
         return sum(1 for unit in unseparated_units(ranking) if len(unit) == 2)
 
     ranking = _t233_rank(case)
     before = pairs(ranking)
-    return {
-        key
-        for key, answered in _t233_answers(case, ranking).items()
-        if pairs(_t233_rank(answered)) < before
-    }
+    answers = _t233_answers(case, ranking)
+    alone = {k: min(pairs(_t233_rank(v)) for v in vs) for k, vs in answers.items()}
+    effective = {key for key, left in alone.items() if left < before}
+    for one, two in combinations(answers, 2):
+        for first, second in product(answers[one], answers[two]):
+            left = pairs(_t233_rank(_t233_both(case, first, second)))
+            effective |= {k for k, o in ((one, two), (two, one)) if left < alone[o]}
+    return effective
 
 
 def t233_discrepancies(

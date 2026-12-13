@@ -45,7 +45,11 @@ RANKS = [_t233_rank(c) for c in CASES]
     TRAIT_UNSCORED,
     GENUINE_TIE,
     FIT_ONLY,
-) = range(13)
+    L1_TWO_CAUSES,
+    L1_TWO_CAUSES_ONE_SILENT,
+    L2_TWO_CAUSES,
+    L2_TWO_UNKNOWNS,
+) = range(17)
 
 
 def entries(index: int) -> list[dict[str, Any]]:
@@ -156,7 +160,7 @@ def test_the_measure_is_clean_and_each_direction_can_rise() -> None:
     assert measured["rankings_with_unordered_ties_and_no_named_missing_input"] == 0
     assert measured["inputs_named_that_bear_on_no_unseparated_offer"] == 0
     assert measured["nothing_missing_controls"] == 4
-    assert measured["silent_when_reporter_is_empty"] == 9
+    assert measured["silent_when_reporter_is_empty"] == 13
     assert measured["spurious_when_reporter_always_names_weights"] > 0
     assert measured["unseparated_rankings"] == len(CASES)
 
@@ -192,7 +196,7 @@ RULE = {
     "spec": "The ranked view follows at once, with no question first",
 }
 ASKING_WHETHER = re.compile(
-    r"\b(ask|asks|asking|want|wants|shall|should)\b[^.?!]*\b(whether|if)\b", re.I
+    r"\b(ask|asks|asking|want|wants|shall|should)\b[^.?!]*\b(whether|if|before)\b", re.I
 )
 
 
@@ -225,6 +229,14 @@ def test_the_check_refuses_an_inverted_instruction(name: str) -> None:
     assert instruction_defects(name, "Want to see them?")
 
 
+def test_a_bare_ask_before_showing_the_list_is_refused() -> None:
+    for name in sorted(TEXTS):
+        end = REGION[name][1]
+        text = TEXTS[name].read_text(encoding="utf-8")
+        broken = text.replace(end, "Ask the candidate before showing the ranked list.\n" + end, 1)
+        assert instruction_defects(name, broken), name
+
+
 @pytest.mark.parametrize("name", sorted(TEXTS))
 def test_a_contradiction_appended_after_the_rule_is_refused(name: str) -> None:
     text = TEXTS[name].read_text(encoding="utf-8")
@@ -254,6 +266,21 @@ def test_the_step_9_section_caps_what_is_said_and_does_not_claim_a_separation() 
 def test_the_step_7_close_puts_the_list_before_the_question() -> None:
     text = TEXTS["step-07"].read_text(encoding="utf-8")
     assert text.index("[the ranked list follows]") < text.index("Want to?")
+
+
+def test_the_spec_quotes_the_closing_line_with_the_list_marker_before_the_question() -> None:
+    start, end = REGION["spec"]
+    text = TEXTS["spec"].read_text(encoding="utf-8")
+    text = " ".join(text[text.index(start) : text.index(end)].split())
+    assert text.index("[the ranked list follows]") < text.index("Want to?")
+
+
+def test_the_step_8_standalone_close_hands_to_the_ranking_without_a_question() -> None:
+    for path in (ROOT / ".claude/skills/step-08-understanding/SKILL.md", TEXTS["spec"]):
+        text = " ".join(path.read_text(encoding="utf-8").split())
+        assert "I'm going straight to the ranking" in text, path
+        assert 'Here it is."*' in text or 'Here it is."' in text, path
+        assert "I'd go straight to the ranking" not in text, path
 
 
 # --- B1: a candidate-priced input is named only when pricing it can separate the unit ----------
@@ -338,3 +365,25 @@ def test_the_step_7_close_caps_what_is_said_and_does_not_claim_a_separation() ->
     text = " ".join(text[text.index(start) : text.index(end)].split())
     assert "at most the one or two entries with the most `offers`" in text
     assert "would separate" not in text
+
+
+@pytest.mark.parametrize(
+    "index", [L1_TWO_CAUSES, L1_TWO_CAUSES_ONE_SILENT, L2_TWO_CAUSES, L2_TWO_UNKNOWNS]
+)
+def test_a_unit_with_two_causes_is_not_spurious(index: int) -> None:
+    """Each named input helps only together with another; the claim is still true (#791)."""
+    assert names(index)
+    found = t233_discrepancies([CASES[index]])
+    assert (found["silent"], found["spurious"]) == (0, 0), names(index)
+
+
+def test_l1_names_weights_when_the_salaries_differ_and_nothing_ties() -> None:
+    """No weights is said for any L1 ranking whose offers differ on a ranked axis (#791)."""
+    a, b = CASES[L1_TIED]["candidates"]
+    case = {
+        **CASES[L1_TIED],
+        "candidates": [a, replace(b, salary_per_month=3500.0, pay=point_band(3500.0, "EUR"))],
+    }
+    ranking = _t233_rank(case)
+    assert not unseparated_units(ranking)
+    assert [e["input"] for e in missing_inputs(ranking, _t233_candidates(case))] == ["weights"]

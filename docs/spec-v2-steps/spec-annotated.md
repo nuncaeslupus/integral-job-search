@@ -682,7 +682,7 @@ count: what arrived, what duplicated, what expired, what was retired.
 
 **Boundary.** *"Fourteen new, six duplicates, and four have closed since last
 week. Here they are ranked rather than as a list, because the order is where
-the work on your preferences actually shows. I'd start with the top few,
+the work on your preferences actually shows. [the ranked list follows] I'd start with the top few,
 because that is where your preferences agree the most. Want to?"* The ranked view follows at once,
 with no question first (T233): the list comes before the closing question. When the data does not
 separate offers it says, for the one or two inputs that bear on the most of them, which is missing
