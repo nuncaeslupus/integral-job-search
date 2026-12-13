@@ -872,6 +872,22 @@ def main() -> int:
 
     write_evidence(args.evidence, all_ads)
     write_family_evidence(args.family_evidence, all_ads)
+
+    # A draw that ends short of its target did not take its sample, whatever it saved:
+    # say so and fail rather than exit 0 over it (#316).
+    short = [
+        f"{lang}: {len([a for a in this_draw() if a.get('language') == lang])}/{target}"
+        for lang, target in sorted({(lang, target) for lang, _, _, target, _ in plan})
+        if language_counts(this_draw())[lang] < target
+    ]
+    short += [
+        f"{family}: {job_family_counts(this_draw()).get(family, 0)}/{args.target_family}"
+        for family in families
+        if job_family_counts(this_draw()).get(family, 0) < args.target_family
+    ]
+    if short:
+        print(f"draw {DRAW!r} ended short of its target: {', '.join(short)}", file=sys.stderr)
+        return 1
     return 0
 
 
