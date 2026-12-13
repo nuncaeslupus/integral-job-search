@@ -750,9 +750,9 @@ say, which is not the same as saying no.
 
 **Boundary.** Usually silent, folded into step 9's presentation. When run
 alone: *"Read the fourteen new ones. Three don't say anything about how they
-work, which is itself worth knowing. I'd go straight to the ranking, because
+work, which is itself worth knowing. I'm going straight to the ranking, because
 reading fourteen adverts one at a time is what the order is meant to save you.
-Shall I?"* Writes `last_activity`.
+Here it is."* Writes `last_activity`.
 
 **Gate.** `extraction_macro_f1 >= 0.75` on the evaluation split, with
 `extraction_negation_recall >= 0.80` (T16) and `ontology_hit_rate >= 0.85`
