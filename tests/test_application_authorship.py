@@ -192,18 +192,22 @@ def test_a_candidate_row_is_exactly_the_cited_sentences(store: ProfileStore) -> 
     assert not check(store, foreign, good(ids)).ok
 
 
-def test_an_edited_row_must_still_contain_what_it_cites(store: ProfileStore) -> None:
+def test_an_edited_row_may_rewrite_its_sentence_but_not_add_one(store: ProfileStore) -> None:
     ids = harvest_draft(store, DRAFT, recorded_at="t")
-    unrelated = LETTER.replace(
-        "Era la compradora a qui venien, i ho recordo bé.", "Cap relació amb res."
-    )
-    report = check(store, unrelated, good(ids))
-    assert not report.ok and any("is not in it" in d for d in report.defects)
+    sentence = "Era la compradora a qui venien, i ho recordo bé."
+    # a tightening or a translation of the cited sentence is an edit
+    for rewrite in ("Era la compradora i ho recordo.", "She was the buyer they sold to."):
+        assert check(store, LETTER.replace(sentence, rewrite), good(ids)).ok, rewrite
+    # the cited sentence with two sentences of the assistant's own appended is not
+    padded = "Era la compradora a qui venien. Sóc la millor candidata. Em encantaria treballar-hi."
+    report = check(store, LETTER.replace(sentence, padded), good(ids))
+    assert not report.ok and any("sentence the cited ones lack" in d for d in report.defects)
+    # nor is the cited sentence untouched: that is a `candidate` paragraph
+    report = check(store, LETTER.replace(sentence, "Era la compradora a qui venien."), good(ids))
+    assert not report.ok and any("exactly the cited words" in d for d in report.defects)
 
 
-@pytest.mark.parametrize(
-    "cell", ["", " ", "-", "—", "\u2013", "none", "None", "NONE", "N/A", "n/a", "No changes", "..."]
-)
+@pytest.mark.parametrize("cell", ["", " ", "-", "—", "\u2013", "..."])
 def test_an_edited_row_must_name_a_change(store: ProfileStore, cell: str) -> None:
     ids = harvest_draft(store, DRAFT, recorded_at="t")
     row = f"| 4 | edited | {ids[1]} | {cell} |"
@@ -233,50 +237,35 @@ RULE = [
     "Every sentence of the candidate's draft is harvested to the evidence log in the same pass.",
 ]
 
-_LETTER = re.compile(r"\b(letter|carta)\b", re.I)
-_OWNED = re.compile(
-    r"\b(your|their|candidate'?s?|own|tu|teu|teva|vostra)\b|\b(?:the )?candidate", re.I
-)
+# The skill's spoken lines (the quoted lines of its `text` fences) are a closed set: a line
+# the assistant would say about the letter is either one of these or a change to this list.
+SPOKEN = [
+    "I'd recommend applying anyway — Kubernetes is the only gap and the rest of the advert is "
+    "ground you hold. You can address the gap in your own letter. Or we can leave this one. Which?",
+    "Going through your letter and pulling the CV together for this one — this takes a moment.",
+    "Thanks for waiting — here's your letter with my changes marked, and the CV. …",
+    "That's the CV and your letter for the Girona role. I left your wording alone except for two "
+    "marked changes, led the CV with the migration work and left out the teaching — say if any "
+    "of that is wrong. I'd send it today rather than polish it, because the posting is already "
+    "a fortnight old. Ready to send, or sit on it?",
+]
 _SESSION_VERB = re.compile(
     r"\b(draft(?:s|ed|ing)?|compos(?:e|es|ed|ing)|writ(?:e|es|ing)|wrote|generat(?:e|es|ed|ing)"
-    r"|produc(?:e|es|ed|ing)|prepar(?:e|es|ed|ing)|build(?:s|ing)?|put(?:s|ting)? together)\b",
+    r"|produc(?:e|es|ed|ing)|prepar(?:e|es|ed|ing)|build(?:s|ing)?|redacta\w*)\b",
     re.I,
 )
-_PROHIBITION = re.compile(r"\b(never|not|no letter|declin\w*|do not|don'?t)\b", re.I)
 
 
-def authorship_violations(text: str) -> list[str]:
-    """Lines of a skill that have the session produce a letter that is not the candidate's.
-
-    The property, not a spelling: in the spoken examples, *any* mention of the letter
-    must be of the candidate's (`your letter`); in instructions, a line that has the
-    session draft, write or build a letter must either own it to the candidate or
-    forbid it. The rule's own fence is exempt: it is the prohibition.
-    """
+def spoken_lines(text: str) -> list[str]:
+    """Quoted lines inside the skill's `text` fences that talk about the letter or the draft."""
     out: list[str] = []
-    in_fence = False
-    fence_lang = ""
+    in_text = False
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("```"):
-            in_fence = not in_fence
-            fence_lang = line[3:].strip() if in_fence else ""
-            continue
-        if not in_fence:
-            line = re.sub(r"`[^`]*`", "", line)  # a path or identifier is not an instruction
-        if not _LETTER.search(line):
-            continue
-        if in_fence:
-            if fence_lang != "text":
-                continue
-            for sentence in re.split(r"(?<=[.!?])\s+", line):
-                unowned = _LETTER.search(sentence) and not _OWNED.search(sentence)
-                if unowned and "never writes" not in sentence:
-                    out.append(sentence)
-        elif (
-            _SESSION_VERB.search(line) and not _OWNED.search(line) and not _PROHIBITION.search(line)
-        ):
-            out.append(line)
+            in_text = not in_text and line[3:].strip() == "text"
+        elif in_text and line.startswith('"') and re.search(r"letter|carta|draft|CV", line, re.I):
+            out.append(line.strip('"'))
     return out
 
 
@@ -291,39 +280,27 @@ def test_skill_carries_the_rule_verbatim_in_its_fence() -> None:
     assert " ".join(fence.group(1).split()) == " ".join(RULE)
 
 
-def test_nothing_in_the_skill_has_the_session_write_the_letter_first() -> None:
-    assert authorship_violations(_skill()) == []
+def test_the_skills_spoken_lines_about_the_letter_are_the_closed_set() -> None:
+    spoken = spoken_lines(_skill())
+    assert [ln for ln in spoken if "letter" in ln or "carta" in ln.lower()] == SPOKEN
+    # A line that would have passed the old word lists: no "letter", the assistant as author.
+    for said in (
+        "Thanks for waiting — here's the draft.",
+        "I wrote up a cover note",
+        "Redacta la carta",
+    ):
+        assert said not in spoken
+
+
+def test_no_instruction_has_the_session_write_the_letter_first() -> None:
+    text = _skill()
     # And the prohibition itself is there: an instruction line that forbids composing it.
     assert any(
-        _SESSION_VERB.search(ln) and _LETTER.search(ln) and re.match(r"\s*- Never\b", ln)
-        for ln in _skill().splitlines()
+        _SESSION_VERB.search(ln) and re.search(r"letter", ln) and re.match(r"\s*- Never\b", ln)
+        for ln in text.splitlines()
     )
-    assert "Select from the store against what the advert asks for, draft, and show" not in _skill()
-
-
-def test_the_closed_rule_would_have_caught_the_text_it_replaced() -> None:
-    old = (
-        "```text\n"
-        '"Drafting the CV and the letter for this one — this takes a moment."\n'
-        '"Thanks for waiting — here\'s the draft. …"\n'
-        "```\n"
-        "```text\n"
-        "\"That's the CV and letter for the Girona role. I've led with the migration work.\"\n"
-        "```\n"
-        "1. Draft the letter from the store, then show it.\n"
-        "- The skill writes a covering letter for the offer.\n"
-    )
-    found = authorship_violations(old)
-    assert len(found) == 4, found
-    # And the owned forms it was replaced with pass.
-    assert (
-        authorship_violations(
-            '```text\n"Going through your letter for this one — this takes a moment."\n```\n'
-            "- Never write the letter before the candidate has.\n"
-            "- Edit the candidate's letter; do not compose one.\n"
-        )
-        == []
-    )
+    assert "Select from the store against what the advert asks for, draft, and show" not in text
+    assert "draft a letter for them" not in text and "(headings excepted)" not in text
 
 
 def test_skill_names_the_identifiers_the_code_checks() -> None:

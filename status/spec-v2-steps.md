@@ -967,8 +967,9 @@ a manifest of which store entries each claim came from. On send,
 `applications/<offer_id>/` records what went and when, and is immutable
 thereafter. Offer status moves to `applied`.
 
-**Boundary.** *"That's the CV and letter for the Girona role. I've led with the
-migration work and left out the teaching — say if that's wrong. I'd send it
+**Boundary.** *"That's the CV and your letter for the Girona role. I left your wording alone
+except for two marked changes, led the CV with the migration work and left out the
+teaching — say if any of that is wrong. I'd send it
 today rather than polish it, because the posting is already a fortnight old.
 Ready to send, or sit on it?"* Writes `last_activity`.
 
