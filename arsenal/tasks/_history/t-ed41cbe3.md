@@ -2,7 +2,10 @@
 id: t-ed41cbe3
 title: "T115: naming._main's files_scanned floor exits 3, which make evidence records and continues"
 priority: 5
+status: unmeasured
 ---
+
+> **Unmeasured:** the fix merged, but this gate's evidence file was never built, and adding a new evidence key is meta code the owner policy (E, 2026-10-17) bars. `unmeasured` is not terminal, so `verify-gates` does not assert it.
 
 ## Acceptance gate
 
