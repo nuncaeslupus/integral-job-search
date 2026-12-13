@@ -367,7 +367,9 @@ def _main(argv: list[str]) -> int:
             f"(floor {MINIMUM_SCANNED}) — zero survivors over nothing is not a measurement",
             file=sys.stderr,
         )
-        return 3
+        # A floor breach is a finding (the sweep ran and came back short), not the
+        # absence of a measurement: exit 3 would let `make evidence` walk past it.
+        return 1
     for failure in measured["failures"]:
         print(failure, file=sys.stderr)
     return 1 if measured["failures"] else 0

@@ -350,3 +350,11 @@ def test_retracting_a_subject_carrying_row_does_not_strip_its_subject(
     survivor = next(r for r in fresh.rows() if r.id == row.id)
     assert survivor.about == subject, "retraction stripped the subject instead of only suppressing"
     assert row.id not in {r.id for r in fresh.effective_rows()}
+
+
+def test_a_floor_breach_exits_1_not_3(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """3 is "unmeasured", which `make evidence` records and continues past."""
+    from integral import retraction
+
+    monkeypatch.setattr(retraction, "MINIMUM_SCANNED", 10_000)
+    assert retraction._main(["retraction", str(tmp_path / "T38.json")]) == 1

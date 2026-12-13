@@ -2,6 +2,7 @@
 id: t-ed41cbe3
 title: "T115: naming._main's files_scanned floor exits 3, which make evidence records and continues"
 priority: 5
+status: merged
 ---
 
 ## Acceptance gate
