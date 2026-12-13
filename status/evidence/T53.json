@@ -5,20 +5,20 @@
   "address_key_sites_outside_every_block": {
     "talent_es/fixture/detail.html": [
       [
-        228377,
-        "ip"
+        "ip",
+        "9e331a68ccebae06"
       ]
     ],
     "talent_es/fixture/list.html": [
       [
-        462870,
-        "ip"
+        "ip",
+        "82289a9148c660ca"
       ]
     ],
     "talent_es/probe/list.html": [
       [
-        427056,
-        "ip"
+        "ip",
+        "82289a9148c660ca"
       ]
     ]
   },
