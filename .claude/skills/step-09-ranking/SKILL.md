@@ -73,6 +73,10 @@ say "are not currently separated; this answer could change that", never "would s
 `unknown:<dimension>`) is the advert's silence: never ask the candidate for it; say the advert
 does not publish it and that those offers are ranked apart until it does.
 
+When `ranking["degenerate"]` is not `None`, no offer has a total: say first that the dimensions
+in its `never_stated` are priced but no advert states them, so the order is published pay and
+carries none of the candidate's preferences.
+
 ## Say what is working and what would widen the fit (T209)
 
 Presenting a list and saying nothing of the candidate is half a ranking. After the cards, say
