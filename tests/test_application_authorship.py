@@ -202,12 +202,21 @@ def test_an_edited_row_may_rewrite_its_sentence_but_not_add_one(store: ProfileSt
     padded = "Era la compradora a qui venien. Sóc la millor candidata. Em encantaria treballar-hi."
     report = check(store, LETTER.replace(sentence, padded), good(ids))
     assert not report.ok and any("sentence the cited ones lack" in d for d in report.defects)
+    # the appended sentence is no less one for a semicolon, a colon or a missing space
+    for tail in (
+        "Era la compradora a qui venien; sóc la millor candidata i m'encantaria treballar-hi.",
+        "Era la compradora a qui venien.Sóc la millor candidata.",
+        "Era la compradora a qui venien: sóc la millor candidata, apassionada i proactiva.",
+    ):
+        assert not check(store, LETTER.replace(sentence, tail), good(ids)).ok, tail
     # nor is the cited sentence untouched: that is a `candidate` paragraph
     report = check(store, LETTER.replace(sentence, "Era la compradora a qui venien."), good(ids))
     assert not report.ok and any("exactly the cited words" in d for d in report.defects)
 
 
-@pytest.mark.parametrize("cell", ["", " ", "-", "—", "\u2013", "..."])
+@pytest.mark.parametrize(
+    "cell", ["", " ", "-", "—", "\u2013", "none", "None", "NONE", "N/A", "n/a", "No changes", "..."]
+)
 def test_an_edited_row_must_name_a_change(store: ProfileStore, cell: str) -> None:
     ids = harvest_draft(store, DRAFT, recorded_at="t")
     row = f"| 4 | edited | {ids[1]} | {cell} |"

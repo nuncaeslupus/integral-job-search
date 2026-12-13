@@ -33,9 +33,16 @@ AUTHORS = ("candidate", "edited", "assistant")
 # The trace of a version's documents, not a document (prior_documents skips it by this name).
 TRACE_FILE = "trazabilidad.md"
 SECTION = "## Authorship"
+# A change cell must name a change. These say there is none, in the languages the
+# candidates write in; anything else with a word in it is taken as a name.
+NO_CHANGE = frozenset(
+    {"none", "na", "n a", "nil", "nothing", "no change", "no changes", "ninguno", "cap"}
+)
 _WORD = re.compile(r"[^\W\d_]+")
 _EVIDENCE_ID = re.compile(r"ev-\d{6,}")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+# Where a clause can hide a second sentence: after . ! ? … ; : with or without a space.
+_CLAUSE_END = re.compile(r"(?<=[.!?…;:])\s+|(?<=[.!?…])(?=[^\W\d_])")
 _CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 
@@ -139,8 +146,13 @@ def _squash(text: str) -> str:
     return " ".join(text.split())
 
 
+def _names_a_change(cell: str) -> bool:
+    words = [w.casefold() for w in _WORD.findall(cell)]
+    return bool(words) and " ".join(words) not in NO_CHANGE
+
+
 def _sentences(text: str) -> int:
-    return len([p for p in _SENTENCE_END.split(_squash(text)) if p.strip()])
+    return len([p for p in _CLAUSE_END.split(_squash(text)) if p.strip()])
 
 
 def check_authorship(
@@ -199,7 +211,7 @@ def check_authorship(
                     f"paragraph {n}: candidate, but it is not exactly the cited sentences"
                 )
             if author == "edited":
-                if not _WORD.search(changes):
+                if not _names_a_change(changes):
                     defects.append(f"paragraph {n}: edited but no change named")
                 if cited and body == _squash(" ".join(cited)):
                     defects.append(f"paragraph {n}: edited, but it is exactly the cited words")
