@@ -36,7 +36,10 @@ COLLECT = _collect_ads()
 def test_weworkremotely_rows_come_from_the_connector_fixture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    padding = "&lt;p&gt;" + "Remote engineering work with a distributed team. " * 12 + "&lt;/p&gt;"
+    padding = (
+        "&lt;p&gt;" + "Remote engineering work with a distributed team. " * 6 + "&lt;/p&gt;"
+        "&lt;p&gt;" + "Second paragraph about the hiring process. " * 6 + "&lt;/p&gt;"
+    )
     feed = FIXTURE.read_text().replace("[fixture excerpt — body truncated, see meta.yaml]", padding)
     monkeypatch.setattr(COLLECT, "get", lambda _session, _url: COLLECT.Page(feed))
     monkeypatch.setattr(COLLECT, "DRAW", "test-draw")
@@ -53,3 +56,8 @@ def test_weworkremotely_rows_come_from_the_connector_fixture(
     assert row["source_url"].startswith("https://weworkremotely.com/remote-jobs/toptal-")
     assert "<" not in row["text"]
     assert "Remote engineering work" in row["text"]
+    # The connector's own `html_text` take flattens the body to one line, and the old
+    # BeautifulSoup path kept paragraphs: the corpus rows must keep them.
+    lines = row["text"].split("\n")
+    assert any(line.startswith("Remote engineering work") for line in lines)
+    assert any(line.startswith("Second paragraph") for line in lines)

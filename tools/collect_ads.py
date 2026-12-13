@@ -395,8 +395,24 @@ def from_remotive(session: Transport, limit: int) -> Iterator[dict[str, Any]]:
             yield rec
 
 
-WWR_CONNECTOR = load_connector(
-    Path(__file__).parent.parent / "connectors" / "weworkremotely_en" / "connector.yaml"
+def _keep_markup(connector: Any) -> Any:
+    """The connector with its list `text` read as the feed's markup, not flattened.
+
+    `take: html_text` collapses an advert to one line; `clean` below turns the markup into
+    paragraphs, as the corpus rows from this board have always been. Live sourcing keeps the
+    connector's own take.
+    """
+    fields = dict(connector.list.fields)
+    fields["text"] = fields["text"].model_copy(update={"take": None})
+    return connector.model_copy(
+        update={"list": connector.list.model_copy(update={"fields": fields})}
+    )
+
+
+WWR_CONNECTOR = _keep_markup(
+    load_connector(
+        Path(__file__).parent.parent / "connectors" / "weworkremotely_en" / "connector.yaml"
+    )
 )
 
 
