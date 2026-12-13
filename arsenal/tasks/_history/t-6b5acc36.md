@@ -3,6 +3,7 @@ id: t-6b5acc36
 title: "Ranked-view close: wording pins and stale copies left open by the T233 review"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from <https://github.com/nuncaeslupus/integral-job-search/issues/791>
