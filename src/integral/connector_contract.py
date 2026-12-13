@@ -97,6 +97,7 @@ checked (no package at all is not a pass — see `MINIMUM_PACKAGES`).
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -932,7 +933,7 @@ def unblocked_address_key_sites(text: str) -> list[tuple[int, str]]:
     `userAppliedJobs`, `protocol` and `host` in an object that has nested
     members and so is deliberately out of that scope. One per talent.com
     capture, and `requester_location_blocks` adjudicates what is in that
-    unreached run. `measure` commits the offset and key of each site, one row
+    unreached run. `measure` commits the key and enclosing-object digest of each site, one row
     per capture rather than a count or a sum, for the reason given there.
 
     The record moves the moment a block stops being located, which is the
@@ -947,6 +948,36 @@ def unblocked_address_key_sites(text: str) -> list[tuple[int, str]]:
         for match in _SCALAR_KEY_SITE.finditer(text)
         if _is_address_bearing(match.group(1)) and not _within(match.start(1), match.end(1), blocks)
     )
+
+
+def _site_identity(text: str, offset: int, key: str) -> list[str]:
+    """`[key, digest]` of the innermost `{...}` around a site: identity, not position.
+
+    A byte offset is unique within a capture but is renumbered by any edit
+    that shifts the bytes before it, so a lost block's new site and a vanished
+    key's old one could share it and cancel. The enclosing object's own bytes
+    do not move when earlier bytes do. Braces are counted without parsing; an
+    unbalanced side falls back to that end of the capture.
+    """
+    start, depth = 0, 0
+    for i in range(offset - 1, -1, -1):
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth == 0:
+                start = i
+                break
+            depth -= 1
+    end, depth = len(text), 0
+    for i in range(offset, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            if depth == 0:
+                end = i + 1
+                break
+            depth -= 1
+    return [key, hashlib.sha256(text[start:end].encode("utf-8")).hexdigest()[:16]]
 
 
 def _pairs_to_redact(text: str) -> list[tuple[int, int, str, str]]:
@@ -1128,12 +1159,14 @@ def measure(directory: Path = DEFAULT_CONNECTORS_DIR) -> dict[str, Any]:
         # A count is a proxy for the sites; the sites are the property. There
         # is no summary of them that cannot be compensated — keys alone cancel
         # when the exposed key equals the vanished one — so the record holds
-        # each site's offset and key, which are unique within a capture and
-        # therefore cannot cancel. This churns when a fixture is re-captured or
-        # re-excerpted, and that is correct: the record is about those bytes.
+        # each site's key and a digest of its enclosing object. Not the byte
+        # offset: that is unique within a capture but renumbered by any edit
+        # before it, so a lost block's new site and a vanished key's old one
+        # can coincide (#529). This churns when the object's own bytes change,
+        # and that is correct: the record is about those bytes.
         "address_key_sites_outside_every_block": {
             f"{package.name}/{path.relative_to(package)}": [
-                [offset, key] for offset, key in sorted(sites)
+                _site_identity(text, offset, key) for offset, key in sorted(sites)
             ]
             for package in connector_packages(directory)
             for path, text in captures(package)

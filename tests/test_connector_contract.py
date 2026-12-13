@@ -55,6 +55,7 @@ from integral.connector_contract import (
     _key_spelling,
     _main,
     _seeds_a_block,
+    _site_identity,
     captures,
     check_capture_redaction,
     check_package,
@@ -89,13 +90,12 @@ MINIMUM_CAPTURES_WALKED = 100
 # `tools/excerpt_fixture.py` exists to shrink captures. Both floors stay: one
 # catches a library walked over too few files, the other too few bytes.
 #
-# Half the library rather than three quarters, because `excerpt_fixture.py` is the
-# reason: excerpting both `talent_es` listing pages takes 1,159,687 bytes out at
-# once, which a floor at 3,000,000 would turn red on a pull request that did
-# nothing wrong. At 2,000,000 the mutant above is still caught by nearly an order
-# of magnitude, and a walk that silently skips half the library's bytes is not one
-# of the things this has to let through.
-MINIMUM_CAPTURE_BYTES_WALKED = 2_000_000
+# Set just under what the library keeps if `excerpt_fixture.py` excerpts both
+# `talent_es` listing pages (1,159,687 bytes of the 4,058,112 committed, leaving
+# 2,898,425), so that planned shrink stays green and nothing beyond it does. At
+# 2,000,000 the floor passed a walk that skipped the 7 largest captures (50.7% of
+# the library), which is where the wall-clock cost lives (#531).
+MINIMUM_CAPTURE_BYTES_WALKED = 2_800_000
 _REFERENCE = _LIBRARY / "examplejobs_es"
 
 
@@ -1697,7 +1697,10 @@ def test_every_requester_seed_is_audited() -> None:
     vacuous if either half is ever emptied.
     """
     vocabulary = _seeding_vocabulary()
-    assert set(vocabulary) > REQUESTER_OBJECT_KEYS, (
+    # Each half non-empty and wholly present: `> REQUESTER_OBJECT_KEYS` alone is
+    # true for any non-empty vocabulary once the object half is emptied.
+    assert REQUESTER_OBJECT_KEYS and ADDRESS_BEARING_KEYS, "a seeding half was emptied"
+    assert set(vocabulary) > REQUESTER_OBJECT_KEYS | ADDRESS_BEARING_KEYS, (
         f"the seeding vocabulary is back to the object keys alone: {vocabulary} — an "
         "address-bearing key in the introducing position seeds a block and must be audited"
     )
@@ -1762,7 +1765,7 @@ def test_a_lost_block_cannot_be_hidden_by_an_unrelated_capture(tmp_path: Path) -
     a.write_text(lost, encoding="utf-8")
     b.write_text(lost, encoding="utf-8")
     before = measure(library)["address_key_sites_outside_every_block"]
-    site = [lost.index('ip":"198'), "ip"]
+    site = _site_identity(lost, lost.index('ip":"198'), "ip")
     assert before == {
         f"{_REFERENCE.name}/{PROBE_DIRNAME}/a.json": [site],
         f"{_REFERENCE.name}/{PROBE_DIRNAME}/b.json": [site],
@@ -1793,8 +1796,7 @@ def test_a_lost_block_cannot_be_hidden_within_one_capture(tmp_path: Path) -> Non
     That is a count standing proxy for the sites it counts. There is no summary
     that survives this: the keys alone cancel too, whenever the key the lost
     block exposes happens to equal the key that went away. So the record holds
-    each site's offset and key, which are unique within a capture, and two
-    edits move two entries.
+    each site's key and enclosing-object digest, and two edits move two entries.
 
     Synthetic, because the subject is the shape of the record rather than the
     board's markup; the two tests above pin the board's own capture and the
@@ -1998,3 +2000,31 @@ def test_the_unreached_trailing_run_is_still_what_was_adjudicated() -> None:
         f"run: {leaking} — `ip` is swept by _pairs_to_redact wherever it sits, and "
         "that argument was made about `ip` alone"
     )
+
+
+def test_a_shifted_offset_cannot_make_two_sites_cancel(tmp_path: Path) -> None:
+    """#529: the lost block's new site and the vanished key's old one shared offset 7.
+
+    Same measured record before and after under `[offset, key]`, while the
+    second object lost its block and would leak its city unscrubbed.
+    """
+    library = tmp_path / "connectors"
+    package = library / _REFERENCE.name
+    shutil.copytree(_REFERENCE, package)
+    (package / PROBE_DIRNAME).mkdir()
+    capture = package / PROBE_DIRNAME / "shift.json"
+    row = f"{_REFERENCE.name}/{PROBE_DIRNAME}/shift.json"
+    before_text = (
+        '{"a":{"ip":"203.0.113.9","n":{"y":1}},"b":{"ip":"198.51.100.7","city":"Barcelona"}}'
+    )
+    after_text = '{"b":{"ip":"198.51.100.7","city":"Barcelona","m":{"y":1}}}'
+
+    capture.write_text(before_text, encoding="utf-8")
+    before = measure(library)["address_key_sites_outside_every_block"]
+    capture.write_text(after_text, encoding="utf-8")
+    after = measure(library)["address_key_sites_outside_every_block"]
+
+    assert before_text.index('"ip"') + 1 == after_text.index('"ip"') + 1 == 7
+    assert len(before[row]) == len(after[row]) == 1
+    assert requester_location_blocks(before_text) and not requester_location_blocks(after_text)
+    assert before[row] != after[row], "the shifted site is indistinguishable from the lost one"
