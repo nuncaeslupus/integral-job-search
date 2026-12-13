@@ -1553,6 +1553,22 @@ def capture_is_beyond_the_first_page(package: Path) -> bool:
     return _capture_in(capture, issued) and not _capture_in(capture, first)
 
 
+def _first_request_is_page_one(connector: Any, first: list[ListRequest]) -> bool:
+    """Does the first issued request equal the one for the board's first page?
+
+    A misdeclared `start` (`start: 2`) loses page one while the capture, a
+    later page, still reads as covered. Every paginating board in the library
+    counts from 1, so the first request must be what `start: 1` issues (#776).
+    """
+    page = connector.list
+    pagination = page.pagination
+    if pagination.mode == "none" or pagination.start == 1:
+        return True
+    fixed = page.model_copy(update={"pagination": pagination.model_copy(update={"start": 1})})
+    corrected = connector.model_copy(update={"list": fixed})
+    return first == build_list_requests(corrected, page_count=1, query=_QUERY_SENTINEL)
+
+
 def drops_a_further_page(package: Path) -> bool:
     """Does the response name a further page that no recorded request reaches?
 
@@ -1567,7 +1583,11 @@ def drops_a_further_page(package: Path) -> bool:
         first = build_list_requests(connector, page_count=1, query=_QUERY_SENTINEL)
     except ConnectorError:
         return True
-    return len(issued) <= len(first) or not _capture_in(read_capture(package), issued)
+    return (
+        len(issued) <= len(first)
+        or not _capture_in(read_capture(package), issued)
+        or not _first_request_is_page_one(connector, first)
+    )
 
 
 def measure_unrecordable_drops(directory: Path | None = None) -> dict[str, Any]:

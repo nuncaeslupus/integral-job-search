@@ -1731,6 +1731,35 @@ def test_a_restored_mode_that_loses_the_page_again_is_flagged(
     assert not pc.capture_is_beyond_the_first_page(library / package)
 
 
+@pytest.mark.parametrize("package", ["pythonorg_en", "usajobs_en"])
+def test_a_misdeclared_start_is_flagged_though_the_capture_is_in_the_issued_set(
+    tmp_path: Path, package: str
+) -> None:
+    """#776: `start: 2` with `max_pages: 2` loses page one, and the later-page
+    capture still reads as covered. The first issued request must be page one."""
+    library = _library_copy(tmp_path)
+
+    _edit_pagination(library, package, start=2, max_pages=2)
+
+    assert pc.measure_unrecordable_drops(library)["still_dropped"] == [package]
+
+
+def test_every_package_in_the_library_issues_page_one_first() -> None:
+    """Library-wide, not two named packages: a third package has the same guard."""
+    for package in sorted(p for p in _LIBRARY.iterdir() if p.is_dir()):
+        connector = load_connector(package)
+        first = build_list_requests(connector, page_count=1, query="q")
+        assert pc._first_request_is_page_one(connector, first), package.name
+        if connector.list.pagination.mode == "none":
+            continue
+        pagination = connector.list.pagination.model_copy(update={"start": 2})
+        late = connector.model_copy(
+            update={"list": connector.list.model_copy(update={"pagination": pagination})}
+        )
+        late_first = build_list_requests(late, page_count=1, query="q")
+        assert not pc._first_request_is_page_one(late, late_first), package.name
+
+
 def test_a_board_whose_response_names_no_further_page_is_not_flagged(tmp_path: Path) -> None:
     library = _library_copy(tmp_path)
     for path in (library / "pythonorg_en").glob("*/*.html"):
