@@ -2,8 +2,10 @@
 id: t-f1d664eb
 title: "T119: a draw re-issued over a full corpus collects nothing and exits 0"
 priority: 5
-status: merged
+status: unmeasured
 ---
+
+> **Unmeasured:** the fix merged, but this gate's evidence file was never built, and adding a new evidence key is meta code the owner policy (E, 2026-10-17) bars. `unmeasured` is not terminal, so `verify-gates` does not assert it.
 
 ## Acceptance gate
 
