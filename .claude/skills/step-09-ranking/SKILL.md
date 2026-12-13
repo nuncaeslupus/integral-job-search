@@ -74,8 +74,11 @@ say "are not currently separated; this answer could change that", never "would s
 does not publish it and that those offers are ranked apart until it does.
 
 When `ranking["degenerate"]` is not `None`, no offer has a total: say first that the dimensions
-in its `never_stated` are priced but no advert states them, so the order is published pay and
-carries none of the candidate's preferences.
+in its `never_stated` are priced but no advert states them, so they carry nothing in the order.
+If `moved_order` is empty, the order is published pay alone and carries none of the candidate's
+preferences. If it is not empty, name those dimensions: they moved the order, but only for the
+adverts that state them (`stated_by` says how many), so a lower-paid offer can sit above a
+higher-paid one. Never say "pay only" then. If `never_stated` is empty, skip that sentence.
 
 ## Say what is working and what would widen the fit (T209)
 

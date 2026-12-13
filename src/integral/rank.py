@@ -748,10 +748,12 @@ def degeneracy(
 ) -> dict[str, Any] | None:
     """The ranking's own report that it ordered nothing by the candidate's weights (#548).
 
-    Priced dimensions no advert states leave every offer without a total, so the
-    order is the published pay and then the id: a list that looks ranked and
-    carries no preference. `None` when any offer has a total, or fewer than two
-    offers were ranked; otherwise how many offers state each priced dimension.
+    Priced dimensions no advert states leave every offer without a total. The
+    order is still the interval midpoint, pay plus the price of each dimension an
+    advert does state, then the id: so `never_stated` dimensions carry nothing,
+    and `moved_order` (those with a non-zero `stated_by`) moved it only where an
+    advert states them. Both empty-handed means the order is pay alone. `None`
+    when any offer has a total, or fewer than two offers were ranked.
     """
     if len(ordered) < 2 or totals or not priced:
         return None
@@ -760,6 +762,7 @@ def degeneracy(
         "offers": len(ordered),
         "stated_by": stated,
         "never_stated": [name for name, count in stated.items() if count == 0],
+        "moved_order": [name for name, count in stated.items() if count > 0],
     }
 
 
