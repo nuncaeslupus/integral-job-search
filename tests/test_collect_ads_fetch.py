@@ -492,3 +492,63 @@ def test_a_supplied_url_on_a_board_the_draw_does_not_name_is_never_fetched() -> 
     breadth = COLLECT.load_draws()["t25-families"]
     assert list(COLLECT.from_urls(session, [url], breadth)) == []
     assert session.fetched == [], "a draw asking for no programming still read the board"
+
+
+def test_a_reissued_draw_collects_its_own_sample_over_a_corpus_that_is_already_full(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`--target-es` counts the rows of the draw being run, not the corpus (#316): sixty
+    Spanish rows from another draw must not make this draw collect nothing."""
+    other = [
+        {
+            "id": f"old-{i}",
+            "text": f"old {i}",
+            "language": "es",
+            "job_family": "programming",
+            "draw": "t25-families",
+        }
+        for i in range(60)
+    ]
+    saved: list[dict[str, Any]] = []
+    asked: list[int] = []
+
+    def fetch(_session: Any, missing: int) -> Any:
+        asked.append(missing)
+        yield {
+            "id": "new-1",
+            "text": "new",
+            "language": "es",
+            "job_family": "programming",
+            "draw": "t4b-programming",
+        }
+
+    monkeypatch.setattr(COLLECT, "load_ads", lambda: [dict(row) for row in other])
+    monkeypatch.setattr(COLLECT, "save_ads", lambda ads: saved.extend(ads))
+    monkeypatch.setattr(COLLECT, "write_evidence", lambda *_a, **_k: {})
+    monkeypatch.setattr(COLLECT, "write_family_evidence", lambda *_a, **_k: {})
+    monkeypatch.setattr(COLLECT, "from_manfred", fetch)
+    monkeypatch.setattr(COLLECT, "from_tecnoempleo", lambda _session, _missing: iter(()))
+    monkeypatch.setattr(COLLECT, "from_weworkremotely", lambda _session, _missing: iter(()))
+    monkeypatch.setattr(COLLECT, "from_remotive", lambda _session, _missing: iter(()))
+    monkeypatch.setattr(COLLECT, "from_feinaactiva", lambda _session, _missing: iter(()))
+    monkeypatch.setattr(COLLECT, "DRAW", "")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "collect_ads",
+            "--draw",
+            "t4b-programming",
+            "--target-es",
+            "60",
+            "--target-en",
+            "0",
+            "--target-ca",
+            "0",
+            "--target-family",
+            "0",
+        ],
+    )
+    assert COLLECT.main() == 0
+    assert asked == [60], "the new draw holds none of the sixty rows, so it asks for all of them"
+    assert len(saved) == 61

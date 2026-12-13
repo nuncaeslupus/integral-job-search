@@ -13,7 +13,9 @@ Usage:
                                --target-family 15
 
 Re-running merges into the existing file by `id`, so collection can happen in
-several sittings and across sources.
+several sittings and across sources. `--target-*` counts the rows of the draw
+named by `--draw`, not every row in the corpus: a second draw collects its own
+sample even where another draw already holds that many rows of the language.
 """
 
 from __future__ import annotations
@@ -835,13 +837,19 @@ def main() -> int:
     for name in {row[1] for row in unscoped} - {row[1] for row in plan}:
         print(f"{name}: not planned — draw {args.draw!r} does not name it", file=sys.stderr)
 
+    def this_draw() -> list[dict[str, Any]]:
+        return [ad for ad in ads.values() if ad.get("draw") == DRAW]
+
+    # `--target-*` is a count of rows of THIS draw, not of the corpus: a draw re-issued
+    # over a corpus another draw already filled would otherwise fetch nothing, exit 0,
+    # and report success over a sample it never took (#316).
     for lang, name, fetch, target, _family in plan:
-        missing = target - language_counts(list(ads.values()))[lang]
+        missing = target - language_counts(this_draw())[lang]
         if missing > 0:
             absorb(name, fetch(session, missing))
 
     for family in families:
-        have = job_family_counts(list(ads.values())).get(family, 0)
+        have = job_family_counts(this_draw()).get(family, 0)
         if have < args.target_family:
             absorb(
                 family,

@@ -2,6 +2,7 @@
 id: t-f1d664eb
 title: "T119: a draw re-issued over a full corpus collects nothing and exits 0"
 priority: 5
+status: merged
 ---
 
 ## Acceptance gate
