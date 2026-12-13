@@ -35,6 +35,7 @@ import py3langid
 from bs4 import BeautifulSoup
 
 from integral.connector_policy import DEFAULT_LEDGER_PATH, refusals
+from integral.connectors.read import load_connector, parse_list_page
 from integral.corpus import (
     LANGUAGES,
     classify_family,
@@ -394,6 +395,11 @@ def from_remotive(session: Transport, limit: int) -> Iterator[dict[str, Any]]:
             yield rec
 
 
+WWR_CONNECTOR = load_connector(
+    Path(__file__).parent.parent / "connectors" / "weworkremotely_en" / "connector.yaml"
+)
+
+
 def from_weworkremotely(session: Transport, limit: int) -> Iterator[dict[str, Any]]:
     """We Work Remotely — English; its programming RSS carries the whole ad body."""
     feeds = (
@@ -406,24 +412,25 @@ def from_weworkremotely(session: Transport, limit: int) -> Iterator[dict[str, An
     for feed in feeds:
         if count >= limit:
             return
-        soup = BeautifulSoup(get(session, feed).text, "xml")
-        for item in soup.find_all("item"):
+        # The item/field selectors are the connector package's, so corpus collection and
+        # live sourcing read a feed the same way; only the four-feed sweep and the
+        # "<company>: <title>" split stay here.
+        for item in parse_list_page(WWR_CONNECTOR, get(session, feed).text):
             if count >= limit:
                 return
-            raw_title = item.title.get_text() if item.title else ""
-            company, _, title = raw_title.partition(":")
+            company, _, title = item.get("title", "").partition(":")
             if not title:
-                company, title = "", raw_title
+                company, title = "", item.get("title", "")
             if not is_programming_role(title):
                 continue
-            url = item.link.get_text().strip() if item.link else ""
+            url = item.get("detail_url", "").strip()
             rec = record(
                 f"wwr-{url.rstrip('/').rsplit('/', 1)[-1]}",
                 "weworkremotely",
                 url,
                 title,
                 company,
-                clean(item.description.get_text() if item.description else ""),
+                clean(item.get("text", "")),
                 "programming",
             )
             if rec:
