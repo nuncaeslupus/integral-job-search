@@ -38,12 +38,11 @@ SECTION = "## Authorship"
 NO_CHANGE = frozenset(
     {"none", "na", "n a", "nil", "nothing", "no change", "no changes", "ninguno", "cap"}
 )
-# An `edited` paragraph is the candidate's sentence with changes, so it must still
-# contain most of what it cites; below this share it is a different sentence.
-EDITED_KEEPS = 0.5
 _WORD = re.compile(r"[^\W\d_]+")
 _EVIDENCE_ID = re.compile(r"ev-\d{6,}")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+# Where a clause can hide a second sentence: after . ! ? … ; : with or without a space.
+_CLAUSE_END = re.compile(r"(?<=[.!?…;:])\s+|(?<=[.!?…])(?=[^\W\d_])")
 _CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 
@@ -152,11 +151,8 @@ def _names_a_change(cell: str) -> bool:
     return bool(words) and " ".join(words) not in NO_CHANGE
 
 
-def _shared(cited: str, paragraph: str) -> float:
-    """The share of the cited sentence's words that the paragraph still contains."""
-    want = [w.casefold() for w in _WORD.findall(cited)]
-    have = {w.casefold() for w in _WORD.findall(paragraph)}
-    return sum(w in have for w in want) / len(want) if want else 0.0
+def _sentences(text: str) -> int:
+    return len([p for p in _CLAUSE_END.split(_squash(text)) if p.strip()])
 
 
 def check_authorship(
@@ -217,9 +213,14 @@ def check_authorship(
             if author == "edited":
                 if not _names_a_change(changes):
                     defects.append(f"paragraph {n}: edited but no change named")
-                for ev in ids:
-                    if ev in live and _shared(live[ev][1], body) < EDITED_KEEPS:
-                        defects.append(f"paragraph {n}: edited, but {ev} is not in it")
+                if cited and body == _squash(" ".join(cited)):
+                    defects.append(f"paragraph {n}: edited, but it is exactly the cited words")
+                # An edit rewrites the candidate's sentences; a sentence beyond them is the
+                # assistant's own, and is its own `assistant` paragraph.
+                if cited and _sentences(body) > sum(_sentences(c) for c in cited):
+                    defects.append(
+                        f"paragraph {n}: edited, but it has a sentence the cited ones lack"
+                    )
         if author in ("edited", "assistant"):
             # T147: the letter that ships is carta.md, so a stored voice preference
             # binds every paragraph the candidate did not write word for word.

@@ -3,6 +3,7 @@ id: t-5daf19de
 title: "T293: T180 follow-ups: closed rule for skill authorship prose, drop EDITED_KEEPS proxy"
 priority: 5
 requires: [human:gate]
+status: merged
 ---
 
 Imported from issue #679
