@@ -282,3 +282,29 @@ def test_a_pdf_that_hangs_pdftotext_is_an_error_not_a_hang(
     monkeypatch.setattr(subprocess, "run", hang)
     with pytest.raises(ats.ATSError, match="did not finish"):
         ats.text_layer(tmp_path / "cv.pdf")
+
+
+def test_a_letter_spaced_heading_is_a_violation(tmp_path: Path) -> None:
+    cv = tmp_path / "cv.md"
+    cv.write_text("Ana\nana@example.org\nC E RT I F I C A D O S\nML, 2022\n", encoding="utf-8")
+    assert check_document(cv)["violations"] == [
+        "letter-spaced word in the text layer: 'C E RT I F I C A D O S'"
+    ]
+
+
+def test_runs_of_short_words_in_prose_are_not_letter_spacing(tmp_path: Path) -> None:
+    cv = tmp_path / "cv.md"
+    cv.write_text(
+        "Ana\nana@example.org\nVa y a la de su casa; o a mi tío. A y B, 2022.\n", encoding="utf-8"
+    )
+    assert check_document(cv)["violations"] == []
+
+
+def test_a_date_read_before_the_contact_header_is_a_violation(tmp_path: Path) -> None:
+    cv = tmp_path / "cv.md"
+    cv.write_text(
+        "2020 - 2024 · Remote\nAna Perez\nana@example.org\nEngineer, Acme\n", encoding="utf-8"
+    )
+    assert check_document(cv)["violations"] == [
+        "reading order: a date is read before the contact header"
+    ]

@@ -324,7 +324,8 @@ def _render_block(block: Mapping[str, Any], accent: str) -> str:
         meta = " · ".join(x for x in (g("dates"), g("place")) if x)
         body = _items(_texts(g("bullets", []), "job.bullets")) if g("bullets") else ""
         meta_html = f'<span class="meta">{meta}</span>' if meta else ""
-        head = f'<p class="job-head"><strong>{g("role")}</strong>, {g("org")}{meta_html}</p>'
+        who = f'<span class="who"><strong>{g("role")}</strong>, {g("org")}</span>'
+        head = f'<p class="job-head">{who}{meta_html}</p>'
         return f'<div class="job">{head}{body}</div>'
     if kind == "project":
         links = ""
@@ -433,7 +434,9 @@ p {{ margin: 0 0 0.6em; }}
 .role {{ font-size: {_size(1.2)}; color: var(--muted); margin: 0.2em 0 0; }}
 .contact {{ font-size: {_size(0.9)}; color: var(--muted); margin: 0.4em 0 0; }}
 header {{ padding-bottom: 0.6em; border-bottom: 0.15em solid var(--accent); }}
-.meta {{ float: right; font-size: {_size(0.9)}; color: var(--muted); }}
+.job-head, .project-head {{ display: flex; align-items: baseline; }}
+.meta {{ margin-left: auto; padding-left: 1em; flex-shrink: 0;
+  font-size: {_size(0.9)}; color: var(--muted); }}
 ul {{ margin: 0 0 0.6em; padding-left: 1.2em; }}
 li {{ margin-bottom: 0.2em; }}
 a {{ color: inherit; text-decoration: underline; text-decoration-color: var(--accent); }}
@@ -441,7 +444,8 @@ a {{ color: inherit; text-decoration: underline; text-decoration-color: var(--ac
   letter-spacing: 0.05em; color: var(--accent-text); text-decoration-color: var(--accent); }}
 .project, .job {{ break-inside: avoid; }}
 .project-head a {{ margin-left: 0.6em; font-size: {_size(0.9)}; }}
-.tags {{ float: right; font-size: {_size(0.85)}; color: var(--muted); }}
+.tags {{ margin-left: auto; padding-left: 1em; flex-shrink: 0;
+  font-size: {_size(0.85)}; color: var(--muted); }}
 .grid, .board {{ display: flex; flex-wrap: wrap; gap: 0.4em 1em; }}
 .grid .cell {{ flex: 1 1 30%; font-size: {_size(0.9)}; }}
 .board .cell {{ flex: 1 1 100%; font-size: {_size(0.95)}; }}

@@ -134,6 +134,29 @@ REQUIRED_TEXT_LAYER_FIELDS: tuple[str, ...] = ("contact_email",)
 # decoded, or a raw character-id fallback where it could not even be mapped.
 _CORRUPTION_RE = re.compile(r"�|\(cid:\d+\)")
 
+# A word extracted as spaced-out letters ("C E RT I F I C A D O S"): what
+# CSS letter-spacing on a heading can turn into in the text layer, and a
+# section name a parser no longer recognises. Five or more tokens of one or
+# two letters in a row, at least four of them single letters; prose has runs
+# of short words ("y a la de"), not of lone letters.
+_LETTER_SPACED_RE = re.compile(r"(?<!\S)(?:[^\W\d_]{1,2} ){4,}[^\W\d_]{1,2}(?!\S)")
+
+# A year: dates are job content, so one read before the contact email means the
+# content stream puts body text ahead of the header (a floated date column).
+_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
+
+
+def _letter_spaced(text: str) -> tuple[str, ...]:
+    """Runs of short tokens in which at least four are single letters."""
+    runs = (m.group(0) for m in _LETTER_SPACED_RE.finditer(text))
+    return tuple(sorted({r for r in runs if sum(len(t) == 1 for t in r.split()) >= 4}))
+
+
+def _content_before_header(text: str) -> bool:
+    email = DOCUMENT_FIELD_PATTERNS["contact_email"].search(text)
+    return bool(email and _YEAR_RE.search(text, 0, email.start()))
+
+
 # The email this module's own fixture generation embeds into the fixture
 # candidate's headline — a claimable field, so it is rendered onto the CV by
 # the same path any candidate's own contact line would be.
@@ -148,18 +171,22 @@ class ATSError(Exception):
 _PDFTOTEXT_SECONDS = 60
 
 
-def text_layer(path: Path) -> str:
+def text_layer(path: Path, *, layout: bool = True) -> str:
     """The text an ATS would see for `path` — renderer-independent.
 
     A `.pdf` is read through `pdftotext -layout -enc UTF-8`, the tool an ATS
     itself is modelled on here; anything else (today, always `.md`) is read
-    directly, because Markdown *is* its own text layer.
+    directly, because Markdown *is* its own text layer. ``layout=False`` drops
+    ``-layout`` and reads the content stream in its own order, the way a
+    parser that does not reconstruct columns does: a right-floated date is
+    then wherever the renderer drew it, not beside its job.
     """
     if path.suffix.lower() != ".pdf":
         return path.read_text(encoding="utf-8")
+    argv = ["pdftotext", *(["-layout"] if layout else []), "-enc", "UTF-8", str(path), "-"]
     try:
         completed = subprocess.run(  # noqa: S603  fixed argv, no shell
-            ["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"],  # noqa: S607  CLI from PATH
+            argv,
             capture_output=True,
             text=True,
             check=False,
@@ -174,6 +201,27 @@ def text_layer(path: Path) -> str:
     return completed.stdout
 
 
+def stream_text(path: Path) -> str:
+    """The text in the order the PDF draws it, the way a naive parser reads it.
+
+    ``pypdf`` (the ``cv`` extra) follows the content stream, so a box the
+    renderer draws early (a right float) comes out early even where
+    ``pdftotext`` would put it back beside its line; without ``pypdf`` this
+    falls back to ``pdftotext`` without ``-layout``.
+    """
+    if path.suffix.lower() != ".pdf":
+        return path.read_text(encoding="utf-8")
+    try:
+        import pypdf  # type: ignore[import-not-found,import-untyped,unused-ignore]
+    except ImportError:
+        return text_layer(path, layout=False)
+    try:
+        reader = pypdf.PdfReader(str(path))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
+    except Exception as exc:  # pypdf raises many types on a malformed file
+        raise ATSError(f"pypdf could not read {path}: {exc}") from exc
+
+
 def check_document(path: Path) -> dict[str, Any]:
     """One document's violations of the text-layer contract, `path` read fresh."""
     text = text_layer(path)
@@ -183,9 +231,16 @@ def check_document(path: Path) -> dict[str, Any]:
         if not DOCUMENT_FIELD_PATTERNS[field].search(text)
     )
     corruption_markers = tuple(sorted(set(_CORRUPTION_RE.findall(text))))
+    stream = stream_text(path)
+    # Each extractor splits words its own way (pdftotext spaced out a
+    # letter-spaced heading that pypdf read whole), so both are asked.
+    spaced = _letter_spaced(text_layer(path, layout=False) + "\n" + stream)
 
     violations = [f"missing required field: {field}" for field in missing_fields]
     violations += [f"corrupted text layer: {marker!r}" for marker in corruption_markers]
+    violations += [f"letter-spaced word in the text layer: {word!r}" for word in spaced]
+    if _content_before_header(stream):
+        violations.append("reading order: a date is read before the contact header")
 
     return {
         "path": str(path),
