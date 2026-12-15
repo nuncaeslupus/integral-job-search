@@ -498,6 +498,9 @@ from integral.connectors.read import (
     load_connectors as load_connectors,
 )
 from integral.connectors.read import (
+    next_list_request as next_list_request,
+)
+from integral.connectors.read import (
     parse_connector as parse_connector,
 )
 from integral.connectors.read import (
@@ -508,4 +511,7 @@ from integral.connectors.read import (
 )
 from integral.connectors.read import (
     source_kind_of as source_kind_of,
+)
+from integral.connectors.read import (
+    token_page_limit as token_page_limit,
 )

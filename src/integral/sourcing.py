@@ -72,8 +72,10 @@ from integral.connectors import (
     collect_listing,
     employer_in_host,
     load_connector,
+    next_list_request,
     parse_detail_page,
     source_kind_of,
+    token_page_limit,
 )
 from integral.fixture_shapes import measure as measure_shape_cells
 from integral.gate_exit import worst
@@ -1690,6 +1692,8 @@ def _one_board(
     per_origin = employer_in_host(connector.list.url_pattern)
     asked: set[str | None] = set()  # whose first page has been requested
     past_the_end: set[str | None] = set()  # whose pages ran out (T331)
+    chained: set[str] = {request.url for request in requests}  # next_token
+    chain_length: dict[str | None, int] = {}
     for index, request in enumerate(requests):
         if request.employer in past_the_end:
             continue
@@ -1807,6 +1811,17 @@ def _one_board(
             refused_origins[_origin(request.url)] = refusal
             return ended(request.url, response.status, refused=refusal)
         items_seen += len(result.items)
+        # A cursor listing (`next_token`): the next page is named by this one's
+        # answer, so it joins the queue here, bounded by the page limit and
+        # never a URL already asked (a board answering the same token twice
+        # would otherwise loop until the limit).
+        following = next_list_request(connector, request, response.body)
+        if following is not None and following.url not in chained:
+            chain = chain_length.get(request.employer, 1)
+            if chain < token_page_limit(connector, page_count):
+                chain_length[request.employer] = chain + 1
+                chained.add(following.url)
+                requests.append(following)
         collected: list[str] = []
         # T272: title matches are sourced before card-text ones.
         rows = (

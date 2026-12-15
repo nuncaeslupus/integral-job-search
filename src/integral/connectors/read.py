@@ -5,13 +5,14 @@ Split out of `integral.connectors` unchanged (#928); the package re-exports ever
 
 from __future__ import annotations
 
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import yaml
 from pydantic import ValidationError
@@ -52,6 +53,7 @@ from integral.connectors.model import (
     _take,
     client_headers,
     compile_path,
+    dig,
     dig_container,
     serialise_body,
 )
@@ -295,6 +297,10 @@ def _list_targets(
         pages = connector.list.pagination.max_pages
         if connector.list.pagination.mode == "none":
             pages = min(pages, 1)
+    if connector.list.pagination.mode == "next_token":
+        # Only the first page is known before an answer; `next_list_request`
+        # builds each later one out of the page before it.
+        pages = min(pages, 1)
     start = connector.list.pagination.start
     pattern = connector.list.url_pattern
     if QUERY_PLACEHOLDER in pattern:
@@ -471,6 +477,37 @@ def build_list_requests(
         )
         for offset, url in enumerate(urls)
     ]
+
+
+def token_page_limit(connector: Connector, page_count: int | None = None) -> int:
+    """How many pages a `next_token` chain may run to, first page included."""
+    return page_count if page_count is not None else connector.list.pagination.max_pages
+
+
+def next_list_request(connector: Connector, request: ListRequest, body: str) -> ListRequest | None:
+    """The request for the page after `request`, read out of its answer `body`.
+
+    Only for `pagination.mode: next_token`; `None` for every other mode, and
+    when the answer is not JSON or names no next token — the end of the
+    listing. The token goes into the query string under `pagination.param`,
+    replacing a previous token rather than adding a second one, and is
+    percent-encoded whole, so an answer cannot add a key of its own.
+    """
+    pagination = connector.list.pagination
+    if pagination.mode != "next_token" or not pagination.param or not pagination.token_path:
+        return None
+    try:
+        document = json.loads(body)
+    except (ValueError, TypeError):
+        return None
+    token = dig(document, compile_path(pagination.token_path))
+    if token is None or not token.strip():
+        return None
+    parts = urlsplit(request.url)
+    key = quote(pagination.param, safe="")
+    kept = [pair for pair in parts.query.split("&") if pair and pair.split("=", 1)[0] != key]
+    query = "&".join([*kept, f"{key}={quote(token, safe='')}"])
+    return replace(request, url=urlunsplit(parts._replace(query=query)))
 
 
 def _select_after_text(root: Node, compiled: SimpleSelector, label: str) -> Node | None:

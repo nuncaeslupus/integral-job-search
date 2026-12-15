@@ -638,7 +638,8 @@ def check_package(package: Path) -> tuple[Finding | None, frozenset[str], int]:
         )
 
     pages = _page_numbers(page.pagination.start, page.pagination.max_pages)
-    if mode == "query_param":
+    if mode in {"query_param", "next_token"}:
+        # `next_token`: a capture of a later page carries the token key.
         if param in query_keys(capture.url):
             return None, keys, 1
         return (

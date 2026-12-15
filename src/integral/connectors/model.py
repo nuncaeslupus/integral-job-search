@@ -799,10 +799,37 @@ class Pagination(Strict):
     #: whole query as JSON puts it. `param` then names the body key rather than
     #: a query-string key, and `ListPage` checks that the key exists and holds
     #: the placeholder — see `_a_page_placeholder_and_a_body_field_imply_each_other`.
-    mode: Literal["none", "query_param", "path_segment", "body_field"] = "none"
+    #: `next_token` is the cursor case: a JSON listing whose response names the
+    #: next page (`{"jobs": [...], "nextPageToken": "abc"}`). The next URL is
+    #: not known until the previous answer arrives, so only the first page is
+    #: built up front; `next_list_request` reads `token_path` out of each answer
+    #: and sends it back under the query key `param`. `max_pages` bounds the
+    #: chain, and a missing or empty token ends it.
+    mode: Literal["none", "query_param", "path_segment", "body_field", "next_token"] = "none"
     param: str | None = Field(default=None, min_length=1)
     start: int = Field(default=1, ge=0)
     max_pages: int = Field(default=1, ge=1, le=1000)
+    #: `next_token` only: the JSON path, in the response, of the next page's token.
+    token_path: str | None = None
+
+    @field_validator("token_path")
+    @classmethod
+    def _token_path_compiles(cls, path: str | None) -> str | None:
+        if path is not None:
+            try:
+                compile_path(path)
+            except ConnectorError as exc:
+                raise ValueError(str(exc)) from exc
+        return path
+
+    @model_validator(mode="after")
+    def _a_token_path_and_next_token_imply_each_other(self) -> Pagination:
+        if (self.mode == "next_token") != (self.token_path is not None):
+            raise ValueError(
+                "pagination.token_path is required by mode 'next_token' and means nothing "
+                "under any other mode — each implies the other"
+            )
+        return self
 
     @model_validator(mode="after")
     def _param_named_when_paginating(self) -> Pagination:
@@ -1471,6 +1498,21 @@ class ListPage(Strict):
             )
         return self
 
+    @model_validator(mode="after")
+    def _a_token_is_read_from_a_json_get(self) -> ListPage:
+        # The token is read out of the answer as JSON and sent back in the
+        # query string, so the answer must *be* JSON and the request a GET.
+        if self.pagination.mode != "next_token":
+            return self
+        if self.from_json is None or self.from_json.embedded_in is not None:
+            raise ValueError(
+                "pagination.mode 'next_token' reads the next token out of a JSON answer — "
+                "declare list.from_json with no embedded_in"
+            )
+        if self.method != "GET":
+            raise ValueError("pagination.mode 'next_token' sends its token in the URL — only a GET")
+        return self
+
     @field_validator("from_json")
     @classmethod
     def _list_json_names_its_items(cls, source: JsonSource | None) -> JsonSource | None:
@@ -2073,7 +2115,9 @@ class ListPage(Strict):
                         "one that actually varies"
                     )
 
-        if mode in {"none", "body_field"}:
+        if mode in {"none", "body_field", "next_token"}:
+            # `next_token` appends its key to the URL itself, from the answer;
+            # a `{page}` in the pattern would be a second, counted page key.
             # Route 2, and its `body_field` mirror: a POST board declares that
             # the page number lives in the body, so a second one in the URL is
             # a substitution nothing declared — T109's finding, on the other

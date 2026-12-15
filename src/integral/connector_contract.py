@@ -125,6 +125,7 @@ from integral.connectors import (
     parse_detail_page,
     parse_list_page,
 )
+from integral.connectors.model import compile_path, dig
 from integral.gate_exit import worst
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -730,6 +731,22 @@ def check_fixture(package: Path) -> list[str]:
             "rule 2: the connector selects nothing from its own fixture — a recorded response "
             "it cannot read proves the opposite of what it is for"
         ]
+
+    pagination = connector.list.pagination
+    if pagination.mode == "next_token" and pagination.token_path:
+        # A token path that finds nothing reads as "one page, the end" — the
+        # same answer as a typo, so the fixture has to show a real token.
+        try:
+            token = dig(
+                json.loads(listing.read_text(encoding="utf-8")), compile_path(pagination.token_path)
+            )
+        except (ValueError, OSError):
+            token = None
+        if token is None or not token.strip():
+            return [
+                f"rule 2: pagination.token_path {pagination.token_path!r} finds no next-page "
+                "token in fixture/list.html — record a first page that has a second"
+            ]
 
     detail_fields: dict[str, str] | None = None
     detail = fixture_dir / "detail.html"
