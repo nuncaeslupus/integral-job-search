@@ -597,6 +597,17 @@ def test_the_text_layer_is_one_integral_ats_accepts(tmp_path: Path, size: str) -
 
 
 @needs_engine
+def test_a_job_s_dates_are_read_after_the_header_not_before_it(tmp_path: Path) -> None:
+    pytest.importorskip("pypdf")
+    pdf, _ = dr.render_pdf(_page())
+    path = tmp_path / "cv.pdf"
+    path.write_bytes(pdf)
+    stream = ats.stream_text(path)
+    assert stream.index("ana@example.org") < stream.index("Engineer, Acme") < stream.index("2020")
+    assert ats.check_document(path)["violations"] == []
+
+
+@needs_engine
 def test_the_letter_text_layer_reads_in_order(tmp_path: Path) -> None:
     pdf, pages = dr.render_pdf(dr.render(dr.sample_letter()))
     path = tmp_path / "letter.pdf"
