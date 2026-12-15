@@ -18,8 +18,8 @@ remembers every company+title already reported; `<date>-new.jsonl` holds only
 the ones not seen before.
 
 Usage:
-    python tools/serpapi_google_jobs.py --profile ivan
-    python tools/serpapi_google_jobs.py --profile ivan --query "agentes ia" --pages 2
+    uv run python tools/serpapi_google_jobs.py --profile ivan
+    uv run python tools/serpapi_google_jobs.py --profile ivan --query "agentes ia" --pages 2
 """
 
 from __future__ import annotations
@@ -98,7 +98,7 @@ def pick_link(job: Mapping[str, Any]) -> str:
 
 def _norm(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    return re.sub(r"[^a-z0-9+#]+", " ", text.lower()).strip()
 
 
 def job_ident(company: str, title: str) -> str:
@@ -155,7 +155,9 @@ def search(
                 params["next_page_token"] = token
             payload = fetch(ENDPOINT + "?" + urllib.parse.urlencode(params))
             for row in parse_results(payload, query):
-                out.setdefault(row["ident"], row)
+                kept = out.setdefault(row["ident"], row)
+                if is_aggregator(kept["link"]) and row["link"] and not is_aggregator(row["link"]):
+                    kept["link"] = row["link"]
             token = (payload.get("serpapi_pagination") or {}).get("next_page_token")
             if not token:
                 break
@@ -184,7 +186,7 @@ def _http_fetch(url: str) -> Mapping[str, Any]:
 
 
 def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
-    from integral.state_home import candidate_root
+    from integral.state_home import StateHomeRefused, candidate_root, ensure_outside_a_work_tree
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--profile", required=True)
@@ -194,7 +196,16 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     parser.add_argument("--root", type=Path, help="store root (default: $INTEGRAL_HOME)")
     args = parser.parse_args(argv)
 
-    profile_dir = (args.root or candidate_root()) / "profiles" / args.profile
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", args.profile) or args.profile.startswith("."):
+        print(f"not a profile handle: {args.profile!r}", file=sys.stderr)
+        return 2
+    try:
+        profile_dir = ensure_outside_a_work_tree(
+            (args.root or candidate_root()) / "profiles" / args.profile, source="--profile"
+        )
+    except StateHomeRefused as exc:
+        print(exc, file=sys.stderr)
+        return 2
     if not profile_dir.is_dir():
         print(f"no profile at {profile_dir}", file=sys.stderr)
         return 2
@@ -221,15 +232,16 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     with (out_dir / f"{today}.jsonl").open("a", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    with seen_path.open("a", encoding="utf-8") as fh:
-        for row in fresh:
-            fh.write(json.dumps({"ident": row["ident"], "first_seen": today}) + "\n")
 
     print(f"{len(rows)} results, {len(fresh)} new ({len(queries)} queries x {args.pages} page(s))")
     new_path = out_dir / f"{today}-new.jsonl"
     with new_path.open("a", encoding="utf-8") as fh:
         for row in fresh:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    # Only once the new adverts are on disk: a failed write leaves them unseen.
+    with seen_path.open("a", encoding="utf-8") as fh:
+        for row in fresh:
+            fh.write(json.dumps({"ident": row["ident"], "first_seen": today}) + "\n")
     # Adverts are written, not printed: CodeQL reads salary/place as private data.
     print(f"new adverts in {new_path}")
     return 0

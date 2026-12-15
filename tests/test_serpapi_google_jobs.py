@@ -98,3 +98,33 @@ def test_main_without_key_fails_cleanly(tmp_path: Path, monkeypatch: pytest.Monk
     (tmp_path / "profiles" / "p").mkdir(parents=True)
     monkeypatch.delenv("SERPAPI_KEY", raising=False)
     assert sgj.main(["--profile", "p", "--root", str(tmp_path)], fetch=lambda u: {}) == 2
+
+
+def test_job_ident_keeps_plus_and_hash() -> None:
+    assert sgj.job_ident("A", "Desarrollador C++") != sgj.job_ident("A", "Desarrollador C#")
+
+
+def test_search_upgrades_an_aggregator_link_from_a_later_duplicate() -> None:
+    pages = iter(
+        [
+            {"jobs_results": [_job("AI Engineer", "Acme", "https://es.jooble.org/1")]},
+            {"jobs_results": [_job("AI Engineer", "Acme", "https://jobs.lever.co/acme/1")]},
+        ]
+    )
+    rows = sgj.search(lambda url: next(pages), "k", ["a", "b"], "Barcelona", 1)
+    assert [r["link"] for r in rows] == ["https://jobs.lever.co/acme/1"]
+
+
+@pytest.mark.parametrize("handle", ["../x", "/abs", ".hidden", "a/b"])
+def test_main_refuses_a_handle_that_is_not_one(tmp_path: Path, handle: str) -> None:
+    assert sgj.main(["--profile", handle, "--root", str(tmp_path)], fetch=lambda u: {}) == 2
+
+
+def test_main_refuses_a_root_inside_a_git_work_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "profiles" / "p").mkdir(parents=True)
+    monkeypatch.setenv("SERPAPI_KEY", "k")
+    monkeypatch.delenv("INTEGRAL_DEV", raising=False)
+    assert sgj.main(["--profile", "p", "--root", str(tmp_path)], fetch=lambda u: {}) == 2
