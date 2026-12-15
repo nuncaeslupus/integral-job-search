@@ -183,9 +183,17 @@ def is_state_home_repository(work_tree: Path) -> bool:
 
     The marker alone is not enough: a code clone with one dropped in (by hand, or
     by a backup pointed at the clone) would then accept a store inside itself. A
-    tool checkout has a `pyproject.toml` at its root; a state home never does.
+    tool checkout has a `pyproject.toml` at its root; a state home never does,
+    and a state home is never a linked worktree (its `.git` is a directory).
     """
-    return (work_tree / STORE_MARKER).is_file() and not (work_tree / "pyproject.toml").exists()
+    # `.git` must be the repository's own directory: a `.git` FILE is a linked
+    # worktree or submodule, which shares another repository's objects and remote.
+    return (
+        (work_tree / ".git").is_dir()
+        and not (work_tree / ".git").is_symlink()
+        and (work_tree / STORE_MARKER).is_file()
+        and not (work_tree / "pyproject.toml").exists()
+    )
 
 
 def ensure_outside_a_work_tree(

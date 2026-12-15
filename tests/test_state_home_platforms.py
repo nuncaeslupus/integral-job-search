@@ -684,3 +684,31 @@ def test_a_marked_store_nested_in_a_code_clone_is_still_refused(tmp_path: Path) 
 
     with pytest.raises(state_home.StateHomeRefused):
         state_home.ensure_outside_a_work_tree(store / "profiles", env={})
+
+
+def test_a_linked_worktree_with_a_marker_is_refused(tmp_path: Path) -> None:
+    code = tmp_path / "code"
+    code.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(code)], check=True)
+    (code / "f.txt").write_text("x")
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(code), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(code), *ident, "commit", "-q", "-m", "c"], check=True)
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "-C", str(code), "worktree", "add", "-q", str(linked)], check=True)
+    (linked / state_home.STORE_MARKER).write_text("")
+
+    with pytest.raises(state_home.StateHomeRefused):
+        state_home.candidate_root(env={"INTEGRAL_HOME": str(linked)})
+
+
+def test_backup_refuses_a_code_checkout_even_with_a_marker(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, _origin = _repo_with_origin(tmp_path, "state")
+    (state / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+
+    done = _backup(state, home)
+
+    assert done.returncode == 2
+    assert "pyproject.toml" in done.stderr

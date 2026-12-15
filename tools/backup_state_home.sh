@@ -94,6 +94,12 @@ for link in $(find "$dir" -path "$dir/.git" -prune -o -type l -print | tr ' ' '?
   esac
 done
 
+# A tool checkout is never a state home, marker or not (the resolver refuses it too).
+if [ -e "$dir/pyproject.toml" ]; then
+  echo "backup_state_home: $dir has a pyproject.toml; it looks like a code checkout, not a state home; refusing" >&2
+  exit 2
+fi
+
 # The marker says "this repository IS a candidate's state home", which is the one
 # work tree `integral.state_home` accepts (docs/distribution.md §2). It is written
 # only into a repository this script creates: marking a repository that already
