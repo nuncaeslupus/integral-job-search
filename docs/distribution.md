@@ -75,9 +75,14 @@ backup is *necessary*, not optional.
 The backup is the candidate's own **private** git repository:
 
 ```bash
-cd "$INTEGRAL_HOME" && git remote add origin <your-private-repo-url>   # once
-bash tools/backup_state_home.sh                                        # each session end
+bash tools/backup_state_home.sh                                        # first run: git init + marker
+git -C "$INTEGRAL_HOME" remote add origin <your-private-repo-url>      # once
+bash tools/backup_state_home.sh                                        # each step or session end
 ```
+
+A state home backed up before the marker existed is a repository without
+`.integral-store`; the script refuses it (exit 2) until you confirm it is yours with
+`touch "$INTEGRAL_HOME/.integral-store"`.
 
 `tools/backup_state_home.sh [DIR]` initialises the directory as a repository if
 needed, commits what is there and pushes to `origin` when one is configured. It
