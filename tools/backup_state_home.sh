@@ -117,12 +117,16 @@ fi
 # locks and leave a stale .git/HEAD.lock behind. `mkdir` is atomic and portable
 # (no flock on macOS). A second run waits (INTEGRAL_BACKUP_WAIT seconds, default
 # 60), then exits 4 without
-# touching anything. A lock older than 10 minutes was left by a killed run: taken over.
+# touching anything. A lock older than 60 minutes was left by a killed run: taken
+# over (a real run of a state home never takes that long; the lock is not refreshed).
 lock="$dir/.git/integral-backup.lock"
 waited=0
 until mkdir "$lock" 2>/dev/null; do
-  if [ -n "$(find "$lock" -maxdepth 0 -mmin +10 2>/dev/null)" ]; then
-    rmdir "$lock" 2>/dev/null || true
+  # Takeover is a rename, which is atomic: of two runs that both saw the same
+  # stale lock, only one moves it, so the other cannot delete the winner's lock.
+  if [ -n "$(find "$lock" -maxdepth 0 -mmin +60 2>/dev/null)" ] &&
+    mv "$lock" "$lock.stale.$$" 2>/dev/null; then
+    rmdir "$lock.stale.$$" 2>/dev/null || true
     continue
   fi
   if [ "$waited" -ge "${INTEGRAL_BACKUP_WAIT:-60}" ]; then

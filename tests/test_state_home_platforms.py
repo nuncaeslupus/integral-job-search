@@ -729,6 +729,7 @@ def test_a_second_backup_waits_for_the_first_and_gives_up_without_touching_anyth
     assert done.returncode == 4
     assert _git(origin, "rev-parse", "main").strip() == before
     assert "new.txt" not in _git(state, "ls-files")
+    assert (state / ".git" / "integral-backup.lock").is_dir()  # not ours to remove
 
 
 def test_a_lock_left_by_a_killed_run_is_taken_over(tmp_path: Path) -> None:
@@ -737,7 +738,7 @@ def test_a_lock_left_by_a_killed_run_is_taken_over(tmp_path: Path) -> None:
     state, _origin = _repo_with_origin(tmp_path, "state")
     stale = state / ".git" / "integral-backup.lock"
     stale.mkdir()
-    old = 30 * 60
+    old = 90 * 60
     os.utime(stale, (stale.stat().st_atime - old, stale.stat().st_mtime - old))
     (state / "new.txt").write_text("x")
 
