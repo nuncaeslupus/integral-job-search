@@ -81,9 +81,25 @@ bash tools/backup_state_home.sh                                        # each se
 
 `tools/backup_state_home.sh [DIR]` initialises the directory as a repository if
 needed, commits what is there and pushes to `origin` when one is configured. It
-only adds commits — it never rewrites a file under `profiles/` — and it refuses a
-directory that sits inside another repository. The remote must be private:
-profiles hold a candidate's history.
+refuses a directory that sits inside another repository. The remote must be
+private: profiles hold a candidate's history.
+
+**Two modes, the candidate's choice.** With no `origin` the state home stays
+local, exactly as before. With a private `origin` it is a synced store, and any
+machine or cloud session can work on it while the others are off: clone it, set
+`INTEGRAL_HOME` to the clone, and run the script after each write.
+
+- The script writes `.integral-store` at the root of a repository it creates (it
+  refuses to mark one that already existed). The resolver accepts a work tree
+  carrying that marker, with no `pyproject.toml` and no other repository above
+  it, because it *is* the state home. Any other repository is still refused.
+- Sessions may overlap. Before pushing, the script fetches and rebases onto what
+  others pushed, then retries a push that lost the race. It never forces. Two
+  machines that changed the same file, an evidence log included, stop with exit 3
+  and nothing pushed: logs are not union-merged, because both sides would mint
+  the same next evidence id. Run it between steps, not while a session is writing.
+- On a machine that stays on, a timer that runs the script every few minutes
+  keeps the local copy current.
 
 ## 3. Why not a plugin — yet
 

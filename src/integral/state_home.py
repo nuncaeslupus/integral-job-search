@@ -171,6 +171,23 @@ def enclosing_work_tree(path: Path) -> Path | None:
     return None
 
 
+#: Written by `tools/backup_state_home.sh` at the root of the candidate's own
+#: backup repository. A work tree carrying it IS a state home, so the refusal
+#: below does not apply to it: that repository is the backup the docs prescribe,
+#: not a code clone the data could leak into.
+STORE_MARKER = ".integral-store"
+
+
+def is_state_home_repository(work_tree: Path) -> bool:
+    """Whether `work_tree` is a candidate's state-home repository, not a code clone.
+
+    The marker alone is not enough: a code clone with one dropped in (by hand, or
+    by a backup pointed at the clone) would then accept a store inside itself. A
+    tool checkout has a `pyproject.toml` at its root; a state home never does.
+    """
+    return (work_tree / STORE_MARKER).is_file() and not (work_tree / "pyproject.toml").exists()
+
+
 def ensure_outside_a_work_tree(
     path: Path | str,
     *,
@@ -195,6 +212,10 @@ def ensure_outside_a_work_tree(
         return resolved
 
     work_tree = enclosing_work_tree(resolved)
+    if work_tree is not None and is_state_home_repository(work_tree):
+        # A marked state home is accepted only on its own: one nested inside
+        # another work tree (a code clone) is still inside that repository.
+        work_tree = enclosing_work_tree(work_tree.parent)
     if work_tree is not None:
         raise StateHomeRefused(
             f"{source} resolves to {resolved}, which is inside the git work tree at "
