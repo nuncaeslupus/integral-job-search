@@ -14,7 +14,8 @@ with `--query` (repeatable) or `<profile>/search/google_jobs.json`
 (`{"queries": [...], "location": "..."}`).
 
 Results go to `<profile>/search/google_jobs/<date>.jsonl`; `seen.jsonl` beside it
-remembers every company+title already reported, so a rerun prints only new ones.
+remembers every company+title already reported; `<date>-new.jsonl` holds only
+the ones not seen before.
 
 Usage:
     python tools/serpapi_google_jobs.py --profile ivan
@@ -225,9 +226,12 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
             fh.write(json.dumps({"ident": row["ident"], "first_seen": today}) + "\n")
 
     print(f"{len(rows)} results, {len(fresh)} new ({len(queries)} queries x {args.pages} page(s))")
-    for row in fresh:
-        extra = " · ".join(x for x in (row["posted"], row["salary"]) if x)
-        print(f"- {row['title']} | {row['company']} | {row['place']} | {extra}\n  {row['link']}")
+    new_path = out_dir / f"{today}-new.jsonl"
+    with new_path.open("a", encoding="utf-8") as fh:
+        for row in fresh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    # Adverts are written, not printed: CodeQL reads salary/place as private data.
+    print(f"new adverts in {new_path}")
     return 0
 
 

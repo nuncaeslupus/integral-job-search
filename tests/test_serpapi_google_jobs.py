@@ -88,6 +88,8 @@ def test_main_paginates_dedupes_and_reports_only_new(
         assert sgj.main(argv, fetch=fetch) == 0
         assert "2 results, 0 new" in capsys.readouterr().out
 
+    new = (profile / "search" / "google_jobs").glob("*-new.jsonl")
+    assert sum(len(f.read_text().splitlines()) for f in new) == 2
     seen = (profile / "search" / "google_jobs" / "seen.jsonl").read_text().splitlines()
     assert len(seen) == 2 and all("first_seen" in json.loads(line) for line in seen)
 
