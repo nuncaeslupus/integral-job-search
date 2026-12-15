@@ -712,3 +712,37 @@ def test_backup_refuses_a_code_checkout_even_with_a_marker(tmp_path: Path) -> No
 
     assert done.returncode == 2
     assert "pyproject.toml" in done.stderr
+
+
+def test_a_second_backup_waits_for_the_first_and_gives_up_without_touching_anything(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    before = _git(origin, "rev-parse", "main").strip()
+    (state / ".git" / "integral-backup.lock").mkdir()  # a run in progress
+    (state / "new.txt").write_text("x")
+
+    done = _backup(state, home, extra_env={"INTEGRAL_BACKUP_WAIT": "2"})
+
+    assert done.returncode == 4
+    assert _git(origin, "rev-parse", "main").strip() == before
+    assert "new.txt" not in _git(state, "ls-files")
+
+
+def test_a_lock_left_by_a_killed_run_is_taken_over(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, _origin = _repo_with_origin(tmp_path, "state")
+    stale = state / ".git" / "integral-backup.lock"
+    stale.mkdir()
+    old = 30 * 60
+    os.utime(stale, (stale.stat().st_atime - old, stale.stat().st_mtime - old))
+    (state / "new.txt").write_text("x")
+
+    done = _backup(state, home)
+
+    assert done.returncode == 0, done.stderr
+    assert "new.txt" in _git(state, "ls-files")
+    assert not stale.exists()
