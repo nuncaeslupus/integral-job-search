@@ -2590,6 +2590,21 @@ class Connector(Strict):
         return task
 
     @model_validator(mode="after")
+    def _a_token_listing_is_not_routed_through_the_browser(self) -> Connector:
+        # A browser detail client sends the whole board, listing included,
+        # through saved captures — which cannot hold a page named only by an answer.
+        if (
+            self.list.pagination.mode == "next_token"
+            and self.detail is not None
+            and self.detail.client == "browser"
+        ):
+            raise ValueError(
+                "pagination.mode 'next_token' with detail.client: browser routes later list "
+                "pages through browser captures, which cannot hold them"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _a_board_omits_or_is_missing_a_selector(self) -> Connector:
         if self.employer_gap is not None and self.employer_unpublished is not None:
             raise ValueError(

@@ -176,7 +176,8 @@ def _run(
             return Response(404, "")
         token = parse_qs(urlsplit(request.url).query).get("pageToken", [None])[0]
         slug = urlsplit(request.url).path.split("/")[2]  # /v1/<slug>/jobs, when there is one
-        return Response(200, pages.get(f"{slug}:{token}") or pages[token])
+        page = pages.get(f"{slug}:{token}") or pages[token]
+        return Response(404, "") if page == "404" else Response(200, page)
 
     run = source(
         store,
@@ -218,6 +219,24 @@ def test_employers_sharing_a_name_each_get_their_own_page_budget(tmp_path: Path)
     }
     added, asked = _run(tmp_path, pages, page_count=2, text=text)
     assert (added, len(asked)) == (4, 4)
+
+
+def test_one_employers_404_does_not_end_anothers_chain_of_the_same_name(
+    tmp_path: Path,
+) -> None:
+    text = _yaml(url="https://api.board.test/v1/{employer}/jobs?query={query}") + (
+        "  employers:\n    one: Same Name\n    two: Same Name\n"
+    )
+    pages: dict[str | None, str] = {"one:None": _page(1, "t2"), "one:t2": _page(2, None)}
+    pages["two:None"] = "404"
+    added, asked = _run(tmp_path, pages, page_count=2, text=text)
+    assert (added, len(asked)) == (2, 3)
+
+
+def test_a_token_listing_with_a_browser_detail_page_is_refused() -> None:
+    text = _yaml() + "detail:\n  client: browser\n  fields: {text: {css: 'main'}}\n"
+    with pytest.raises(ConnectorError, match=r"detail\.client: browser"):
+        parse_connector(text)
 
 
 def test_a_token_that_repeats_does_not_loop(tmp_path: Path) -> None:

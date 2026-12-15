@@ -1695,8 +1695,15 @@ def _one_board(
     chained: set[str] = {request.url for request in requests}  # next_token
     chain_length: dict[str, int] = {}
     chain_root: dict[str, str] = {}
+    token_chains = connector.list.pagination.mode == "next_token"
+
+    def chain_of(request: ListRequest) -> str | None:
+        # Whose pages these are: an employer's for numbered pages, a cursor
+        # chain's (its first URL) for `next_token`, since names may repeat.
+        return chain_root.get(request.url, request.url) if token_chains else request.employer
+
     for index, request in enumerate(requests):
-        if request.employer in past_the_end:
+        if chain_of(request) in past_the_end:
             continue
         if added >= limit:
             if board_room < room:
@@ -1763,8 +1770,8 @@ def _one_board(
             )
         # The site's own Crawl-delay, or the floor, between requests to one
         # host. An ATS host is dozens of boards (T144).
-        later_page = request.employer in asked
-        asked.add(request.employer)
+        later_page = chain_of(request) in asked
+        asked.add(chain_of(request))
         if steerable or request.method != "GET":
             space(robots, request.url)
             response = fetch(request)
@@ -1775,7 +1782,7 @@ def _one_board(
             # page 2: that is the end of its pages, not a failed fetch, and page
             # one's adverts stand. Only a 404 on a page after the first; a 5xx,
             # a 429 or a timeout there is still a failure.
-            past_the_end.add(request.employer)
+            past_the_end.add(chain_of(request))
             continue
         if response.error is None and response.status is not None and response.status >= 400:
             # An error page is a failed read, not a board that was reached and is empty.
