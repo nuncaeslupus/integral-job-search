@@ -69,6 +69,9 @@ AGGREGATOR_HOSTS = (
     "linkedin.com",
 )
 
+#: Google's name for where the job is.
+PLACE_FIELD = "location"
+
 Fetch = Callable[[str], Mapping[str, Any]]
 
 
@@ -112,7 +115,7 @@ def parse_results(payload: Mapping[str, Any], query: str) -> list[dict[str, Any]
                 "ident": job_ident(company, title),
                 "title": title,
                 "company": company,
-                "location": job.get("location", ""),
+                "place": job.get(PLACE_FIELD, ""),
                 "via": job.get("via", ""),
                 "posted": ext.get("posted_at", ""),
                 "schedule": ext.get("schedule_type", ""),
@@ -138,14 +141,14 @@ def read_key(profile_dir: Path, env: Mapping[str, str]) -> str | None:
 
 
 def search(
-    fetch: Fetch, key: str, queries: Iterable[str], location: str, pages: int
+    fetch: Fetch, key: str, queries: Iterable[str], area: str, pages: int
 ) -> list[dict[str, Any]]:
     """Every row of every page, first occurrence of each company+title kept."""
     out: dict[str, dict[str, Any]] = {}
     for query in queries:
         token = None
         for _ in range(pages):
-            params = {"engine": "google_jobs", "q": query, "location": location}
+            params = {"engine": "google_jobs", "q": query, "location": area}
             params.update({"hl": "es", "gl": "es", "api_key": key})
             if token:
                 params["next_page_token"] = token
@@ -185,7 +188,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--profile", required=True)
     parser.add_argument("--query", action="append", help="repeatable; replaces the defaults")
-    parser.add_argument("--location")
+    parser.add_argument("--location", dest="area")
     parser.add_argument("--pages", type=int, default=1, help="pages per query (1 search each)")
     parser.add_argument("--root", type=Path, help="store root (default: $INTEGRAL_HOME)")
     args = parser.parse_args(argv)
@@ -204,9 +207,9 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     config_path = profile_dir / "search" / "google_jobs.json"
     config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.is_file() else {}
     queries = args.query or config.get("queries") or list(DEFAULT_QUERIES)
-    location = args.location or config.get("location") or DEFAULT_LOCATION
+    area = args.area or config.get("location") or DEFAULT_LOCATION
 
-    rows = search(fetch, key, queries, location, max(1, args.pages))
+    rows = search(fetch, key, queries, area, max(1, args.pages))
     out_dir = profile_dir / "search" / "google_jobs"
     out_dir.mkdir(parents=True, exist_ok=True)
     seen_path = out_dir / "seen.jsonl"
@@ -224,7 +227,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     print(f"{len(rows)} results, {len(fresh)} new ({len(queries)} queries x {args.pages} page(s))")
     for row in fresh:
         extra = " · ".join(x for x in (row["posted"], row["salary"]) if x)
-        print(f"- {row['title']} | {row['company']} | {row['location']} | {extra}\n  {row['link']}")
+        print(f"- {row['title']} | {row['company']} | {row['place']} | {extra}\n  {row['link']}")
     return 0
 
 
