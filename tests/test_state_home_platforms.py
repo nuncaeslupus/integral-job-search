@@ -16,6 +16,7 @@ from pathlib import Path
 import platformdirs.windows
 import pytest
 
+from integral import state_home
 from integral.state_home import APP_DIR, HOME_ENV, XDG_ENV, StateHomeRefused, candidate_root
 
 REPO = Path(__file__).resolve().parent.parent
@@ -267,7 +268,7 @@ def test_backup_refuses_when_git_discovery_is_blinded(tmp_path: Path) -> None:
     assert not (inner / ".git").exists()
 
 
-def test_backup_never_force_pushes(tmp_path: Path) -> None:
+def test_backup_brings_in_a_rival_push_and_never_forces(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
     state, origin = _repo_with_origin(tmp_path, "state")
@@ -284,9 +285,12 @@ def test_backup_never_force_pushes(tmp_path: Path) -> None:
     (state / "mine.txt").write_text("mine")
     done = _backup(state, home)
 
-    assert done.returncode != 0
-    assert _git(origin, "rev-parse", "main").strip() == theirs
-    assert "mine.txt" in _git(state, "ls-files")
+    # Diverged is the normal case with two machines: their commit is brought in and
+    # kept, mine goes on top. Never forced: theirs stays in origin's history.
+    assert done.returncode == 0, done.stderr
+    _git(origin, "merge-base", "--is-ancestor", theirs, "main")
+    assert {"mine.txt", "other.txt"} <= set(_git(origin, "ls-tree", "--name-only", "main").split())
+    assert (state / "other.txt").read_text() == "theirs"
 
 
 def test_backup_never_deletes_or_alters_candidate_files(tmp_path: Path) -> None:
@@ -430,8 +434,8 @@ def test_backup_never_force_pushes_even_with_a_fresh_tracking_ref(tmp_path: Path
     (state / "mine.txt").write_text("mine")
     done = _backup(state, home)
 
-    assert done.returncode != 0
-    assert _git(origin, "rev-parse", "main").strip() == theirs
+    assert done.returncode == 0, done.stderr
+    _git(origin, "merge-base", "--is-ancestor", theirs, "main")
 
 
 @pytest.mark.parametrize("via_local_config", (False, True))
@@ -554,3 +558,91 @@ def test_backup_accepts_a_symlink_that_stays_inside_the_state_home(tmp_path: Pat
     done = _backup(state, home)
     assert done.returncode == 0, done.stderr
     assert "profiles/p/a.json" in _git(state, "ls-files")
+
+
+def _rival_push(tmp_path: Path, origin: Path, name: str, text: str) -> str:
+    rival = tmp_path / "rival"
+    if not rival.exists():
+        subprocess.run(["git", "clone", "-q", str(origin), str(rival)], check=True)
+    else:
+        subprocess.run(["git", "-C", str(rival), "pull", "-q", "origin", "main"], check=True)
+    path = rival / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(rival), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(rival), *ident, "commit", "-q", "-m", "rival"], check=True)
+    subprocess.run(["git", "-C", str(rival), "push", "-q", "origin", "main"], check=True)
+    return _git(origin, "rev-parse", "main").strip()
+
+
+def test_two_machines_appending_to_one_log_keep_both_lines(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    log = state / "profiles" / "ana" / "profile" / "evidence.jsonl"
+    log.parent.mkdir(parents=True)
+    log.write_text('{"id": 0}\n')
+    assert _backup(state, home).returncode == 0
+    _rival_push(
+        tmp_path, origin, "profiles/ana/profile/evidence.jsonl", '{"id": 0}\n{"id": "theirs"}\n'
+    )
+
+    log.write_text('{"id": 0}\n{"id": "mine"}\n')
+    done = _backup(state, home)
+
+    assert done.returncode == 0, done.stderr
+    lines = set(log.read_text().splitlines())
+    assert {'{"id": "mine"}', '{"id": "theirs"}'} <= lines
+
+
+def test_a_real_conflict_stops_without_pushing_or_losing_anything(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    (state / "status.json").write_text('{"status": "draft"}\n')
+    assert _backup(state, home).returncode == 0
+    theirs = _rival_push(tmp_path, origin, "status.json", '{"status": "applied"}\n')
+
+    (state / "status.json").write_text('{"status": "rejected"}\n')
+    done = _backup(state, home)
+
+    assert done.returncode == 3
+    assert _git(origin, "rev-parse", "main").strip() == theirs
+    assert (state / "status.json").read_text() == '{"status": "rejected"}\n'
+    assert not (state / ".git" / "rebase-merge").exists()
+
+
+def test_a_backed_up_state_home_is_accepted_by_the_resolver(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    (state / "profiles").mkdir(parents=True)
+    (state / "profiles" / "x.json").write_text("{}")
+    assert _backup(state, home).returncode == 0
+
+    assert state_home.candidate_root(env={"INTEGRAL_HOME": str(state)}) == state.resolve()
+    assert (
+        state_home.ensure_outside_a_work_tree(state / "profiles", env={})
+        == (state / "profiles").resolve()
+    )
+
+
+def test_a_marker_in_a_code_clone_does_not_open_it(tmp_path: Path) -> None:
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    subprocess.run(["git", "init", "-q", str(clone)], check=True)
+    (clone / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    (clone / state_home.STORE_MARKER).write_text("")
+
+    with pytest.raises(state_home.StateHomeRefused):
+        state_home.candidate_root(env={"INTEGRAL_HOME": str(clone / "profiles")})
+
+
+def test_an_unmarked_repository_is_still_refused(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+
+    with pytest.raises(state_home.StateHomeRefused):
+        state_home.candidate_root(env={"INTEGRAL_HOME": str(repo)})

@@ -6,9 +6,10 @@
 # DIR defaults to $INTEGRAL_HOME, else whatever `integral.state_home.candidate_root`
 # resolves (one resolver, so the per-OS defaults cannot drift from this script).
 # It initialises DIR as a repository if needed, commits what is there, and pushes
-# when a remote named `origin` is configured. It only ever ADDS commits: it never
-# rewrites, deletes, or reformats a file inside DIR (profiles/ included), and it
-# never touches any directory other than DIR.
+# when a remote named `origin` is configured. It only ever ADDS commits and never
+# forces a push. With a remote, it first rebases onto what other machines pushed,
+# so their files arrive in DIR; *.jsonl logs merge by union, and a real conflict
+# aborts with exit 3 leaving DIR as it was. It never touches any directory but DIR.
 #
 # The remote must be PRIVATE — profiles hold a candidate's history. See
 # docs/distribution.md §2. In an ephemeral cloud container this is necessary,
@@ -95,6 +96,14 @@ done
 
 [ -d "$dir/.git" ] || git -C "$dir" init --quiet
 
+# The marker says "this repository IS a candidate's state home", which is the one
+# work tree `integral.state_home` accepts (docs/distribution.md §2). The union rule
+# lets two machines that each appended to the same log merge without a conflict:
+# every *.jsonl here is an append-only log, so both sides' lines are kept.
+[ -e "$dir/.integral-store" ] || printf 'integral-job-search state home\n' >"$dir/.integral-store"
+grep -qsx '\*\.jsonl merge=union' "$dir/.gitattributes" ||
+  printf '*.jsonl merge=union\n' >>"$dir/.gitattributes"
+
 # The user's global ignore file must not decide what a candidate's backup holds.
 git -C "$dir" -c core.excludesFile=/dev/null add -A
 # Files the state dir's OWN ignore rules hide are the owner's choice and are only
@@ -126,7 +135,32 @@ cfg="$dir/.git/config"
 target="$(git config --file "$cfg" --get remote.origin.pushurl 2>/dev/null ||
   git config --file "$cfg" --get remote.origin.url 2>/dev/null || true)"
 if [ -n "$target" ]; then
-  git -C "$dir" -c core.hooksPath=/dev/null push "$target" HEAD
+  # Another machine or session may have pushed since this one last synced. Bring
+  # its commits in (rebase: nothing local is dropped), then push; a push that loses
+  # the race is retried. A real conflict (both sides changed the same lines of a
+  # non-log file) is aborted, leaving DIR exactly as it was, and exits 3.
+  branch="$(git -C "$dir" symbolic-ref --short HEAD)"
+  attempt=0
+  while :; do
+    attempt=$((attempt + 1))
+    if git -C "$dir" -c core.hooksPath=/dev/null fetch --quiet "$target" "$branch" 2>/dev/null; then
+      if ! git -C "$dir" -c core.hooksPath=/dev/null -c user.name="$author_name" \
+        -c user.email="$author_email" rebase --quiet FETCH_HEAD >/dev/null 2>&1; then
+        git -C "$dir" rebase --abort >/dev/null 2>&1 || true
+        echo "backup_state_home: the remote changed the same lines as $dir; nothing was pushed or lost — resolve by hand" >&2
+        exit 3
+      fi
+    fi
+    if git -C "$dir" -c core.hooksPath=/dev/null push --quiet "$target" "HEAD:$branch"; then
+      echo "backup_state_home: pushed $branch"
+      break
+    fi
+    if [ "$attempt" -ge 5 ]; then
+      echo "backup_state_home: push rejected $attempt times; try again later" >&2
+      exit 1
+    fi
+    sleep "$attempt"
+  done
 else
   echo "backup_state_home: no 'origin' remote; add a PRIVATE one to keep this off-machine" >&2
 fi
