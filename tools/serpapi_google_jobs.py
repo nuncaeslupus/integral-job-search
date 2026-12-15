@@ -97,7 +97,7 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def job_key(company: str, title: str) -> str:
+def job_ident(company: str, title: str) -> str:
     return f"{_norm(company)}|{_norm(title)}"
 
 
@@ -109,7 +109,7 @@ def parse_results(payload: Mapping[str, Any], query: str) -> list[dict[str, Any]
         title = str(job.get("title", ""))
         rows.append(
             {
-                "key": job_key(company, title),
+                "ident": job_ident(company, title),
                 "title": title,
                 "company": company,
                 "location": job.get("location", ""),
@@ -151,7 +151,7 @@ def search(
                 params["next_page_token"] = token
             payload = fetch(ENDPOINT + "?" + urllib.parse.urlencode(params))
             for row in parse_results(payload, query):
-                out.setdefault(row["key"], row)
+                out.setdefault(row["ident"], row)
             token = (payload.get("serpapi_pagination") or {}).get("next_page_token")
             if not token:
                 break
@@ -162,7 +162,7 @@ def load_seen(path: Path) -> set[str]:
     if not path.is_file():
         return set()
     return {
-        json.loads(line)["key"]
+        json.loads(line)["ident"]
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     }
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     seen_path = out_dir / "seen.jsonl"
     seen = load_seen(seen_path)
-    fresh = [row for row in rows if row["key"] not in seen]
+    fresh = [row for row in rows if row["ident"] not in seen]
 
     today = datetime.now(UTC).date().isoformat()
     with (out_dir / f"{today}.jsonl").open("a", encoding="utf-8") as fh:
@@ -219,7 +219,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = _http_fetch) -> int:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     with seen_path.open("a", encoding="utf-8") as fh:
         for row in fresh:
-            fh.write(json.dumps({"key": row["key"], "first_seen": today}) + "\n")
+            fh.write(json.dumps({"ident": row["ident"], "first_seen": today}) + "\n")
 
     print(f"{len(rows)} results, {len(fresh)} new ({len(queries)} queries x {args.pages} page(s))")
     for row in fresh:

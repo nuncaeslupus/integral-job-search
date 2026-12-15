@@ -41,11 +41,11 @@ def test_pick_link_falls_back_to_first_then_share_link() -> None:
     assert sgj.pick_link({"share_link": "https://g.co/x"}) == "https://g.co/x"
 
 
-def test_job_key_ignores_case_accents_and_punctuation() -> None:
-    assert sgj.job_key("Eurecat", "Ingeniero/a de IA") == sgj.job_key(
+def test_job_ident_ignores_case_accents_and_punctuation() -> None:
+    assert sgj.job_ident("Eurecat", "Ingeniero/a de IA") == sgj.job_ident(
         "EURECAT", "ingeniero a de ía"
     )
-    assert sgj.job_key("Eurecat", "Ingeniero IA") != sgj.job_key("Eurecat", "Ingeniero Datos")
+    assert sgj.job_ident("Eurecat", "Ingeniero IA") != sgj.job_ident("Eurecat", "Ingeniero Datos")
 
 
 def test_read_key_env_wins_then_profile_file(tmp_path: Path) -> None:
