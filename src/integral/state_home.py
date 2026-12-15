@@ -212,7 +212,11 @@ def ensure_outside_a_work_tree(
         return resolved
 
     work_tree = enclosing_work_tree(resolved)
-    if work_tree is not None and not is_state_home_repository(work_tree):
+    if work_tree is not None and is_state_home_repository(work_tree):
+        # A marked state home is accepted only on its own: one nested inside
+        # another work tree (a code clone) is still inside that repository.
+        work_tree = enclosing_work_tree(work_tree.parent)
+    if work_tree is not None:
         raise StateHomeRefused(
             f"{source} resolves to {resolved}, which is inside the git work tree at "
             f"{work_tree} — candidate state never lives in a repository "

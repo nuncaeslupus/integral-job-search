@@ -89,14 +89,15 @@ local, exactly as before. With a private `origin` it is a synced store, and any
 machine or cloud session can work on it while the others are off: clone it, set
 `INTEGRAL_HOME` to the clone, and run the script after each write.
 
-- The script writes `.integral-store` at the root. The resolver accepts a work tree
-  carrying that marker (and no `pyproject.toml`), because it *is* the state home.
-  Any other repository is still refused.
+- The script writes `.integral-store` at the root of a repository it creates (it
+  refuses to mark one that already existed). The resolver accepts a work tree
+  carrying that marker, with no `pyproject.toml` and no other repository above
+  it, because it *is* the state home. Any other repository is still refused.
 - Sessions may overlap. Before pushing, the script fetches and rebases onto what
-  others pushed, then retries a push that lost the race. It never forces. Every
-  `*.jsonl` is an append-only log merged with `merge=union`, so two sessions that
-  each added lines keep both. A real conflict (both sides changed the same lines
-  of one file) is aborted and exits 3, with nothing pushed and nothing lost.
+  others pushed, then retries a push that lost the race. It never forces. Two
+  machines that changed the same file, an evidence log included, stop with exit 3
+  and nothing pushed: logs are not union-merged, because both sides would mint
+  the same next evidence id. Run it between steps, not while a session is writing.
 - On a machine that stays on, a timer that runs the script every few minutes
   keeps the local copy current.
 

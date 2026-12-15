@@ -8,8 +8,8 @@
 # It initialises DIR as a repository if needed, commits what is there, and pushes
 # when a remote named `origin` is configured. It only ever ADDS commits and never
 # forces a push. With a remote, it first rebases onto what other machines pushed,
-# so their files arrive in DIR; *.jsonl logs merge by union, and a real conflict
-# aborts with exit 3 leaving DIR as it was. It never touches any directory but DIR.
+# so their files arrive in DIR; a conflict (two machines changed one file, logs
+# included) aborts with exit 3 leaving DIR at its own last commit. It never touches any directory but DIR.
 #
 # The remote must be PRIVATE — profiles hold a candidate's history. See
 # docs/distribution.md §2. In an ephemeral cloud container this is necessary,
@@ -94,15 +94,18 @@ for link in $(find "$dir" -path "$dir/.git" -prune -o -type l -print | tr ' ' '?
   esac
 done
 
-[ -d "$dir/.git" ] || git -C "$dir" init --quiet
-
 # The marker says "this repository IS a candidate's state home", which is the one
-# work tree `integral.state_home` accepts (docs/distribution.md §2). The union rule
-# lets two machines that each appended to the same log merge without a conflict:
-# every *.jsonl here is an append-only log, so both sides' lines are kept.
-[ -e "$dir/.integral-store" ] || printf 'integral-job-search state home\n' >"$dir/.integral-store"
-grep -qsx '\*\.jsonl merge=union' "$dir/.gitattributes" ||
-  printf '*.jsonl merge=union\n' >>"$dir/.gitattributes"
+# work tree `integral.state_home` accepts (docs/distribution.md §2). It is written
+# only into a repository this script creates: marking a repository that already
+# existed (a dotfiles repo, someone else's project) would turn it into an accepted
+# store, and its own remote would then receive the candidate's data.
+if [ ! -d "$dir/.git" ]; then
+  git -C "$dir" init --quiet
+  printf 'integral-job-search state home\n' >"$dir/.integral-store"
+elif [ ! -e "$dir/.integral-store" ]; then
+  echo "backup_state_home: $dir is a repository this script did not create; refusing to mark it as a state home (create .integral-store in it yourself if it is one)" >&2
+  exit 2
+fi
 
 # The user's global ignore file must not decide what a candidate's backup holds.
 git -C "$dir" -c core.excludesFile=/dev/null add -A
@@ -136,9 +139,13 @@ target="$(git config --file "$cfg" --get remote.origin.pushurl 2>/dev/null ||
   git config --file "$cfg" --get remote.origin.url 2>/dev/null || true)"
 if [ -n "$target" ]; then
   # Another machine or session may have pushed since this one last synced. Bring
-  # its commits in (rebase: nothing local is dropped), then push; a push that loses
-  # the race is retried. A real conflict (both sides changed the same lines of a
-  # non-log file) is aborted, leaving DIR exactly as it was, and exits 3.
+  # its commits in (rebase: nothing committed is dropped), then push; a push that
+  # loses the race is retried. A conflict is aborted, leaving DIR at its own last
+  # commit, and exits 3. Logs are NOT union-merged: two machines appending to one
+  # evidence log each mint the same next id, and a duplicate id lets a retraction
+  # hit the wrong row (integral.profile.next_id), so that case must stop here.
+  # Run it when no session is mid-write: a file written during the rebase can be
+  # reset by the abort.
   branch="$(git -C "$dir" symbolic-ref --short HEAD)"
   attempt=0
   while :; do
@@ -147,7 +154,7 @@ if [ -n "$target" ]; then
       if ! git -C "$dir" -c core.hooksPath=/dev/null -c user.name="$author_name" \
         -c user.email="$author_email" rebase --quiet FETCH_HEAD >/dev/null 2>&1; then
         git -C "$dir" rebase --abort >/dev/null 2>&1 || true
-        echo "backup_state_home: the remote changed the same lines as $dir; nothing was pushed or lost — resolve by hand" >&2
+        echo "backup_state_home: could not rebase $dir onto the remote (both sides changed one file); nothing was pushed, $dir is at its own last commit — resolve by hand" >&2
         exit 3
       fi
     fi

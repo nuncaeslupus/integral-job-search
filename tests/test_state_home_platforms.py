@@ -211,6 +211,7 @@ def _repo_with_origin(base: Path, name: str) -> tuple[Path, Path]:
     work.mkdir()
     subprocess.run(["git", "-C", str(work), "init", "--quiet", "-b", "main"], check=True)
     (work / "seed.txt").write_text("seed")
+    (work / state_home.STORE_MARKER).write_text("")
     ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(work), *ident, "commit", "-q", "-m", "seed"], check=True)
@@ -576,24 +577,30 @@ def _rival_push(tmp_path: Path, origin: Path, name: str, text: str) -> str:
     return _git(origin, "rev-parse", "main").strip()
 
 
-def test_two_machines_appending_to_one_log_keep_both_lines(tmp_path: Path) -> None:
+def test_two_machines_appending_to_one_log_stop_rather_than_merge(tmp_path: Path) -> None:
+    """Both sides would mint the same next evidence id; a union merge would keep two
+    rows with one id (integral.profile.next_id), so the sync stops instead."""
     home = tmp_path / "home"
     home.mkdir()
     state, origin = _repo_with_origin(tmp_path, "state")
     log = state / "profiles" / "ana" / "profile" / "evidence.jsonl"
     log.parent.mkdir(parents=True)
-    log.write_text('{"id": 0}\n')
+    log.write_text('{"id": "ev-000001"}\n')
     assert _backup(state, home).returncode == 0
-    _rival_push(
-        tmp_path, origin, "profiles/ana/profile/evidence.jsonl", '{"id": 0}\n{"id": "theirs"}\n'
+    theirs = _rival_push(
+        tmp_path,
+        origin,
+        "profiles/ana/profile/evidence.jsonl",
+        '{"id": "ev-000001"}\n{"id": "ev-000002", "by": "theirs"}\n',
     )
 
-    log.write_text('{"id": 0}\n{"id": "mine"}\n')
+    log.write_text('{"id": "ev-000001"}\n{"id": "ev-000002", "by": "mine"}\n')
     done = _backup(state, home)
 
-    assert done.returncode == 0, done.stderr
-    lines = set(log.read_text().splitlines())
-    assert {'{"id": "mine"}', '{"id": "theirs"}'} <= lines
+    assert done.returncode == 3
+    assert _git(origin, "rev-parse", "main").strip() == theirs
+    assert '"by": "mine"' in log.read_text()
+    assert '"by": "theirs"' not in log.read_text()
 
 
 def test_a_real_conflict_stops_without_pushing_or_losing_anything(tmp_path: Path) -> None:
@@ -646,3 +653,34 @@ def test_an_unmarked_repository_is_still_refused(tmp_path: Path) -> None:
 
     with pytest.raises(state_home.StateHomeRefused):
         state_home.candidate_root(env={"INTEGRAL_HOME": str(repo)})
+
+
+def test_backup_refuses_to_mark_a_repository_it_did_not_create(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    subprocess.run(["git", "init", "-q", str(dotfiles)], check=True)
+    (dotfiles / "profiles").mkdir()
+    (dotfiles / "profiles" / "x.json").write_text("{}")
+
+    done = _backup(dotfiles, home)
+
+    assert done.returncode == 2
+    assert not (dotfiles / state_home.STORE_MARKER).exists()
+    with pytest.raises(state_home.StateHomeRefused):
+        state_home.candidate_root(env={"INTEGRAL_HOME": str(dotfiles)})
+
+
+def test_a_marked_store_nested_in_a_code_clone_is_still_refused(tmp_path: Path) -> None:
+    code = tmp_path / "code"
+    code.mkdir()
+    subprocess.run(["git", "init", "-q", str(code)], check=True)
+    (code / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    store = code / "state"
+    store.mkdir()
+    subprocess.run(["git", "init", "-q", str(store)], check=True)
+    (store / state_home.STORE_MARKER).write_text("")
+
+    with pytest.raises(state_home.StateHomeRefused):
+        state_home.ensure_outside_a_work_tree(store / "profiles", env={})
