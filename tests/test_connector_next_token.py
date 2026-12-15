@@ -94,6 +94,12 @@ def test_a_page_placeholder_beside_a_token_is_refused() -> None:
         parse_connector(_yaml(url=URL + "&page={page}"))
 
 
+def test_a_token_listing_cannot_be_a_browser_capture() -> None:
+    text = _yaml().replace("  pagination:", "  client: browser\n  pagination:")
+    with pytest.raises(ConnectorError, match="client: browser"):
+        parse_connector(text)
+
+
 def test_a_token_listing_must_read_json() -> None:
     markup = (
         "site: board\nlocale: es\nversion: '1.0.0'\nlast_verified: '2026-12-15'\n"
@@ -126,7 +132,9 @@ def test_the_token_is_sent_back_encoded_under_its_key() -> None:
     assert parse_qs(urlsplit(third.url).query)["pageToken"] == ["t3"]
 
 
-@pytest.mark.parametrize("body", [_page(1, None), _page(1, ""), _page(1, "  "), "not json"])
+@pytest.mark.parametrize(
+    "body", [_page(1, None), _page(1, ""), _page(1, "  "), "not json", _page(1, "\ud800")]
+)
 def test_no_token_ends_the_listing(body: str) -> None:
     connector, first = _first()
     assert next_list_request(connector, first, body) is None
@@ -142,12 +150,10 @@ def test_other_modes_never_chain() -> None:
 # sourcing walks the chain
 
 
-def _package(tmp: Path, pagination: str | None = None) -> Path:
+def _package(tmp: Path, text: str | None = None) -> Path:
     package = tmp / "connectors" / "board_es"
     (package / "fixture").mkdir(parents=True)
-    (package / "connector.yaml").write_text(
-        _yaml(pagination) if pagination else _yaml(), encoding="utf-8"
-    )
+    (package / "connector.yaml").write_text(text or _yaml(), encoding="utf-8")
     shutil.copy(_CONNECTORS / "greenhouse_en" / "meta.yaml", package / "meta.yaml")
     meta = (package / "meta.yaml").read_text(encoding="utf-8").replace("GLOBAL", "ES")
     (package / "meta.yaml").write_text(meta, encoding="utf-8")
@@ -155,8 +161,10 @@ def _package(tmp: Path, pagination: str | None = None) -> Path:
     return package.parent
 
 
-def _run(tmp: Path, pages: dict[str | None, str], page_count: int) -> tuple[int, list[str]]:
-    directory = _package(tmp)
+def _run(
+    tmp: Path, pages: dict[str | None, str], page_count: int, text: str | None = None
+) -> tuple[int, list[str]]:
+    directory = _package(tmp, text)
     create_profile(tmp / "p", "Test", handle="test", language="es", fiction=True)
     record_relevance(ProfileStore(tmp / "p", "test"), 0.0)  # the filter is not under test here
     store = ProfileStore(tmp / "p", "test")
@@ -167,7 +175,8 @@ def _run(tmp: Path, pages: dict[str | None, str], page_count: int) -> tuple[int,
         if not request.url.startswith("https://api.board.test/"):
             return Response(404, "")
         token = parse_qs(urlsplit(request.url).query).get("pageToken", [None])[0]
-        return Response(200, pages[token])
+        slug = urlsplit(request.url).path.split("/")[2]  # /v1/<slug>/jobs, when there is one
+        return Response(200, pages.get(f"{slug}:{token}") or pages[token])
 
     run = source(
         store,
@@ -197,6 +206,20 @@ def test_sourcing_stops_at_the_page_limit(tmp_path: Path) -> None:
     assert (added, len(asked)) == (2, 2)
 
 
+def test_employers_sharing_a_name_each_get_their_own_page_budget(tmp_path: Path) -> None:
+    text = _yaml(url="https://api.board.test/v1/{employer}/jobs?query={query}") + (
+        "  employers:\n    one: Same Name\n    two: Same Name\n"
+    )
+    pages: dict[str | None, str] = {
+        "one:None": _page(1, "t2"),
+        "one:t2": _page(2, None),
+        "two:None": _page(3, "t2"),
+        "two:t2": _page(4, None),
+    }
+    added, asked = _run(tmp_path, pages, page_count=2, text=text)
+    assert (added, len(asked)) == (4, 4)
+
+
 def test_a_token_that_repeats_does_not_loop(tmp_path: Path) -> None:
     pages = {None: _page(1, "t2"), "t2": _page(2, "t2")}
     added, asked = _run(tmp_path, pages, page_count=50)
@@ -210,5 +233,6 @@ def test_a_token_that_repeats_does_not_loop(tmp_path: Path) -> None:
 def test_the_contract_wants_a_token_in_the_fixture(tmp_path: Path) -> None:
     package = _package(tmp_path) / "board_es"
     assert check_fixture(package) == []
-    (package / "fixture" / "list.html").write_text(_page(0, None), encoding="utf-8")
-    assert any("finds no next-page token" in v for v in check_fixture(package))
+    for unusable in (_page(0, None), _page(0, "\ud800")):
+        (package / "fixture" / "list.html").write_text(unusable, encoding="utf-8")
+        assert any("finds no next-page token" in v for v in check_fixture(package))

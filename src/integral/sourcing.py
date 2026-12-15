@@ -1693,7 +1693,8 @@ def _one_board(
     asked: set[str | None] = set()  # whose first page has been requested
     past_the_end: set[str | None] = set()  # whose pages ran out (T331)
     chained: set[str] = {request.url for request in requests}  # next_token
-    chain_length: dict[str | None, int] = {}
+    chain_length: dict[str, int] = {}
+    chain_root: dict[str, str] = {}
     for index, request in enumerate(requests):
         if request.employer in past_the_end:
             continue
@@ -1817,9 +1818,13 @@ def _one_board(
         # would otherwise loop until the limit).
         following = next_list_request(connector, request, response.body)
         if following is not None and following.url not in chained:
-            chain = chain_length.get(request.employer, 1)
+            # Counted per chain (keyed by its first URL), never per display
+            # name: two employers may share one.
+            root = chain_root.get(request.url, request.url)
+            chain = chain_length.get(root, 1)
             if chain < token_page_limit(connector, page_count):
-                chain_length[request.employer] = chain + 1
+                chain_length[root] = chain + 1
+                chain_root[following.url] = root
                 chained.add(following.url)
                 requests.append(following)
         collected: list[str] = []

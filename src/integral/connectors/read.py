@@ -506,7 +506,11 @@ def next_list_request(connector: Connector, request: ListRequest, body: str) -> 
     parts = urlsplit(request.url)
     key = quote(pagination.param, safe="")
     kept = [pair for pair in parts.query.split("&") if pair and pair.split("=", 1)[0] != key]
-    query = "&".join([*kept, f"{key}={quote(token, safe='')}"])
+    try:
+        encoded = quote(token, safe="")
+    except UnicodeEncodeError:
+        return None  # a token no URL can carry (a lone surrogate) ends the listing
+    query = "&".join([*kept, f"{key}={encoded}"])
     return replace(request, url=urlunsplit(parts._replace(query=query)))
 
 

@@ -107,6 +107,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import yaml
 from pydantic import ValidationError
@@ -742,7 +743,11 @@ def check_fixture(package: Path) -> list[str]:
             )
         except (ValueError, OSError):
             token = None
-        if token is None or not token.strip():
+        try:
+            usable = token is not None and bool(token.strip()) and bool(quote(token, safe=""))
+        except UnicodeEncodeError:
+            usable = False
+        if not usable:
             return [
                 f"rule 2: pagination.token_path {pagination.token_path!r} finds no next-page "
                 "token in fixture/list.html — record a first page that has a second"

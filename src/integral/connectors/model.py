@@ -1511,6 +1511,11 @@ class ListPage(Strict):
             )
         if self.method != "GET":
             raise ValueError("pagination.mode 'next_token' sends its token in the URL — only a GET")
+        if self.client == "browser":
+            raise ValueError(
+                "pagination.mode 'next_token' names each later page only in the answer, so a "
+                "browser capture saved beforehand cannot hold it — not with client: browser"
+            )
         return self
 
     @field_validator("from_json")
