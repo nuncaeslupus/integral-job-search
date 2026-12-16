@@ -216,14 +216,12 @@ def test_reference_interval_enumerates_unknown_priced_dimensions_at_the_bounds()
     assert _reference_interval(cand, priced) == (1000.0 + 200.0 - 60.0, 1000.0 + 200.0 + 60.0)
 
 
-def test_reference_interval_scales_by_the_bound_not_by_the_inverse() -> None:
-    saved = rank_module.SCORE_BOUND
-    try:
-        rank_module.SCORE_BOUND = 2.0
-        cand = Candidate("x", 1000.0, scores={}, unknown=frozenset({"b"}))
-        assert _reference_interval(cand, {"b": 50.0}) == (900.0, 1100.0)
-    finally:
-        rank_module.SCORE_BOUND = saved
+def test_reference_interval_scales_by_the_bound_not_by_the_inverse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rank_module, "SCORE_BOUND", 2.0)
+    cand = Candidate("x", 1000.0, scores={}, unknown=frozenset({"b"}))
+    assert _reference_interval(cand, {"b": 50.0}) == (900.0, 1100.0)
 
 
 def test_reference_interval_without_a_salary() -> None:

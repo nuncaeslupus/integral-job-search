@@ -56,8 +56,8 @@ def _sal(
 def test_bounds_scale_with_the_currency_and_default_to_annual() -> None:
     assert bounds_for("year", "EUR") == (5_000.0, 1_000_000.0)
     assert bounds_for(None, "eur ") == (5_000.0, 1_000_000.0)
-    assert bounds_for("month", "GBP") == (300.0 * 0.85, 100_000.0 * 0.85)
-    assert bounds_for("hour", "USD") == (3.0 * 1.1, 1_000.0 * 1.1)
+    assert bounds_for("month", "GBP") == pytest.approx((300.0 * 0.85, 100_000.0 * 0.85))
+    assert bounds_for("hour", "USD") == pytest.approx((3.0 * 1.1, 1_000.0 * 1.1))
     assert bounds_for("day", "XXX") is None
     assert bounds_for("day", None) is None
     assert bounds_for("fortnight", "EUR") is None  # type: ignore[arg-type]
