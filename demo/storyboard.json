@@ -1,0 +1,108 @@
+{
+ "size": [
+  1280,
+  720
+ ],
+ "fps": 15,
+ "theme": {
+  "bg": "#15110d",
+  "panel": "#221b15",
+  "ink": "#f6efe4",
+  "dim": "#bdae9b",
+  "accent": "#ffd23f",
+  "accent2": "#ff8a5c",
+  "userBubble": "#8a5a1c",
+  "k": "#ffd23f",
+  "s": "#ffb86c",
+  "n": "#ff8a5c"
+ },
+ "scenes": [
+  {
+   "type": "title",
+   "dur": 3.2,
+   "text": "Looking for a job?",
+   "sub": "Let an <span class=\"hl\">agent</span> do the searching, not the guessing."
+  },
+  {
+   "type": "chat",
+   "dur": 6.5,
+   "agentName": "Your agent + integral-job-search",
+   "user": "I want a backend job. Real remote, no long commute, and no on-call.",
+   "agent": "Got it. First, what would rule a job out: where you live, the pay you will not go below, and whether hybrid is acceptable? Then I read each advert for what it actually says.",
+   "cps": 30
+  },
+  {
+   "type": "screens",
+   "dur": 4,
+   "title": "13 steps. Each one ends when a checkpoint says so.",
+   "w": 1000,
+   "h": 390,
+   "items": [
+    {
+     "result": "build/steps.html",
+     "caption": "From the questions it asks you, to the CV and the interview."
+    }
+   ]
+  },
+  {
+   "type": "evidence",
+   "dur": 8,
+   "title": "It reads the advert and quotes it.",
+   "data": "build/evidence.json",
+   "caption": "Every finding points at the advert's <b>own words</b>.",
+   "fontSize": 26,
+   "paperW": 730,
+   "chipW": 410
+  },
+  {
+   "type": "screens",
+   "dur": 6,
+   "title": "Ranked by what you need, with the reason.",
+   "w": 1060,
+   "h": 360,
+   "items": [
+    {
+     "result": "build/ranking.html",
+     "caption": "The best-paid advert ranks last: the ad says <b>on-call rota</b>."
+    }
+   ]
+  },
+  {
+   "type": "morph",
+   "dur": 7,
+   "title": "A CV for this one advert.",
+   "from": "build/cv_full.html",
+   "to": "build/cv.html",
+   "fromLabel": "everything you have",
+   "toLabel": "what this advert asks for",
+   "w": 1000,
+   "h": 500,
+   "sweep": [
+    1.3,
+    3.6
+   ],
+   "caption": "Left out, and said so: <b>Docker, Catalan payroll law, Photoshop</b>."
+  },
+  {
+   "type": "screens",
+   "dur": 5.5,
+   "title": "Then it rehearses the interview with you.",
+   "w": 1040,
+   "h": 490,
+   "items": [
+    {
+     "result": "build/interview.html",
+     "caption": "It plays the interviewer, strictly. <b>Feedback comes after.</b>"
+    }
+   ]
+  },
+  {
+   "type": "outro",
+   "dur": 4.5,
+   "text": "Nothing is sent without you.",
+   "sub": "It prepares. You press send.",
+   "cmd": "git clone integral-job-search && claude",
+   "url": "github.com/nuncaeslupus/integral-job-search"
+  }
+ ]
+}
