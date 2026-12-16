@@ -68,7 +68,7 @@ Claude relays `say` to you verbatim. Every later step works the same way: the
 skill drives the conversation, and a script records the result and decides
 whether the step is done.
 
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Step 0 of integral-job-search on two invented candidates: it asks who is there, asks for a yes before opening a name, resumes the confirmed profile with the next steps, and offers to create a profile for an unknown name" width="820"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Promo video: an agent asks what rules a job out, reads three invented adverts and highlights the quoted evidence, ranks them with the reason cited from each advert, tailors a CV to one offer and rehearses the interview" width="820"></p>
 
 Every stage reads the same dimension files. An excerpt of
 `dimensions/commute_burden.yaml`:

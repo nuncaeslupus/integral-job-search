@@ -284,5 +284,7 @@ tmp/.arsenal-sessions/
 
 # Demo GIF is built by `make demo` and published to the `demo` branch
 demo/demo.gif
+demo/demo.mp4
+demo/build/
 # mutmut working copy and results
 mutants/

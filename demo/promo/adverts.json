@@ -1,0 +1,8 @@
+[
+ {"title":"Backend engineer","company":"Northwind Software","url":"https://example.invalid/jobs/northwind-backend","city":"Lisbon","remote":"full","min":52000,"max":60000,
+  "text":"Backend engineer. Join our small product team and build the billing API in Python. This role is fully remote: work from anywhere in Europe. We offer flexible hours, so you can plan your day around your life, and a learning budget of 1,500 EUR per year. Occasional travel to a team week twice a year. Salary 52,000 to 60,000 EUR."},
+ {"title":"Platform engineer","company":"Harbourline","url":"https://example.invalid/jobs/harbourline-platform","city":"Madrid","remote":"none","min":58000,"max":66000,
+  "text":"Platform engineer. You will work on-site at our office in Madrid, five days a week. There is an on-call rota, one week in six. Fast-paced environment with tight deadlines. Salary 58,000 to 66,000 EUR."},
+ {"title":"Data engineer","company":"Larkfield Labs","url":"https://example.invalid/jobs/larkfield-data","city":"Barcelona","remote":"hybrid","min":50000,"max":57000,
+  "text":"Data engineer. Hybrid: three days a week in the office, two at home. We use flexible start times, with core hours from ten to four. Mentoring from senior engineers and a yearly training budget. Salary 50,000 to 57,000 EUR."}
+]

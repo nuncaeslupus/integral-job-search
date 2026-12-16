@@ -120,9 +120,11 @@ labelling-round:  ## build the labelling page for just the adverts this round mu
 hero:  ## redraw the README banner, docs/hero.svg and docs/hero.png (needs Chromium)
 	uv run --with pillow python tools/hero.py
 
-demo:  ## record the README demo GIF, demo/demo.gif (needs vhs, ttyd, ffmpeg; offline)
+demo:  ## render the README promo video, demo/demo.gif + demo/demo.mp4 (needs node, playwright, ffmpeg; offline)
 	uv sync --quiet
-	PATH="$(CURDIR)/.venv/bin:$$PATH" vhs demo/demo.tape
+	mkdir -p demo/build
+	uv run python demo/prep.py demo/build
+	node demo/promo.cjs demo/storyboard.json --out demo/demo --gif-width 800 --gif-fps 8 --gif-colors 128
 
 clean:  ## remove build and tool caches
 	rm -rf dist build .pytest_cache .mypy_cache .ruff_cache *.egg-info
