@@ -281,3 +281,6 @@ arsenal/session/worktree_isolation.why
 tmp/*-notes.md
 
 tmp/.arsenal-sessions/
+
+# Demo GIF is built by `make demo` and published to the `demo` branch
+demo/demo.gif

@@ -1,4 +1,4 @@
-.PHONY: help sync build lint format test gate evidence verify-gates host-gate ci reader reader-process reader-steps clean hero
+.PHONY: help sync build lint format test gate evidence verify-gates host-gate ci reader reader-process reader-steps clean hero demo
 
 help:  ## list available targets
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -119,6 +119,10 @@ labelling-round:  ## build the labelling page for just the adverts this round mu
 
 hero:  ## redraw the README banner, docs/hero.svg and docs/hero.png (needs Chromium)
 	uv run --with pillow python tools/hero.py
+
+demo:  ## record the README demo GIF, demo/demo.gif (needs vhs, ttyd, ffmpeg; offline)
+	uv sync --quiet
+	PATH="$(CURDIR)/.venv/bin:$$PATH" vhs demo/demo.tape
 
 clean:  ## remove build and tool caches
 	rm -rf dist build .pytest_cache .mypy_cache .ruff_cache *.egg-info
