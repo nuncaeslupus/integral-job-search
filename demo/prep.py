@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 build = Path(sys.argv[1])
 build.mkdir(parents=True, exist_ok=True)
@@ -29,7 +30,8 @@ from integral.identity import ProfileStore, create_profile
 from integral.mock_interview import Rehearsal, dimension_labels
 from integral.offers import Location, Offer, Salary, compute_offer_id
 from integral.presentation import render
-from integral.rank import ProfileRevision, from_extraction, point_band, rank
+from integral.profile import ProfileRevision
+from integral.rank import from_extraction, point_band, rank
 
 ADVERTS = json.loads(Path(__file__).with_name("promo").joinpath("adverts.json").read_text())
 DIMS = ["remote_arrangement", "schedule_flexibility", "learning_support", "on_call_load"]
@@ -80,7 +82,7 @@ order = ranking["pareto"]
 by_id = {o.id: o for o in offers}
 ex_by_id = {e.offer_id: e for e in extractions}
 
-out = {
+out: dict[str, Any] = {
     "page": page,
     "order": [by_id[i].title for i in order],
     "adverts": [
@@ -125,7 +127,7 @@ out["omissions"] = [{"text": o.text, "reason": o.reason} for o in tailored.omiss
 labels = dimension_labels(dims)
 subjects = ("remote_arrangement",)
 rh = Rehearsal("top", subjects, labels)
-turns = [rh.announce()]
+turns: list[Any] = [rh.announce()]
 q = rh.ask()
 turns.append(q)
 turns.append(
