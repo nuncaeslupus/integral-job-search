@@ -120,11 +120,10 @@ labelling-round:  ## build the labelling page for just the adverts this round mu
 hero:  ## redraw the README banner, docs/hero.svg and docs/hero.png (needs Chromium)
 	uv run --with pillow python tools/hero.py
 
-demo:  ## render the README promo video, demo/demo.gif + demo/demo.mp4 (needs node, playwright, ffmpeg; offline)
-	uv sync --quiet
-	mkdir -p demo/build
-	uv run python demo/prep.py demo/build
-	node demo/promo.cjs demo/storyboard.json --out demo/demo --gif-width 800 --gif-fps 8 --gif-colors 128
+# reelspec renders demo/board.yaml; override REELSPEC with a local checkout path to test.
+REELSPEC ?= git+https://github.com/nuncaeslupus/reelspec
+demo:  ## render the README promo video, demo/demo.gif + demo/demo.mp4 from demo/board.yaml (needs uv, Chromium, ffmpeg)
+	uvx --from "$(REELSPEC)" reelspec render demo/board.yaml --format gif,mp4 -o demo/demo
 
 clean:  ## remove build and tool caches
 	rm -rf dist build .pytest_cache .mypy_cache .ruff_cache *.egg-info
