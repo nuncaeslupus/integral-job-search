@@ -5,6 +5,7 @@ description: >-
   that survives a school run, the commute), an advert's quoted evidence is judged per
   dimension, offers are ranked, and a tailored CV and cover letter pass a checkpoint.
 preset: readme-gif
+theme: theme.yaml
 defaults: { transition: fade, pace: hold }
 scenes:
   # 1. What it is.
@@ -15,17 +16,17 @@ scenes:
     canvas:
       elements:
         - { id: head, type: text, text: "What do you actually need?", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
-        - { id: b1, type: shape, kind: rect, fill: "#1e293b", radius: 14, at: [110, 130, 580, 76] }
+        - { id: b1, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 130, 580, 76] }
         - { id: t1, type: text, text: "Remote that is really remote", size: 28, weight: 600, at: [140, 140, 520, 34] }
-        - { id: d1, type: text, font: code, size: 16, color: "#c4b5fd", text: "remote_arrangement", at: [140, 176, 520, 20] }
+        - { id: d1, type: text, font: code, size: 16, color: accent, text: "remote_arrangement", at: [140, 176, 520, 20] }
         - { id: r1, type: group, items: [b1, t1, d1] }
-        - { id: b2, type: shape, kind: rect, fill: "#1e293b", radius: 14, at: [110, 226, 580, 76] }
+        - { id: b2, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 226, 580, 76] }
         - { id: t2, type: text, text: "A schedule that survives a school run", size: 28, weight: 600, at: [140, 236, 520, 34] }
-        - { id: d2, type: text, font: code, size: 16, color: "#c4b5fd", text: "schedule_flexibility", at: [140, 272, 520, 20] }
+        - { id: d2, type: text, font: code, size: 16, color: accent, text: "schedule_flexibility", at: [140, 272, 520, 20] }
         - { id: r2, type: group, items: [b2, t2, d2] }
-        - { id: b3, type: shape, kind: rect, fill: "#1e293b", radius: 14, at: [110, 322, 580, 76] }
+        - { id: b3, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 322, 580, 76] }
         - { id: t3, type: text, text: "A commute you can live with", size: 28, weight: 600, at: [140, 332, 520, 34] }
-        - { id: d3, type: text, font: code, size: 16, color: "#c4b5fd", text: "commute_burden", at: [140, 368, 520, 20] }
+        - { id: d3, type: text, font: code, size: 16, color: accent, text: "commute_burden", at: [140, 368, 520, 20] }
         - { id: r3, type: group, items: [b3, t3, d3] }
       timeline:
         - { at: 0, target: head, action: fade-in, dur: 0.4 }
@@ -37,19 +38,19 @@ scenes:
     canvas:
       elements:
         - { id: ad, type: frame-browser, skin: chrome, url: jobs.example.com/acme-health/backend, title: Backend Developer, at: [30, 30, 470, 390] }
-        - { id: a0, type: text, size: 20, weight: 700, color: "#111827", text: "Backend Developer · Acme Health", at: [54, 130, 430, 26] }
-        - { id: q1, type: text, size: 18, color: "#111827", text: "“100% remote, from anywhere in Spain”", at: [54, 200, 430, 24] }
-        - { id: q2, type: text, size: 18, color: "#111827", text: "“Start any time between 8:00 and 10:00”", at: [54, 275, 430, 24] }
-        - { id: q3, type: text, size: 18, color: "#111827", text: "“Driving licence and own car required”", at: [54, 350, 430, 24] }
-        - { id: h1, type: highlight, kind: marker, target: q1, color: "#4ade80", pad: 4 }
-        - { id: h2, type: highlight, kind: marker, target: q2, color: "#4ade80", pad: 4 }
-        - { id: h3, type: highlight, kind: marker, target: q3, color: "#f87171", pad: 4 }
-        - { id: v1, type: text, size: 22, weight: 700, color: "#4ade80", text: "✓ Really remote", at: [532, 198, 260, 28] }
-        - { id: v2, type: text, size: 22, weight: 700, color: "#4ade80", text: "✓ Fits a school run", at: [532, 273, 260, 28] }
-        - { id: v3, type: text, size: 22, weight: 700, color: "#f87171", text: "✗ Needs a car", at: [532, 348, 260, 28] }
-        - { id: k1, type: text, font: code, size: 14, color: "#c4b5fd", text: "remote_arrangement", at: [532, 176, 260, 18] }
-        - { id: k2, type: text, font: code, size: 14, color: "#c4b5fd", text: "schedule_flexibility", at: [532, 251, 260, 18] }
-        - { id: k3, type: text, font: code, size: 14, color: "#c4b5fd", text: "commute_burden", at: [532, 326, 260, 18] }
+        - { id: a0, type: text, size: 20, weight: 700, color: ink, text: "Backend Developer · Acme Health", at: [54, 130, 430, 26] }
+        - { id: q1, type: text, size: 18, color: ink, text: "“100% remote, from anywhere in Spain”", at: [54, 200, 430, 24] }
+        - { id: q2, type: text, size: 18, color: ink, text: "“Start any time between 8:00 and 10:00”", at: [54, 275, 430, 24] }
+        - { id: q3, type: text, size: 18, color: ink, text: "“Driving licence and own car required”", at: [54, 350, 430, 24] }
+        - { id: h1, type: highlight, kind: marker, target: q1, color: "#2f7d4f", pad: 4 }
+        - { id: h2, type: highlight, kind: marker, target: q2, color: "#2f7d4f", pad: 4 }
+        - { id: h3, type: highlight, kind: marker, target: q3, color: "#c2552f", pad: 4 }
+        - { id: v1, type: text, size: 22, weight: 700, color: "#2f7d4f", text: "✓ Really remote", at: [532, 198, 260, 28] }
+        - { id: v2, type: text, size: 22, weight: 700, color: "#2f7d4f", text: "✓ Fits a school run", at: [532, 273, 260, 28] }
+        - { id: v3, type: text, size: 22, weight: 700, color: "#c2552f", text: "✗ Needs a car", at: [532, 348, 260, 28] }
+        - { id: k1, type: text, font: code, size: 14, color: accent, text: "remote_arrangement", at: [532, 176, 260, 18] }
+        - { id: k2, type: text, font: code, size: 14, color: accent, text: "schedule_flexibility", at: [532, 251, 260, 18] }
+        - { id: k3, type: text, font: code, size: 14, color: accent, text: "commute_burden", at: [532, 326, 260, 18] }
       timeline:
         - { at: 0.6, target: h1, action: fade-in, dur: 0.4 }
         - { at: +0.2, target: k1, action: fade-in, dur: 0.3 }
@@ -84,12 +85,12 @@ scenes:
       elements:
         - { id: head, type: text, text: "Tailored to Northwind", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
         - { id: cvw, type: frame-window, skin: macos-light, title: cv-northwind.pdf, at: [80, 120, 300, 190] }
-        - { id: cvt, type: text, size: 24, weight: 700, color: "#111827", text: "CV", at: [104, 180, 250, 30] }
-        - { id: cvs, type: text, size: 18, color: "#374151", text: "Your experience, in this offer's terms", at: [104, 220, 250, 50] }
+        - { id: cvt, type: text, size: 24, weight: 700, color: ink, text: "CV", at: [104, 180, 250, 30] }
+        - { id: cvs, type: text, size: 18, color: dim, text: "Your experience, in this offer's terms", at: [104, 220, 250, 50] }
         - { id: cv, type: group, items: [cvw, cvt, cvs] }
         - { id: clw, type: frame-window, skin: macos-light, title: letter-northwind.pdf, at: [420, 120, 300, 190] }
-        - { id: clt, type: text, size: 24, weight: 700, color: "#111827", text: "Cover letter", at: [444, 180, 250, 30] }
-        - { id: cls, type: text, size: 18, color: "#374151", text: "Why it fits what you need", at: [444, 220, 250, 50] }
+        - { id: clt, type: text, size: 24, weight: 700, color: ink, text: "Cover letter", at: [444, 180, 250, 30] }
+        - { id: cls, type: text, size: 18, color: dim, text: "Why it fits what you need", at: [444, 220, 250, 50] }
         - { id: cl, type: group, items: [clw, clt, cls] }
         - { id: ok, type: sticker, text: "checkpoint ✓", at: [290, 340, 220, 56] }
       timeline:
