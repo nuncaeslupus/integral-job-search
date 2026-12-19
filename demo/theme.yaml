@@ -1,0 +1,19 @@
+# Imported by `reelspec brand import` from ijs.css; check it with a board.
+name: theme
+extends: default
+palette:
+  bg: '#f3eee3'
+  ink: '#1d2733'
+  accent: '#0f6e66'
+  panel: '#ebe4d6'
+  dim: '#6b6f76'
+brand:
+  lock:
+  - palette
+  - fonts
+  allow:
+  - bg
+  - transition
+  - pace
+  - layout
+  - motion
