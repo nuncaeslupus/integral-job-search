@@ -18,6 +18,8 @@
 
 **A candidate-centred job search that runs as a conversation in Claude Code, judging every offer in terms of what you actually need.**
 
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Promo video: an agent asks what rules a job out, reads three invented adverts and highlights the quoted evidence, ranks them with the reason cited from each advert, tailors a CV to one offer and rehearses the interview" width="820"></p>
+
 Job tools match skills against requirements and stop. This one carries a single
 dimension model (how social the office is, whether "remote" means remote,
 whether the schedule survives a school run) through every stage: the questions
@@ -68,8 +70,6 @@ $ uv run python -m integral.step0_open open
 Claude relays `say` to you verbatim. Every later step works the same way: the
 skill drives the conversation, and a script records the result and decides
 whether the step is done.
-
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Promo video: an agent asks what rules a job out, reads three invented adverts and highlights the quoted evidence, ranks them with the reason cited from each advert, tailors a CV to one offer and rehearses the interview" width="820"></p>
 
 Every stage reads the same dimension files. An excerpt of
 `dimensions/commute_burden.yaml`:
