@@ -1,106 +1,285 @@
+# README promo: what you say once goes into a profile that every step uses.
 version: 1
-title: integral-job-search in 30 seconds
+title: "integral-job-search: your whole job search, built around you"
 description: >-
-  integral-job-search: you state what you need (remote that is really remote, a schedule
-  that survives a school run, the commute), an advert's quoted evidence is judged per
-  dimension, offers are ranked, and a tailored CV and cover letter pass a checkpoint.
-preset: readme-gif
+  You talk about what you know and what you need, and it is kept in one profile. That profile
+  drives the search, the reading of each offer, the CV, the letter and the interview.
+preset: readme-mp4 # up to 60 s; readme-gif stops at 30
 theme: theme.yaml
-defaults: { transition: fade, pace: hold }
+defaults: { transition: fade, pace: hold, bg: { type: solid, colors: [bg] } }
 scenes:
-  # 1. What it is.
-  - dur: 4.5
-    title: { text: integral-job-search, sub: "A candidate-centred job search that runs as a conversation in Claude Code" }
-  # 2. Your dimensions, one by one.
-  - dur: 5
+  # The name in the centre, then up to make room for what it does.
+  - id: why
+    dur: 5.5
+    pace: hold
     canvas:
+      size: [800, 450]
       elements:
-        - { id: head, type: text, text: "What do you actually need?", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
-        - { id: b1, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 130, 580, 76] }
-        - { id: t1, type: text, text: "Remote that is really remote", size: 28, weight: 600, at: [140, 140, 520, 34] }
-        - { id: d1, type: text, font: code, size: 16, color: accent, text: "remote_arrangement", at: [140, 176, 520, 20] }
-        - { id: r1, type: group, items: [b1, t1, d1] }
-        - { id: b2, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 226, 580, 76] }
-        - { id: t2, type: text, text: "A schedule that survives a school run", size: 28, weight: 600, at: [140, 236, 520, 34] }
-        - { id: d2, type: text, font: code, size: 16, color: accent, text: "schedule_flexibility", at: [140, 272, 520, 20] }
-        - { id: r2, type: group, items: [b2, t2, d2] }
-        - { id: b3, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 322, 580, 76] }
-        - { id: t3, type: text, text: "A commute you can live with", size: 28, weight: 600, at: [140, 332, 520, 34] }
-        - { id: d3, type: text, font: code, size: 16, color: accent, text: "commute_burden", at: [140, 368, 520, 20] }
-        - { id: r3, type: group, items: [b3, t3, d3] }
+        - { id: logo, type: image, src: logo.svg, at: [360, 185, 80, 80] }
+        - { id: name, type: html, src: { html: '<div style="font:800 60px/80px Inter,sans-serif;letter-spacing:-1.2px;color:#1d2733;white-space:nowrap">integral-<span style="color:#0f6e66">job-search</span></div>' }, at: [169, 185, 573, 80] }
+        - { id: big, type: text, text: "Your whole job search,\nbuilt around you", font: heading, size: 34, weight: 700, align: center, at: [30, 236, 740, 96] }
       timeline:
-        - { at: 0, target: head, action: fade-in, dur: 0.4 }
-        - { at: 0.6, target: r1, action: slide-in, from: left, dur: 0.5 }
-        - { at: 1.9, target: r2, action: slide-in, from: left, dur: 0.5 }
-        - { at: 3.2, target: r3, action: slide-in, from: left, dur: 0.5 }
-  # 3. The advert: quoted evidence on the left, the verdict on the same row on the right.
-  - dur: 7
+        - { at: 0.1, target: logo, action: pop-in, dur: 0.5 }
+        - { at: 0.9, target: logo, action: animate, to: { at: [71, 185] }, dur: 0.5, ease: in-out }
+        - { at: 1.2, target: name, action: wipe-in, from: left, dur: 0.5, ease: in-out }
+        - { at: 2.1, target: logo, action: animate, to: { at: [71, 104] }, dur: 0.5, ease: in-out }
+        - { at: 2.1, target: name, action: animate, to: { at: [169, 104] }, dur: 0.5, ease: in-out }
+        - { at: 2.6, target: big, action: slide-in, from: bottom, by: 30, dur: 0.5 }
+
+  # The problem: every tool starts from zero.
+  - id: problem
+    dur: 5.8
+    pace: hold
     canvas:
+      size: [800, 450]
       elements:
-        - { id: ad, type: frame-browser, skin: chrome, url: jobs.example.com/acme-health/backend, title: Backend Developer, at: [30, 30, 470, 390] }
-        - { id: a0, type: text, size: 20, weight: 700, color: ink, text: "Backend Developer · Acme Health", at: [54, 130, 430, 26] }
-        - { id: q1, type: text, size: 18, color: ink, text: "“100% remote, from anywhere in Spain”", at: [54, 200, 430, 24] }
-        - { id: q2, type: text, size: 18, color: ink, text: "“Start any time between 8:00 and 10:00”", at: [54, 275, 430, 24] }
-        - { id: q3, type: text, size: 18, color: ink, text: "“Driving licence and own car required”", at: [54, 350, 430, 24] }
-        - { id: h1, type: highlight, kind: marker, target: q1, color: "#2f7d4f", pad: 4 }
-        - { id: h2, type: highlight, kind: marker, target: q2, color: "#2f7d4f", pad: 4 }
-        - { id: h3, type: highlight, kind: marker, target: q3, color: "#c2552f", pad: 4 }
-        - { id: v1, type: text, size: 22, weight: 700, color: "#2f7d4f", text: "✓ Really remote", at: [532, 198, 260, 28] }
-        - { id: v2, type: text, size: 22, weight: 700, color: "#2f7d4f", text: "✓ Fits a school run", at: [532, 273, 260, 28] }
-        - { id: v3, type: text, size: 22, weight: 700, color: "#c2552f", text: "✗ Needs a car", at: [532, 348, 260, 28] }
-        - { id: k1, type: text, font: code, size: 14, color: accent, text: "remote_arrangement", at: [532, 176, 260, 18] }
-        - { id: k2, type: text, font: code, size: 14, color: accent, text: "schedule_flexibility", at: [532, 251, 260, 18] }
-        - { id: k3, type: text, font: code, size: 14, color: accent, text: "commute_burden", at: [532, 326, 260, 18] }
+        - { id: head, type: html, src: { html: '<div style="width:800px;height:52px;display:flex;align-items:center;justify-content:center;gap:14px;font:800 29px Inter,sans-serif;color:#1d2733;white-space:nowrap"><svg width="44" height="44" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="13" r="13" fill="#d93a3a" stroke="none"/><path d="M7 7l12 12M19 7L7 19"/></svg><span>Without integral-job-search, tools forget you</span></div>' }, at: [0, 30, 800, 52] }
+        - { id: wrong, type: shape, kind: rect, radius: 14, fill: "#f8dcd8", stroke: "#d93a3a", stroke-width: 3, at: [66, 106, 668, 260] }
+        - { id: a0, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [90, 130, 196, 212] }
+        - { id: c0, type: icon, name: search, color: "#6b6f76", at: [160, 152, 56, 56] }
+        - { id: t0, type: text, text: "Job board", font: body, size: 22, weight: 700, align: center, color: "#1d2733", at: [90, 222, 196, 32] }
+        - { id: g0, type: group, items: [a0, c0, t0] }
+        - { id: b0, type: badge, text: "✗ asks you again", color: "#c0392b", at: [111, 280] }
+        - { id: a1, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [302, 130, 196, 212] }
+        - { id: c1, type: icon, name: file, color: "#6b6f76", at: [372, 152, 56, 56] }
+        - { id: t1, type: text, text: "CV builder", font: body, size: 22, weight: 700, align: center, color: "#1d2733", at: [302, 222, 196, 32] }
+        - { id: g1, type: group, items: [a1, c1, t1] }
+        - { id: b1, type: badge, text: "✗ asks you again", color: "#c0392b", at: [323, 280] }
+        - { id: a2, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [514, 130, 196, 212] }
+        - { id: c2, type: icon, name: mail, color: "#6b6f76", at: [584, 152, 56, 56] }
+        - { id: t2, type: text, text: "Letter tool", font: body, size: 22, weight: 700, align: center, color: "#1d2733", at: [514, 222, 196, 32] }
+        - { id: g2, type: group, items: [a2, c2, t2] }
+        - { id: b2, type: badge, text: "✗ asks you again", color: "#c0392b", at: [535, 280] }
       timeline:
-        - { at: 0.6, target: h1, action: fade-in, dur: 0.4 }
-        - { at: +0.2, target: k1, action: fade-in, dur: 0.3 }
-        - { at: +0, target: v1, action: pop-in, dur: 0.4 }
-        - { at: 2.6, target: h2, action: fade-in, dur: 0.4 }
-        - { at: +0.2, target: k2, action: fade-in, dur: 0.3 }
-        - { at: +0, target: v2, action: pop-in, dur: 0.4 }
-        - { at: 4.6, target: h3, action: fade-in, dur: 0.4 }
-        - { at: +0.2, target: k3, action: fade-in, dur: 0.3 }
-        - { at: +0, target: v3, action: pop-in, dur: 0.4 }
-  # 4. Offers ranked by what you need.
-  - dur: 4.5
+        - { at: 0.1, target: head, action: fade-in, dur: 0.4 }
+        - { at: 0.4, target: wrong, action: fade-in, dur: 0.3 }
+        - { at: 0.7, target: g0, action: fade-in, dur: 0.3 }
+        - { at: 1.0, target: g1, action: fade-in, dur: 0.3 }
+        - { at: 1.3, target: g2, action: fade-in, dur: 0.3 }
+        - { at: 2.2, target: b0, action: pop-in, dur: 0.3 }
+        - { at: 2.7, target: b1, action: pop-in, dur: 0.3 }
+        - { at: 3.2, target: b2, action: pop-in, dur: 0.3 }
+    overlays: [{ type: footnote, text: "Illustration" }]
+
+  # You say it once; the profile feeds the search, the offers, the CV and the letter.
+  - id: integral
+    dur: 43.4
+    pace: hold
     canvas:
+      size: [800, 450]
       elements:
-        - { id: head, type: text, text: "Offers ranked by what you need", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
-        - id: ch
-          type: chart
-          kind: bar
-          data: [86, 71, 54, 32]
-          labels: [Northwind, Globex, Initech, Acme Health]
-          highlight: 0
-          reveal: rise
-          start: 0.5
-          dur: 1.2
-          stagger: 0.25
-          at: [120, 130, 560, 270]
+        - { id: h0, type: html, src: { html: '<div style="width:800px;height:52px;display:flex;align-items:center;justify-content:center;gap:14px;font:800 34px Inter,sans-serif;color:#1d2733;white-space:nowrap"><svg width="44" height="44" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="13" r="13" fill="#2f9e62" stroke="none"/><path d="M6 13l5 5 9-10"/></svg><span>With integral-job-search, say it once</span></div>' }, at: [0, 20, 800, 52] }
+        - { id: pf, type: shape, kind: rect, fill: "#ffffff", radius: 16, stroke: accent, stroke-width: 3, at: [30, 96, 240, 324] }
+        - { id: pt, type: text, text: "Your profile", font: heading, size: 23, weight: 800, align: center, color: "accent", at: [30, 112, 240, 34] }
+        - { id: p0, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:200px;height:38px;border-radius:19px;background:#2b6cb0;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Python</div>' }, at: [50, 164, 200, 38] }
+        - { id: p1, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:200px;height:38px;border-radius:19px;background:#b8560f;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Home by 3 pm</div>' }, at: [50, 224, 200, 38] }
+        - { id: p2, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:200px;height:38px;border-radius:19px;background:#2f7d4f;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Remote work</div>' }, at: [50, 284, 200, 38] }
+        - { id: p3, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:200px;height:38px;border-radius:19px;background:#7a4fa3;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">I love teaching</div>' }, at: [50, 344, 200, 38] }
+        - { id: q, type: bubble, from: assistant, text: "What matters to you in a job?", at: [310, 104, 330, 50] }
+        - { id: s0, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:160px;height:46px;border-radius:23px;background:#2b6cb0;color:#fff;font-weight:600;font-size:18px;line-height:46px;text-align:center">I know Python</div>' }, at: [610, 172, 160, 46] }
+        - { id: s1, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:260px;height:46px;border-radius:23px;background:#b8560f;color:#fff;font-weight:600;font-size:18px;line-height:46px;text-align:center">I pick up my kids at 3 pm</div>' }, at: [510, 234, 260, 46] }
+        - { id: s2, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:266px;height:46px;border-radius:23px;background:#2f7d4f;color:#fff;font-weight:600;font-size:18px;line-height:46px;text-align:center">I want to work from home</div>' }, at: [504, 296, 266, 46] }
+        - { id: s3, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:236px;height:46px;border-radius:23px;background:#7a4fa3;color:#fff;font-weight:600;font-size:18px;line-height:46px;text-align:center">I love teaching people</div>' }, at: [534, 358, 236, 46] }
+        - { id: sb, type: shape, kind: rect, fill: "#ffffff", radius: 30, stroke: dim, stroke-width: 2, at: [310, 100, 460, 60] }
+        - { id: si, type: icon, name: search, color: dim, at: [328, 115, 30, 30] }
+        - { id: o0, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [310, 184, 460, 66] }
+        - { id: on0, type: text, text: "Python developer", font: body, size: 20, weight: 700, align: left, color: "ink", at: [332, 192, 420, 28] }
+        - { id: od0, type: text, text: "Remote", font: body, size: 16, weight: 500, align: left, color: "dim", at: [332, 219, 420, 24] }
+        - { id: og0, type: group, items: [o0, on0, od0] }
+        - { id: o1, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [310, 264, 460, 66] }
+        - { id: on1, type: text, text: "Data engineer", font: body, size: 20, weight: 700, align: left, color: "ink", at: [332, 272, 420, 28] }
+        - { id: od1, type: text, text: "Remote, short days", font: body, size: 16, weight: 500, align: left, color: "dim", at: [332, 299, 420, 24] }
+        - { id: og1, type: group, items: [o1, on1, od1] }
+        - { id: o2, type: shape, kind: rect, fill: "#ffffff", radius: 12, at: [310, 344, 460, 66] }
+        - { id: on2, type: text, text: "Python teacher", font: body, size: 20, weight: 700, align: left, color: "ink", at: [332, 352, 420, 28] }
+        - { id: od2, type: text, text: "Remote", font: body, size: 16, weight: 500, align: left, color: "dim", at: [332, 379, 420, 24] }
+        - { id: og2, type: group, items: [o2, on2, od2] }
+        - { id: of, type: shape, kind: rect, fill: "#ffffff", radius: 14, at: [310, 96, 460, 324] }
+        - { id: ot, type: text, text: "Python teacher", font: heading, size: 24, weight: 800, align: left, color: "ink", at: [334, 112, 410, 34] }
+        - { id: lm0, type: shape, kind: rect, radius: 8, fill: "#2b6cb0", at: [334, 164, 6, 38] }
+        - { id: l0, type: text, text: "“Three years with Python”", font: body, size: 20, weight: 600, align: left, color: "ink", at: [354, 169, 340, 30] }
+        - { id: m0, type: text, text: "✓", font: body, size: 28, weight: 800, align: center, color: "#2b6cb0", at: [706, 165, 40, 38] }
+        - { id: lm1, type: shape, kind: rect, radius: 8, fill: "#b8560f", at: [334, 224, 6, 38] }
+        - { id: l1, type: text, text: "“Finish at 2:30 pm”", font: body, size: 20, weight: 600, align: left, color: "ink", at: [354, 229, 340, 30] }
+        - { id: m1, type: text, text: "✓", font: body, size: 28, weight: 800, align: center, color: "#b8560f", at: [706, 225, 40, 38] }
+        - { id: lm2, type: shape, kind: rect, radius: 8, fill: "#2f7d4f", at: [334, 284, 6, 38] }
+        - { id: l2, type: text, text: "“100% remote”", font: body, size: 20, weight: 600, align: left, color: "ink", at: [354, 289, 340, 30] }
+        - { id: m2, type: text, text: "✓", font: body, size: 28, weight: 800, align: center, color: "#2f7d4f", at: [706, 285, 40, 38] }
+        - { id: lm3, type: shape, kind: rect, radius: 8, fill: "#7a4fa3", at: [334, 344, 6, 38] }
+        - { id: l3, type: text, text: "“You will teach beginners”", font: body, size: 20, weight: 600, align: left, color: "ink", at: [354, 349, 340, 30] }
+        - { id: m3, type: text, text: "✓", font: body, size: 28, weight: 800, align: center, color: "#7a4fa3", at: [706, 345, 40, 38] }
+        - { id: d0, type: shape, kind: rect, fill: "#ffffff", radius: 8, stroke: "#d6cfc0", stroke-width: 1, at: [310, 96, 222, 324] }
+        - { id: dt0, type: text, text: "CV", font: heading, size: 24, weight: 800, align: left, color: "ink", at: [328, 110, 186, 34] }
+        - { id: d1, type: shape, kind: rect, fill: "#ffffff", radius: 8, stroke: "#d6cfc0", stroke-width: 1, at: [548, 96, 222, 324] }
+        - { id: dt1, type: text, text: "Letter", font: heading, size: 24, weight: 800, align: left, color: "ink", at: [566, 110, 186, 34] }
+        - { id: w0, type: text, text: "Python developer,\nthree years", font: body, size: 19, weight: 700, align: left, color: "#2b6cb0", at: [328, 164, 196, 58] }
+        - { id: w1, type: text, text: "Used to\nremote teams", font: body, size: 19, weight: 700, align: left, color: "#2f7d4f", at: [328, 244, 196, 58] }
+        - { id: w2, type: text, text: "“I love teaching\npeople.”", font: body, size: 19, weight: 700, align: left, color: "#7a4fa3", at: [566, 164, 196, 58] }
+        - { id: w3, type: text, text: "“I can start early\nand finish by 3.”", font: body, size: 19, weight: 700, align: left, color: "#b8560f", at: [566, 244, 196, 58] }
+        - { id: wn, type: text, text: "Your own words", font: heading, size: 24, weight: 800, align: center, color: "accent", at: [310, 350, 460, 36] }
+        - { id: z0, type: shape, kind: rect, fill: accent, radius: 14, at: [500, 96, 220, 54] }
+        - { id: zt0, type: text, text: "Search", font: body, size: 22, weight: 800, align: center, color: "#ffffff", at: [500, 107, 220, 32] }
+        - { id: y0, type: connector, from: pf.right, to: z0.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
+        - { id: z1, type: shape, kind: rect, fill: accent, radius: 14, at: [500, 162, 220, 54] }
+        - { id: zt1, type: text, text: "Offers", font: body, size: 22, weight: 800, align: center, color: "#ffffff", at: [500, 173, 220, 32] }
+        - { id: y1, type: connector, from: pf.right, to: z1.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
+        - { id: z2, type: shape, kind: rect, fill: accent, radius: 14, at: [500, 228, 220, 54] }
+        - { id: zt2, type: text, text: "CV", font: body, size: 22, weight: 800, align: center, color: "#ffffff", at: [500, 239, 220, 32] }
+        - { id: y2, type: connector, from: pf.right, to: z2.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
+        - { id: z3, type: shape, kind: rect, fill: accent, radius: 14, at: [500, 294, 220, 54] }
+        - { id: zt3, type: text, text: "Letter", font: body, size: 22, weight: 800, align: center, color: "#ffffff", at: [500, 305, 220, 32] }
+        - { id: y3, type: connector, from: pf.right, to: z3.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
+        - { id: z4, type: shape, kind: rect, fill: accent, radius: 14, at: [500, 360, 220, 54] }
+        - { id: zt4, type: text, text: "Interview", font: body, size: 22, weight: 800, align: center, color: "#ffffff", at: [500, 371, 220, 32] }
+        - { id: y4, type: connector, from: pf.right, to: z4.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
+        - { id: v0, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:184px;height:38px;border-radius:19px;background:#2b6cb0;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Python</div>' }, at: [58, 164, 184, 38] }
+        - { id: v1, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:184px;height:38px;border-radius:19px;background:#2f7d4f;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Remote work</div>' }, at: [58, 284, 184, 38] }
+        - { id: veil, type: shape, kind: rect, fill: "#f3eee3ee", at: [0, 0, 800, 450] }
+        - { id: h1, type: text, text: "It searches for you", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h2, type: text, text: "It reads every offer", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h3, type: text, text: "It writes your CV and letter", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h4, type: text, text: "One profile, every step", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
       timeline:
-        - { at: 0, target: head, action: fade-in, dur: 0.4 }
-  # 5. CV and letter produced; the checkpoint says the step is done.
-  - dur: 5
+        - { at: 0.1, target: h0, action: fade-in, dur: 0.4 }
+        - { at: 0.8, target: pf, action: fade-in, dur: 0.4 }
+        - { at: 0.8, target: pt, action: fade-in, dur: 0.4 }
+        - { at: 1.4, target: q, action: pop-in, dur: 0.3 }
+        - { at: 2.4, target: s0, action: pop-in, dur: 0.3 }
+        - { at: 3.3, target: p0, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 4.3, target: s1, action: pop-in, dur: 0.3 }
+        - { at: 5.2, target: p1, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 6.2, target: s2, action: pop-in, dur: 0.3 }
+        - { at: 7.1, target: p2, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 8.1, target: s3, action: pop-in, dur: 0.3 }
+        - { at: 9.0, target: p3, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 10.6, target: q, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s0, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s1, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s2, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s3, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: h0, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 10.9, target: h1, action: pop-in, dur: 0.3 }
+        - { at: 12.2, target: h1, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 12.3, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 12.8, target: sb, action: fade-in, dur: 0.3 }
+        - { at: 12.8, target: si, action: fade-in, dur: 0.3 }
+        - { at: 13.2, target: v0, action: fade-in, dur: 0.1 }
+        - { at: 13.3, target: v0, action: animate, to: { at: [370, 111] }, dur: 0.7, ease: in-out }
+        - { at: 14.0, target: v1, action: fade-in, dur: 0.1 }
+        - { at: 14.1, target: v1, action: animate, to: { at: [564, 111] }, dur: 0.7, ease: in-out }
+        - { at: 15.2, target: og0, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 15.6, target: og1, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 16.0, target: og2, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 18.2, target: sb, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: si, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og0, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og2, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: v0, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: v1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: h1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 18.5, target: h2, action: pop-in, dur: 0.3 }
+        - { at: 19.8, target: h2, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 19.9, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 20.4, target: of, action: fade-in, dur: 0.3 }
+        - { at: 20.4, target: ot, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l0, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l1, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l2, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l3, action: fade-in, dur: 0.3 }
+        - { at: 21.8, target: p0, action: pulse, dur: 0.5 }
+        - { at: 22.0, target: lm0, action: fade-in, dur: 0.2 }
+        - { at: 22.2, target: m0, action: pop-in, dur: 0.3 }
+        - { at: 22.7, target: p1, action: pulse, dur: 0.5 }
+        - { at: 22.9, target: lm1, action: fade-in, dur: 0.2 }
+        - { at: 23.1, target: m1, action: pop-in, dur: 0.3 }
+        - { at: 23.6, target: p2, action: pulse, dur: 0.5 }
+        - { at: 23.8, target: lm2, action: fade-in, dur: 0.2 }
+        - { at: 24.0, target: m2, action: pop-in, dur: 0.3 }
+        - { at: 24.5, target: p3, action: pulse, dur: 0.5 }
+        - { at: 24.7, target: lm3, action: fade-in, dur: 0.2 }
+        - { at: 24.9, target: m3, action: pop-in, dur: 0.3 }
+        - { at: 26.8, target: of, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: ot, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: h2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 27.1, target: h3, action: pop-in, dur: 0.3 }
+        - { at: 28.4, target: h3, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 28.5, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 29.0, target: d0, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: dt0, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: d1, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: dt1, action: fade-in, dur: 0.3 }
+        - { at: 29.6, target: p0, action: pulse, dur: 0.5 }
+        - { at: 29.9, target: w0, action: fade-in, dur: 0.4 }
+        - { at: 30.8, target: p2, action: pulse, dur: 0.5 }
+        - { at: 31.1, target: w1, action: fade-in, dur: 0.4 }
+        - { at: 32.0, target: p3, action: pulse, dur: 0.5 }
+        - { at: 32.3, target: w2, action: fade-in, dur: 0.4 }
+        - { at: 33.2, target: p1, action: pulse, dur: 0.5 }
+        - { at: 33.5, target: w3, action: fade-in, dur: 0.4 }
+        - { at: 34.2, target: wn, action: fade-in, dur: 0.3 }
+        - { at: 35.9, target: d0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: d1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: dt0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: dt1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w2, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w3, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: wn, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: h3, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 36.2, target: h4, action: pop-in, dur: 0.3 }
+        - { at: 37.5, target: h4, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 37.6, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 38.2, target: y0, action: draw, dur: 0.4 }
+        - { at: 38.5, target: z0, action: fade-in, dur: 0.3 }
+        - { at: 38.5, target: zt0, action: fade-in, dur: 0.3 }
+        - { at: 38.7, target: y1, action: draw, dur: 0.4 }
+        - { at: 39.0, target: z1, action: fade-in, dur: 0.3 }
+        - { at: 39.0, target: zt1, action: fade-in, dur: 0.3 }
+        - { at: 39.2, target: y2, action: draw, dur: 0.4 }
+        - { at: 39.5, target: z2, action: fade-in, dur: 0.3 }
+        - { at: 39.5, target: zt2, action: fade-in, dur: 0.3 }
+        - { at: 39.7, target: y3, action: draw, dur: 0.4 }
+        - { at: 40.0, target: z3, action: fade-in, dur: 0.3 }
+        - { at: 40.0, target: zt3, action: fade-in, dur: 0.3 }
+        - { at: 40.2, target: y4, action: draw, dur: 0.4 }
+        - { at: 40.5, target: z4, action: fade-in, dur: 0.3 }
+        - { at: 40.5, target: zt4, action: fade-in, dur: 0.3 }
+
+  # How to get it.
+  - id: try
+    dur: 5
+    pace: hold
     canvas:
+      size: [800, 450]
       elements:
-        - { id: head, type: text, text: "Tailored to Northwind", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
-        - { id: cvw, type: frame-window, skin: macos-light, title: cv-northwind.pdf, at: [80, 120, 300, 190] }
-        - { id: cvt, type: text, size: 24, weight: 700, color: ink, text: "CV", at: [104, 180, 250, 30] }
-        - { id: cvs, type: text, size: 18, color: dim, text: "Your experience, in this offer's terms", at: [104, 220, 250, 50] }
-        - { id: cv, type: group, items: [cvw, cvt, cvs] }
-        - { id: clw, type: frame-window, skin: macos-light, title: letter-northwind.pdf, at: [420, 120, 300, 190] }
-        - { id: clt, type: text, size: 24, weight: 700, color: ink, text: "Cover letter", at: [444, 180, 250, 30] }
-        - { id: cls, type: text, size: 18, color: dim, text: "Why it fits what you need", at: [444, 220, 250, 50] }
-        - { id: cl, type: group, items: [clw, clt, cls] }
-        - { id: ok, type: sticker, text: "checkpoint ✓", at: [290, 340, 220, 56] }
+        - { id: logo, type: image, src: logo.svg, at: [71, 84, 80, 80] }
+        - { id: name, type: html, src: { html: '<div style="font:800 60px/80px Inter,sans-serif;letter-spacing:-1.2px;color:#1d2733;white-space:nowrap">integral-<span style="color:#0f6e66">job-search</span></div>' }, at: [169, 84, 573, 80] }
+        - { id: sub, type: text, text: "Clone it, cd in, run claude and talk", size: 20, align: center, at: [30, 184, 740, 30] }
+        - { id: pill, type: shape, kind: rect, radius: 27, fill: panel, at: [43, 230, 715, 54] }
+        - { id: cmd, type: text, font: code, size: 18, text: "git clone https://github.com/nuncaeslupus/integral-job-search", align: center, at: [43, 244, 715, 25] }
+        - { id: url, type: text, text: github.com/nuncaeslupus/integral-job-search, size: 20, align: center, at: [50, 310, 700, 30] }
       timeline:
-        - { at: 0, target: head, action: fade-in, dur: 0.4 }
-        - { at: 0.6, target: cv, action: pop-in, dur: 0.5 }
-        - { at: 1.6, target: cl, action: pop-in, dur: 0.5 }
-        - { at: 2.8, target: ok, action: stick, dur: 0.6 }
-  - dur: 4
-    outro:
-      text: integral-job-search
-      sub: "Clone it, cd in, run claude and talk"
-      cmd: git clone https://github.com/nuncaeslupus/integral-job-search
-      url: github.com/nuncaeslupus/integral-job-search
+        - { at: 0.1, target: logo, action: fade-in, dur: 0.4 }
+        - { at: 0.1, target: name, action: fade-in, dur: 0.4 }
+        - { at: 0.6, target: sub, action: fade-in, dur: 0.4 }
+        - { at: 0.9, target: pill, action: fade-in, dur: 0.4 }
+        - { at: 0.9, target: cmd, action: fade-in, dur: 0.4 }
+        - { at: 1.3, target: url, action: fade-in, dur: 0.4 }
