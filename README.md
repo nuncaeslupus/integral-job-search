@@ -18,7 +18,7 @@
 
 **A candidate-centred job search that runs as a conversation in Claude Code, judging every offer in terms of what you actually need.**
 
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Promo video: an agent asks what rules a job out, reads three invented adverts and highlights the quoted evidence, ranks them with the reason cited from each advert, tailors a CV to one offer and rehearses the interview" width="820"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/integral-job-search/demo/demo.gif" alt="Promo video: you say what you need (really remote, a schedule that survives a school run, a commute you can live with), an advert is checked against it with its own words quoted, offers are ranked, and a CV and letter are tailored to the best one" width="820"></p>
 
 Job tools match skills against requirements and stop. This one carries a single
 dimension model (how social the office is, whether "remote" means remote,

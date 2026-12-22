@@ -1,21 +1,32 @@
+# README promo: what you need, checked against the words of each advert.
 version: 1
-title: integral-job-search in 30 seconds
+title: "integral-job-search: a job that fits your life"
 description: >-
-  integral-job-search: you state what you need (remote that is really remote, a schedule
-  that survives a school run, the commute), an advert's quoted evidence is judged per
-  dimension, offers are ranked, and a tailored CV and cover letter pass a checkpoint.
+  You say what you need, an advert is checked against it with its own words quoted, offers are
+  ranked, and the CV and letter for the best one are ready.
 preset: readme-gif
 theme: theme.yaml
 defaults: { transition: fade, pace: hold }
 scenes:
-  # 1. What it is.
-  - dur: 4.5
-    title: { text: integral-job-search, sub: "A candidate-centred job search that runs as a conversation in Claude Code" }
-  # 2. Your dimensions, one by one.
-  - dur: 5
+  # Why: what it is for.
+  - id: why
+    dur: 4.4
     canvas:
       elements:
-        - { id: head, type: text, text: "What do you actually need?", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
+        - { id: logo, type: image, src: logo.svg, at: [169, 62, 52, 52] }
+        - { id: name, type: text, text: integral-job-search, font: heading, size: 36, weight: 800, at: [233, 62, 457, 52] }
+        - { id: big, type: text, text: "Find a job that fits your life", font: heading, size: 46, weight: 800, align: center, at: [30, 150, 740, 59] }
+        - { id: sub, type: text, text: "You say what you need. Every advert is checked\nagainst it, in its own words.", size: 23, weight: 500, align: center, color: "#5a5e65", at: [50, 239, 700, 72] }
+      timeline:
+        - { at: 0.1, target: logo, action: pop-in, dur: 0.4 }
+        - { at: 0.3, target: name, action: fade-in, dur: 0.4 }
+        - { at: 0.7, target: big, action: slide-in, from: bottom, by: 40, dur: 0.5 }
+        - { at: 1.3, target: sub, action: fade-in, dur: 0.5 }
+  # 2. Your dimensions, one by one.
+  - dur: 4.9
+    canvas:
+      elements:
+        - { id: head, type: text, text: "You say what you need", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
         - { id: b1, type: shape, kind: rect, fill: panel, radius: 14, at: [110, 130, 580, 76] }
         - { id: t1, type: text, text: "Remote that is really remote", size: 28, weight: 600, at: [140, 140, 520, 34] }
         - { id: d1, type: text, font: code, size: 16, color: accent, text: "remote_arrangement", at: [140, 176, 520, 20] }
@@ -34,7 +45,7 @@ scenes:
         - { at: 1.9, target: r2, action: slide-in, from: left, dur: 0.5 }
         - { at: 3.2, target: r3, action: slide-in, from: left, dur: 0.5 }
   # 3. The advert: quoted evidence on the left, the verdict on the same row on the right.
-  - dur: 7
+  - dur: 6.8
     canvas:
       elements:
         - { id: ad, type: frame-browser, skin: chrome, url: jobs.example.com/acme-health/backend, title: Backend Developer, at: [30, 30, 470, 390] }
@@ -62,7 +73,7 @@ scenes:
         - { at: +0.2, target: k3, action: fade-in, dur: 0.3 }
         - { at: +0, target: v3, action: pop-in, dur: 0.4 }
   # 4. Offers ranked by what you need.
-  - dur: 4.5
+  - dur: 4.3
     canvas:
       elements:
         - { id: head, type: text, text: "Offers ranked by what you need", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
@@ -80,7 +91,7 @@ scenes:
       timeline:
         - { at: 0, target: head, action: fade-in, dur: 0.4 }
   # 5. CV and letter produced; the checkpoint says the step is done.
-  - dur: 5
+  - dur: 4.6
     canvas:
       elements:
         - { id: head, type: text, text: "Tailored to Northwind", font: heading, size: 34, weight: 700, align: center, at: [0, 50, 800, 46] }
@@ -98,7 +109,7 @@ scenes:
         - { at: 0.6, target: cv, action: pop-in, dur: 0.5 }
         - { at: 1.6, target: cl, action: pop-in, dur: 0.5 }
         - { at: 2.8, target: ok, action: stick, dur: 0.6 }
-  - dur: 4
+  - dur: 4.6
     outro:
       text: integral-job-search
       sub: "Clone it, cd in, run claude and talk"
