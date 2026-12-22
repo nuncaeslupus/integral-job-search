@@ -69,10 +69,6 @@ scenes:
       size: [800, 450]
       elements:
         - { id: h0, type: html, src: { html: '<div style="width:800px;height:52px;display:flex;align-items:center;justify-content:center;gap:14px;font:800 34px Inter,sans-serif;color:#1d2733;white-space:nowrap"><svg width="44" height="44" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="13" r="13" fill="#2f9e62" stroke="none"/><path d="M6 13l5 5 9-10"/></svg><span>With integral-job-search, say it once</span></div>' }, at: [0, 20, 800, 52] }
-        - { id: h1, type: text, text: "It searches with your profile", font: heading, size: 34, weight: 800, align: center, color: "ink", at: [0, 22, 800, 48] }
-        - { id: h2, type: text, text: "It reads every offer for you", font: heading, size: 34, weight: 800, align: center, color: "ink", at: [0, 22, 800, 48] }
-        - { id: h3, type: text, text: "It writes your CV and letter", font: heading, size: 34, weight: 800, align: center, color: "ink", at: [0, 22, 800, 48] }
-        - { id: h4, type: text, text: "One profile, used in every step", font: heading, size: 34, weight: 800, align: center, color: "ink", at: [0, 22, 800, 48] }
         - { id: pf, type: shape, kind: rect, fill: "#ffffff", radius: 16, stroke: accent, stroke-width: 3, at: [30, 96, 240, 324] }
         - { id: pt, type: text, text: "Your profile", font: heading, size: 23, weight: 800, align: center, color: "accent", at: [30, 112, 240, 34] }
         - { id: p0, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:200px;height:38px;border-radius:19px;background:#2b6cb0;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Python</div>' }, at: [50, 164, 200, 38] }
@@ -138,117 +134,134 @@ scenes:
         - { id: y4, type: connector, from: pf.right, to: z4.left, route: curve, arrow: end, stroke: accent, stroke-width: 3 }
         - { id: v0, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:184px;height:38px;border-radius:19px;background:#2b6cb0;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Python</div>' }, at: [58, 164, 184, 38] }
         - { id: v1, type: html, src: { html: '<div style="font-family:Inter,sans-serif;width:184px;height:38px;border-radius:19px;background:#2f7d4f;color:#fff;font-weight:700;font-size:18px;line-height:38px;text-align:center">Remote work</div>' }, at: [58, 284, 184, 38] }
+        - { id: veil, type: shape, kind: rect, fill: "#f3eee3ee", at: [0, 0, 800, 450] }
+        - { id: h1, type: text, text: "It searches for you", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h2, type: text, text: "It reads every offer", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h3, type: text, text: "It writes your CV and letter", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
+        - { id: h4, type: text, text: "One profile, every step", font: heading, size: 44, weight: 800, align: center, color: "ink", at: [0, 196, 800, 60] }
       timeline:
         - { at: 0.1, target: h0, action: fade-in, dur: 0.4 }
         - { at: 0.8, target: pf, action: fade-in, dur: 0.4 }
         - { at: 0.8, target: pt, action: fade-in, dur: 0.4 }
         - { at: 1.4, target: q, action: pop-in, dur: 0.3 }
-        - { at: 2.8, target: s0, action: pop-in, dur: 0.3 }
-        - { at: 3.9, target: p0, action: slide-in, from: right, by: 220, dur: 0.6 }
-        - { at: 5.2, target: s1, action: pop-in, dur: 0.3 }
-        - { at: 6.3, target: p1, action: slide-in, from: right, by: 220, dur: 0.6 }
-        - { at: 7.6, target: s2, action: pop-in, dur: 0.3 }
-        - { at: 8.7, target: p2, action: slide-in, from: right, by: 220, dur: 0.6 }
-        - { at: 10.0, target: s3, action: pop-in, dur: 0.3 }
-        - { at: 11.1, target: p3, action: slide-in, from: right, by: 220, dur: 0.6 }
-        - { at: 12.9, target: h0, action: fade-out, dur: 0.2 }
-        - { at: 12.9, target: q, action: fade-out, dur: 0.2 }
-        - { at: 12.9, target: s0, action: fade-out, dur: 0.2 }
-        - { at: 12.9, target: s1, action: fade-out, dur: 0.2 }
-        - { at: 12.9, target: s2, action: fade-out, dur: 0.2 }
-        - { at: 12.9, target: s3, action: fade-out, dur: 0.2 }
-        - { at: 13.2, target: h1, action: fade-in, dur: 0.3 }
-        - { at: 13.4, target: sb, action: fade-in, dur: 0.3 }
-        - { at: 13.4, target: si, action: fade-in, dur: 0.3 }
-        - { at: 14.2, target: v0, action: fade-in, dur: 0.1 }
-        - { at: 14.3, target: v0, action: animate, to: { at: [370, 111] }, dur: 0.7, ease: in-out }
-        - { at: 15.0, target: v1, action: fade-in, dur: 0.1 }
-        - { at: 15.1, target: v1, action: animate, to: { at: [564, 111] }, dur: 0.7, ease: in-out }
-        - { at: 16.2, target: og0, action: slide-in, from: bottom, by: 30, dur: 0.4 }
-        - { at: 16.7, target: og1, action: slide-in, from: bottom, by: 30, dur: 0.4 }
-        - { at: 17.2, target: og2, action: slide-in, from: bottom, by: 30, dur: 0.4 }
-        - { at: 20.3, target: h1, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: sb, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: si, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: og0, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: og1, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: og2, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: v0, action: fade-out, dur: 0.2 }
-        - { at: 20.3, target: v1, action: fade-out, dur: 0.2 }
-        - { at: 20.6, target: h2, action: fade-in, dur: 0.3 }
-        - { at: 20.9, target: of, action: fade-in, dur: 0.3 }
-        - { at: 20.9, target: ot, action: fade-in, dur: 0.3 }
-        - { at: 21.3, target: l0, action: fade-in, dur: 0.3 }
-        - { at: 21.3, target: l1, action: fade-in, dur: 0.3 }
-        - { at: 21.3, target: l2, action: fade-in, dur: 0.3 }
-        - { at: 21.3, target: l3, action: fade-in, dur: 0.3 }
-        - { at: 22.4, target: p0, action: pulse, dur: 0.5 }
-        - { at: 22.6, target: lm0, action: fade-in, dur: 0.2 }
-        - { at: 22.8, target: m0, action: pop-in, dur: 0.3 }
-        - { at: 23.5, target: p1, action: pulse, dur: 0.5 }
-        - { at: 23.7, target: lm1, action: fade-in, dur: 0.2 }
-        - { at: 23.9, target: m1, action: pop-in, dur: 0.3 }
-        - { at: 24.6, target: p2, action: pulse, dur: 0.5 }
-        - { at: 24.8, target: lm2, action: fade-in, dur: 0.2 }
-        - { at: 25.0, target: m2, action: pop-in, dur: 0.3 }
-        - { at: 25.7, target: p3, action: pulse, dur: 0.5 }
-        - { at: 25.9, target: lm3, action: fade-in, dur: 0.2 }
-        - { at: 26.1, target: m3, action: pop-in, dur: 0.3 }
-        - { at: 28.3, target: h2, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: of, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: ot, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: l0, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: lm0, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: m0, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: l1, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: lm1, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: m1, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: l2, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: lm2, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: m2, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: l3, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: lm3, action: fade-out, dur: 0.2 }
-        - { at: 28.3, target: m3, action: fade-out, dur: 0.2 }
-        - { at: 28.6, target: h3, action: fade-in, dur: 0.3 }
-        - { at: 28.9, target: d0, action: fade-in, dur: 0.3 }
-        - { at: 28.9, target: dt0, action: fade-in, dur: 0.3 }
-        - { at: 28.9, target: d1, action: fade-in, dur: 0.3 }
-        - { at: 28.9, target: dt1, action: fade-in, dur: 0.3 }
-        - { at: 29.8, target: p0, action: pulse, dur: 0.5 }
-        - { at: 30.1, target: w0, action: fade-in, dur: 0.4 }
-        - { at: 31.3, target: p2, action: pulse, dur: 0.5 }
-        - { at: 31.6, target: w1, action: fade-in, dur: 0.4 }
-        - { at: 32.8, target: p3, action: pulse, dur: 0.5 }
-        - { at: 33.1, target: w2, action: fade-in, dur: 0.4 }
-        - { at: 34.3, target: p1, action: pulse, dur: 0.5 }
-        - { at: 34.6, target: w3, action: fade-in, dur: 0.4 }
-        - { at: 35.4, target: wn, action: fade-in, dur: 0.3 }
-        - { at: 36.9, target: d0, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: d1, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: dt0, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: dt1, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: w0, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: w1, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: w2, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: w3, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: wn, action: fade-out, dur: 0.2 }
-        - { at: 36.9, target: h3, action: fade-out, dur: 0.2 }
-        - { at: 37.2, target: h4, action: fade-in, dur: 0.3 }
-        - { at: 37.7, target: y0, action: draw, dur: 0.4 }
-        - { at: 38.0, target: z0, action: fade-in, dur: 0.3 }
-        - { at: 38.0, target: zt0, action: fade-in, dur: 0.3 }
-        - { at: 38.3, target: y1, action: draw, dur: 0.4 }
-        - { at: 38.6, target: z1, action: fade-in, dur: 0.3 }
-        - { at: 38.6, target: zt1, action: fade-in, dur: 0.3 }
-        - { at: 38.9, target: y2, action: draw, dur: 0.4 }
-        - { at: 39.2, target: z2, action: fade-in, dur: 0.3 }
-        - { at: 39.2, target: zt2, action: fade-in, dur: 0.3 }
-        - { at: 39.5, target: y3, action: draw, dur: 0.4 }
-        - { at: 39.8, target: z3, action: fade-in, dur: 0.3 }
-        - { at: 39.8, target: zt3, action: fade-in, dur: 0.3 }
-        - { at: 40.1, target: y4, action: draw, dur: 0.4 }
-        - { at: 40.4, target: z4, action: fade-in, dur: 0.3 }
-        - { at: 40.4, target: zt4, action: fade-in, dur: 0.3 }
+        - { at: 2.4, target: s0, action: pop-in, dur: 0.3 }
+        - { at: 3.3, target: p0, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 4.3, target: s1, action: pop-in, dur: 0.3 }
+        - { at: 5.2, target: p1, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 6.2, target: s2, action: pop-in, dur: 0.3 }
+        - { at: 7.1, target: p2, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 8.1, target: s3, action: pop-in, dur: 0.3 }
+        - { at: 9.0, target: p3, action: slide-in, from: right, by: 220, dur: 0.6 }
+        - { at: 10.6, target: q, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s0, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s1, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s2, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: s3, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: h0, action: fade-out, dur: 0.2 }
+        - { at: 10.6, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 10.9, target: h1, action: pop-in, dur: 0.3 }
+        - { at: 12.2, target: h1, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 12.3, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 12.8, target: sb, action: fade-in, dur: 0.3 }
+        - { at: 12.8, target: si, action: fade-in, dur: 0.3 }
+        - { at: 13.2, target: v0, action: fade-in, dur: 0.1 }
+        - { at: 13.3, target: v0, action: animate, to: { at: [370, 111] }, dur: 0.7, ease: in-out }
+        - { at: 14.0, target: v1, action: fade-in, dur: 0.1 }
+        - { at: 14.1, target: v1, action: animate, to: { at: [564, 111] }, dur: 0.7, ease: in-out }
+        - { at: 15.2, target: og0, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 15.6, target: og1, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 16.0, target: og2, action: slide-in, from: bottom, by: 30, dur: 0.4 }
+        - { at: 18.2, target: sb, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: si, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og0, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: og2, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: v0, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: v1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: h1, action: fade-out, dur: 0.2 }
+        - { at: 18.2, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 18.5, target: h2, action: pop-in, dur: 0.3 }
+        - { at: 19.8, target: h2, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 19.9, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 20.4, target: of, action: fade-in, dur: 0.3 }
+        - { at: 20.4, target: ot, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l0, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l1, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l2, action: fade-in, dur: 0.3 }
+        - { at: 20.7, target: l3, action: fade-in, dur: 0.3 }
+        - { at: 21.8, target: p0, action: pulse, dur: 0.5 }
+        - { at: 22.0, target: lm0, action: fade-in, dur: 0.2 }
+        - { at: 22.2, target: m0, action: pop-in, dur: 0.3 }
+        - { at: 22.7, target: p1, action: pulse, dur: 0.5 }
+        - { at: 22.9, target: lm1, action: fade-in, dur: 0.2 }
+        - { at: 23.1, target: m1, action: pop-in, dur: 0.3 }
+        - { at: 23.6, target: p2, action: pulse, dur: 0.5 }
+        - { at: 23.8, target: lm2, action: fade-in, dur: 0.2 }
+        - { at: 24.0, target: m2, action: pop-in, dur: 0.3 }
+        - { at: 24.5, target: p3, action: pulse, dur: 0.5 }
+        - { at: 24.7, target: lm3, action: fade-in, dur: 0.2 }
+        - { at: 24.9, target: m3, action: pop-in, dur: 0.3 }
+        - { at: 26.8, target: of, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: ot, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m0, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m1, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: l3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: lm3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: m3, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: h2, action: fade-out, dur: 0.2 }
+        - { at: 26.8, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 27.1, target: h3, action: pop-in, dur: 0.3 }
+        - { at: 28.4, target: h3, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 28.5, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 29.0, target: d0, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: dt0, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: d1, action: fade-in, dur: 0.3 }
+        - { at: 29.0, target: dt1, action: fade-in, dur: 0.3 }
+        - { at: 29.6, target: p0, action: pulse, dur: 0.5 }
+        - { at: 29.9, target: w0, action: fade-in, dur: 0.4 }
+        - { at: 30.8, target: p2, action: pulse, dur: 0.5 }
+        - { at: 31.1, target: w1, action: fade-in, dur: 0.4 }
+        - { at: 32.0, target: p3, action: pulse, dur: 0.5 }
+        - { at: 32.3, target: w2, action: fade-in, dur: 0.4 }
+        - { at: 33.2, target: p1, action: pulse, dur: 0.5 }
+        - { at: 33.5, target: w3, action: fade-in, dur: 0.4 }
+        - { at: 34.2, target: wn, action: fade-in, dur: 0.3 }
+        - { at: 35.9, target: d0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: d1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: dt0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: dt1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w0, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w1, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w2, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: w3, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: wn, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: h3, action: fade-out, dur: 0.2 }
+        - { at: 35.9, target: veil, action: fade-in, dur: 0.3 }
+        - { at: 36.2, target: h4, action: pop-in, dur: 0.3 }
+        - { at: 37.5, target: h4, action: animate, to: { at: [0, 16], scale: 0.8 }, dur: 0.5, ease: in-out }
+        - { at: 37.6, target: veil, action: fade-out, dur: 0.4 }
+        - { at: 38.2, target: y0, action: draw, dur: 0.4 }
+        - { at: 38.5, target: z0, action: fade-in, dur: 0.3 }
+        - { at: 38.5, target: zt0, action: fade-in, dur: 0.3 }
+        - { at: 38.7, target: y1, action: draw, dur: 0.4 }
+        - { at: 39.0, target: z1, action: fade-in, dur: 0.3 }
+        - { at: 39.0, target: zt1, action: fade-in, dur: 0.3 }
+        - { at: 39.2, target: y2, action: draw, dur: 0.4 }
+        - { at: 39.5, target: z2, action: fade-in, dur: 0.3 }
+        - { at: 39.5, target: zt2, action: fade-in, dur: 0.3 }
+        - { at: 39.7, target: y3, action: draw, dur: 0.4 }
+        - { at: 40.0, target: z3, action: fade-in, dur: 0.3 }
+        - { at: 40.0, target: zt3, action: fade-in, dur: 0.3 }
+        - { at: 40.2, target: y4, action: draw, dur: 0.4 }
+        - { at: 40.5, target: z4, action: fade-in, dur: 0.3 }
+        - { at: 40.5, target: zt4, action: fade-in, dur: 0.3 }
 
   # How to get it.
   - id: try
