@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from integral.identity import ProfileStore, create_profile
 from integral.profile import EvidenceLog
 from integral.test_mode import NoteLedger, NoteRow, SessionRow, TallyRow, ledger_path
@@ -148,3 +150,15 @@ def test_a_note_is_held_back_when_a_profile_cannot_be_read(tmp_path: Path) -> No
     (tmp_path / "nuria" / "identity.json").write_text("{", encoding="utf-8")
     result = _run(tmp_path, "--seed", "1")
     assert "note 1: held back" in result.stdout
+
+
+@pytest.mark.parametrize("identity", [None, "{"])
+def test_a_profile_directory_that_cannot_be_read_holds_notes_back(
+    tmp_path: Path, identity: str | None
+) -> None:
+    create_profile(tmp_path, "Nuria Puig", handle="nuria")
+    (tmp_path / "ada").mkdir()
+    if identity is not None:
+        (tmp_path / "ada" / "identity.json").write_text(identity, encoding="utf-8")
+    line = _seed(tmp_path, "the step repeats a question")
+    assert "held back" in line and "not checked" in line

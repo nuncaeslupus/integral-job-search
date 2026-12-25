@@ -744,8 +744,9 @@ def held_back(text: str, profiles_root: Path) -> str | None:
     """
     vocabulary = process_vocabulary()
     known = {identity.handle for identity in list_identities(profiles_root, include_fiction=True)}
-    logs = Path(profiles_root).glob("*/profile/evidence.jsonl")
-    if any(log.parents[1].name not in known for log in logs):
+    root = Path(profiles_root)
+    entries = root.iterdir() if root.is_dir() else iter(())
+    if any(not e.name.startswith(".") and e.name not in known for e in entries):
         return "a profile could not be read, so the note was not checked"
     for identity in list_identities(profiles_root):
         try:

@@ -143,7 +143,7 @@ fourth — distribution — was the remaining scope of T29.
    `docs/distribution.md`, which answers process spec §11.5 in full: install by
    `git clone`, dependencies installed by the tool itself on first run,
    `profiles/` resolved from `$INTEGRAL_HOME` and refused anywhere inside a git
-   work tree, job-site connectors in a separate repository, and a contribution
+   work tree, job-site connectors in this repository under `connectors/`, and a contribution
    flow the candidate may decline without consequence.
 
 5. **What is the tool called?**
