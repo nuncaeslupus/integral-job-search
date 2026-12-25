@@ -1043,6 +1043,8 @@ REPO_MATCHER_CASES_CLOSED_BY_T151 = (
 #: `integral.robots`, and these three rows left the tuple below.** See
 #: `wildcard_region_spelling_readings_diverge` for both readings by name.
 #:
+#: `a_byte_order_mark_does_not_disable_the_file` left with #1099.
+#:
 #: Not this task's gate, and not folded into one. `repo_matcher_verdicts_against_
 #: the_rfc == 0` is T151's committed contract over the independent table and it
 #: still holds; this is the second number, reported beside it, because a metric
@@ -1050,7 +1052,6 @@ REPO_MATCHER_CASES_CLOSED_BY_T151 = (
 #: failures and the fix for the first is to measure, not to relabel.
 REPO_MATCHER_REGRESSION_DISAGREEMENTS: tuple[str, ...] = (
     "rules_under_an_empty_user_agent_line_are_not_dropped",
-    "a_byte_order_mark_does_not_disable_the_file",
     "a_fragment_marker_is_data_not_a_delimiter",
     "a_mixed_spelling_rule_matches_no_offered_spelling",
 )
