@@ -353,14 +353,25 @@
       }
     },
     "stack_none_named": {
-      "en": "The advert names no technology.",
+      "en": "The advert names no technology I recognise.",
       "es": {
-        "text": "El anuncio no nombra tecnologías.",
-        "of": "067e2fee311cafe37b52842ed0e1556b3ccf7c8de69a09d884c445e3c1c2190f"
+        "text": "El anuncio no nombra ninguna tecnología que yo reconozca.",
+        "of": "9d3344535290c7f5e44687bf6f55a6a25a35ec64490e53b113ddf7e772e5d535"
       },
       "ca": {
-        "text": "L'anunci no esmenta cap tecnologia.",
-        "of": "067e2fee311cafe37b52842ed0e1556b3ccf7c8de69a09d884c445e3c1c2190f"
+        "text": "L'anunci no esmenta cap tecnologia que jo reconegui.",
+        "of": "9d3344535290c7f5e44687bf6f55a6a25a35ec64490e53b113ddf7e772e5d535"
+      }
+    },
+    "stack_only_optional": {
+      "en": "The advert names technologies only as a bonus, and your CV does not record them.",
+      "es": {
+        "text": "El anuncio solo nombra tecnologías como un extra, y tu CV no las recoge.",
+        "of": "67df68f82adf8eb52e1e7e3a90bbc7765e9db91623c9da48a80d93b26eca2784"
+      },
+      "ca": {
+        "text": "L'anunci només esmenta tecnologies com un extra, i el teu CV no les recull.",
+        "of": "67df68f82adf8eb52e1e7e3a90bbc7765e9db91623c9da48a80d93b26eca2784"
       }
     },
     "stack_not_assessed": {

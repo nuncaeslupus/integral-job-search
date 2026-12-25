@@ -130,6 +130,67 @@ VOCABULARY: dict[str, tuple[_Name, ...]] = {
 _GO_VERB_NEXT = re.compile(r"\s+(?:to|ahead|live|further|beyond)\b", re.IGNORECASE)
 _SENTENCE_END = ".!?:"
 
+# `React`, `Spark` and `Swift` are also capitalised verbs and adjectives when
+# they open a sentence or a bullet. They are not a technology there when the next
+# word is one that only the ordinary word takes.
+_ORDINARY_WORD_NEXT: dict[str, re.Pattern[str]] = {
+    "react": re.compile(
+        r"\s+(?:to|fast|calmly|quickly|swiftly|promptly|rapidly|effectively|efficiently|"
+        r"appropriately|immediately|positively|accordingly)\b",
+        re.IGNORECASE,
+    ),
+    "spark": re.compile(
+        r"\s+(?:new|fresh|ideas?|innovation|creativity|curiosity|conversations?|joy|change|interest)\b",
+        re.IGNORECASE,
+    ),
+    "swift": re.compile(
+        r"\s+(?:resolution|response|action|decisions?|handling|turnaround)\b", re.IGNORECASE
+    ),
+}
+_BULLET = re.compile(r"[ \t]*(?:[-*•·‣]|\d+[.)])[ \t]*")
+# `Rust-free` and `flask of coffee` name no technology, wherever they stand.
+_NOT_THE_TECHNOLOGY_NEXT: dict[str, re.Pattern[str]] = {
+    "flask": re.compile(r"\s+of\b", re.IGNORECASE),
+}
+_FREE_SUFFIX = re.compile(r"-free\b", re.IGNORECASE)
+
+# An advert denying a technology ("No Java experience needed") does not name it.
+_DENIED_BEFORE = re.compile(
+    r"\b(?:no\s+(?:prior\s+|previous\s+)?experience\s+(?:in|with|of)|no\s+need\s+(?:for|to\s+know)|"
+    r"(?:migrat\w+|moving|moved|transitioning)\s+away\s+from|"
+    r"no\s+(?:se\s+requiere|es\s+necesari[oa]|hace\s+falta|cal)(?:\s+(?:saber|conocer))?)\s+$",
+    re.IGNORECASE,
+)
+# A bare "no X" denies X only when nothing else follows it in the clause: "no
+# Java experience needed", not "no Java beginners".
+_NO_BEFORE = re.compile(r"\bno\s+(?:(?:prior|previous)\s+)?$", re.IGNORECASE)
+_NO_AFTER = re.compile(
+    r"(?:\s+(?:experience|knowledge))?(?:\s+(?:is\s+)?(?:needed|required|necessary))?"
+    r"(?:\s+here)?\s*(?:[.,;!?)\n]|$)",
+    re.IGNORECASE,
+)
+_DENIED_AFTER = re.compile(
+    r"(?:\s+(?:experience|knowledge|skills))?\s+(?:(?:is|are)\s+not\s+(?:needed|required|necessary)|"
+    r"not\s+(?:needed|required)|no\s+es\s+necesari[oa]|no\s+se\s+requiere)\b",
+    re.IGNORECASE,
+)
+
+# A technology mentioned only as a bonus is no demand. A sentence that also says
+# something is required is read as a demand.
+_OPTIONAL = re.compile(
+    r"\b(?:(?:is|are|would\s+be|considered)\s+(?:a\s+)?(?:big\s+|strong\s+)?(?:plus|bonus)(?![-\w])|"
+    r"a\s+plus(?![-\w])|nice[\s-]to[\s-]have|"
+    r"(?:is|are)\s+optional|valorable|se\s+valora(?:rá|ra)?|"
+    r"es\s+un\s+plus|serà\s+un\s+plus|es\s+valorarà)",
+    re.IGNORECASE,
+)
+_REQUIRED = re.compile(
+    r"\b(?:must|required|requirement|essential|need(?:ed|s)?|imprescindible|requisit[eo]|requerid[oa]|cal)\b",
+    re.IGNORECASE,
+)
+_CLAUSE_BREAK = re.compile(r"[;\n]|[.!?](?=\s|$)|,|\bbut\b|\bpero\b|\bperò\b", re.IGNORECASE)
+_LINE_BREAK = re.compile(r"[;\n]|[.!?](?=\s|$)")
+
 
 def _compile(name: str, exact: bool) -> re.Pattern[str]:
     """R2's boundaries: a word character at the name's edge may not continue it.
@@ -169,19 +230,78 @@ def _is_go_the_verb(text: str, match: re.Match[str], *, label: bool) -> bool:
     return rest.startswith("-") or _GO_VERB_NEXT.match(rest) is not None
 
 
-def named(text: str, *, label: bool = False) -> dict[str, str]:
+def _opens_a_line(text: str, start: int) -> bool:
+    line = text[:start].rsplit("\n", 1)[-1]
+    return _BULLET.fullmatch(line) is not None or _opens_a_sentence(text, start)
+
+
+def _is_an_ordinary_word(text: str, match: re.Match[str], technology: str, *, label: bool) -> bool:
+    rest = text[match.end() :]
+    if _FREE_SUFFIX.match(rest):
+        return True
+    after = _NOT_THE_TECHNOLOGY_NEXT.get(technology)
+    if after is not None and after.match(rest):
+        return True
+    verb = _ORDINARY_WORD_NEXT.get(technology)
+    return (
+        verb is not None
+        and not label
+        and match.group(0)[1:].islower()
+        and verb.match(rest) is not None
+        and _opens_a_line(text, match.start())
+    )
+
+
+def _is_denied(text: str, match: re.Match[str]) -> bool:
+    before = text[max(0, match.start() - 60) : match.start()]
+    return (
+        _DENIED_BEFORE.search(before) is not None
+        or _DENIED_AFTER.match(text, match.end()) is not None
+        or (
+            _NO_BEFORE.search(before) is not None and _NO_AFTER.match(text, match.end()) is not None
+        )
+    )
+
+
+def _span_of(pieces: re.Pattern[str], text: str, start: int, end: int) -> str:
+    left = max((m.end() for m in pieces.finditer(text, 0, start)), default=0)
+    tail = pieces.search(text, end)
+    return text[left : tail.start() if tail else len(text)]
+
+
+def _is_only_a_bonus(text: str, match: re.Match[str]) -> bool:
+    line = _span_of(_LINE_BREAK, text, match.start(), match.end())
+    head, colon, _ = line.partition(":")
+    if colon and (_OPTIONAL.search(head) or head.strip(" \t-*•#").casefold() == "optional"):
+        return True
+    clause = _span_of(_CLAUSE_BREAK, text, match.start(), match.end())
+    return _OPTIONAL.search(clause) is not None and _REQUIRED.search(clause) is None
+
+
+def named(
+    text: str, *, label: bool = False, advert: bool = False, demanded: bool = False
+) -> dict[str, str]:
     """Every technology `text` names (R1-R4), with the first span that named it.
 
     `label=True` reads a skill name (R6) or an offer title (R5): a label is not
     a sentence, so R4's sentence-start clause does not apply and a skill or a
     title called `Go Developer` names go. The hyphen and next-word clauses
     still do — a skill called `Go-to-market` is not Go.
+
+    `advert=True` leaves out a technology the text denies; `demanded=True` also
+    leaves out one it only offers as a bonus.
     """
     found: dict[str, str] = {}
     for technology, patterns in _PATTERNS.items():
         for pattern, is_go in patterns:
             for match in pattern.finditer(text):
                 if is_go and _is_go_the_verb(text, match, label=label):
+                    continue
+                if _is_an_ordinary_word(text, match, technology, label=label):
+                    continue
+                if (advert or demanded) and _is_denied(text, match):
+                    continue
+                if demanded and _is_only_a_bonus(text, match):
                     continue
                 found[technology] = match.group(0)
                 break
@@ -190,9 +310,9 @@ def named(text: str, *, label: bool = False) -> dict[str, str]:
     return found
 
 
-def offer_named(title: str, text: str) -> dict[str, str]:
+def offer_named(title: str, text: str, *, demanded: bool = False) -> dict[str, str]:
     """R5: what an offer names — its text as prose, its title as a label."""
-    return named(text) | named(title, label=True)
+    return named(text, advert=True, demanded=demanded) | named(title, label=True)
 
 
 # ---------------------------------------------------------------------------
@@ -327,6 +447,7 @@ def _mentioned(held: Held) -> bool:
 def fit(title: str, text: str, held: Mapping[str, Held]) -> dict[str, Any]:
     """R5, R8, R9: what the offer names, bucketed against what the candidate holds."""
     spans = offer_named(title, text)
+    demanded = offer_named(title, text, demanded=True)
     buckets: dict[str, list[str]] = {bucket: [] for bucket in BUCKETS}
     sources: dict[str, str] = {}
     for technology in sorted(spans):
@@ -336,7 +457,9 @@ def fit(title: str, text: str, held: Mapping[str, Held]) -> dict[str, Any]:
         if entry is not None and entry.averse:
             buckets["averse"].append(technology)
         elif entry is None or not _mentioned(entry):
-            buckets["missing"].append(technology)
+            # Only a bonus: not holding it is no shortfall.
+            if technology in demanded:
+                buckets["missing"].append(technology)
         elif entry.level is None:
             buckets["used"].append(technology)
         elif entry.level in _KNOWN:
@@ -344,7 +467,7 @@ def fit(title: str, text: str, held: Mapping[str, Held]) -> dict[str, Any]:
         else:
             buckets["weak"].append(technology)
     return {
-        "verdict": verdict(buckets, named_count=len(spans)),
+        "verdict": verdict(buckets, named_count=sum(len(v) for v in buckets.values())),
         **buckets,
         "spans": dict(sorted(spans.items())),
         "sources": sources,
@@ -395,7 +518,8 @@ def summary_line(offer_fit: Mapping[str, Any], *, language: str = "es") -> str:
     `strings/catalogue.json`, so `presentation.untranslated(language)` covers it.
     """
     if offer_fit["verdict"] == "unknown":
-        return strings.text(_CATALOGUE, "stack_none_named", language)
+        key = "stack_only_optional" if offer_fit["spans"] else "stack_none_named"
+        return strings.text(_CATALOGUE, key, language)
     parts = [
         f"{strings.text(_CATALOGUE, f'stack_{bucket}', language)}: "
         f"{', '.join(offer_fit['spans'][t] for t in offer_fit[bucket])}"
