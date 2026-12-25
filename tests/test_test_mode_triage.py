@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
+from integral.identity import ProfileStore, create_profile
+from integral.profile import EvidenceLog
 from integral.test_mode import NoteLedger, NoteRow, SessionRow, TallyRow, ledger_path
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".claude/skills/test-mode/scripts/query_notes.py"
@@ -90,3 +93,58 @@ def test_blank_task_id_is_refused(tmp_path: Path) -> None:
     _session(tmp_path, notes=1)
     assert _run(tmp_path, "--decide", "1", "seeded", "--task", "  ").returncode != 0
     assert _run(tmp_path, "--check").returncode == 1
+
+
+def _seed(root: Path, *notes: str) -> str:
+    ledger = NoteLedger(ledger_path(root, "s1"))
+    ledger.open_session(SessionRow(session_id="s1", simulated=False, at="t"))
+    for n, text in enumerate(notes, start=1):
+        ledger.append(NoteRow(n=n, text=text, step="step-02-constraints", at="t"))
+    result = _run(root, "--seed", ",".join(str(n) for n in range(1, len(notes) + 1)))
+    assert result.returncode == 0, result.stderr
+    return result.stdout.split("Seed these")[1].split("\n", 1)[1]
+
+
+def test_printed_seed_command_reads_back_as_the_exact_note(tmp_path: Path) -> None:
+    note = "shouldn't ask here; see $(printf x) and `id`"
+    argv = shlex.split(_seed(tmp_path, note))
+    assert argv[:2] == ["python3", ".claude/skills/queue-add/scripts/create_task.py"]
+    assert argv[argv.index("--title") + 1] == f"Test-mode note 1: {note}"
+    assert f"\n> {note}\n" in argv[argv.index("--body") + 1]
+
+
+def test_a_note_with_a_candidates_name_or_words_is_held_back(tmp_path: Path) -> None:
+    create_profile(tmp_path, "Nuria Puig", handle="nuria")
+    EvidenceLog(ProfileStore(tmp_path, "nuria")).append(
+        recorded_at="2026-10-06T09:00:00+00:00",
+        step="constraints",
+        kind="statement",
+        text="me despidieron de Zorglub y the pay floor question came",
+        source="conversation",
+    )
+    out = _seed(
+        tmp_path,
+        "Nuria was asked twice",
+        "should not ask about Zorglub",
+        "the pay floor question came too early",
+        "the step repeats a question",
+    )
+    lines = out.splitlines()
+    assert lines[0].startswith("  note 1: held back") and "name or handle" in lines[0]
+    assert lines[1].startswith("  note 2: held back") and "candidate's" in lines[1]
+    assert lines[2].startswith("  note 3: held back") and "run of 4 words" in lines[2]
+    command = shlex.split("\n".join(lines[3:]))
+    assert command[0] == "python3" and "the step repeats a question" in command[-1]
+    assert "Zorglub" not in out
+
+
+def test_a_note_is_held_back_when_a_profile_cannot_be_read(tmp_path: Path) -> None:
+    create_profile(tmp_path, "Nuria Puig", handle="nuria")
+    log = tmp_path / "nuria" / "profile" / "evidence.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("not a row\n", encoding="utf-8")
+    line = _seed(tmp_path, "the step repeats a question")
+    assert "held back" in line and "not checked" in line
+    (tmp_path / "nuria" / "identity.json").write_text("{", encoding="utf-8")
+    result = _run(tmp_path, "--seed", "1")
+    assert "note 1: held back" in result.stdout
