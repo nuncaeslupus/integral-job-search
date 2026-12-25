@@ -669,3 +669,17 @@ def test_a_weak_or_averse_technology_is_named_on_the_card_in_every_language(
     for bucket, spelling in (("weak", "Golang"), ("averse", "Java")):
         assert presentation._t(f"stack_{bucket}", language) in row
         assert spelling in row
+
+
+def test_a_multi_line_title_renders_as_one_row() -> None:
+    offer = Offer(
+        id=compute_offer_id("multi-line"),
+        source="manual",
+        url="https://example.com/job",
+        company="Acme\r\n  Labs\x1b",
+        title="Backend\nEngineer\u2028 (remote)",
+        text="multi-line",
+    )
+    rows = card(offer).splitlines()
+    assert rows[0] == "Backend Engineer (remote) — Acme Labs"
+    assert [row for row in rows if "link:" in row] == [rows[5]]

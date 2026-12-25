@@ -63,6 +63,7 @@ from integral.lifecycle import (
     track_new_offer,
 )
 from integral.offers import Offer, is_advert, names_an_employer, open_application
+from integral.presentation import one_line
 from integral.profile_standing import Standing
 from integral.same_vacancy import employer_key, same_vacancy
 from integral.sourcing_exclusions import (
@@ -396,8 +397,9 @@ def _described(store: ProfileStore, offer_id: str) -> str:
     if loaded is None:
         return offer_id
     offer = loaded[0]
-    title = offer.title or offer_id
-    return f"{title} ({offer.company})" if offer.company else title
+    title = one_line(offer.title or "") or offer_id
+    company = one_line(offer.company or "")
+    return f"{title} ({company})" if company else title
 
 
 def seen_line(store: ProfileStore, offer_ids: list[str]) -> str:

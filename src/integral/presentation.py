@@ -42,6 +42,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -221,6 +222,16 @@ def page_ids(ranking: Mapping[str, Any], limit: int = DEFAULT_LIMIT, offset: int
     return [str(i) for i in groups[offset]] if groups else []
 
 
+_BIDI_CONTROLS = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+
+
+def one_line(value: str) -> str:
+    """A value from outside the tool as one line: control characters removed,
+    line breaks and runs of space collapsed to one space."""
+    kept = value.translate(_BIDI_CONTROLS)
+    return " ".join("".join(" " if unicodedata.category(c) == "Cc" else c for c in kept).split())
+
+
 def _salary(offer: Offer, language: str | None = None) -> str:
     """§5.2's salary, said as what it is: stated, estimated, or unknown.
 
@@ -239,7 +250,7 @@ def _salary(offer: Offer, language: str | None = None) -> str:
     low, high = salary.min, salary.max
     if low is None and high is None:
         return _t("unknown", language)
-    currency = salary.currency or ""
+    currency = one_line(salary.currency or "")
     # The period is a data value (`year`/`month`), not a label, so it needs a
     # rendering of its own — without one a Spanish card reads "EUR/year". An
     # unrecognised period is shown as it came rather than dropped: a figure
@@ -260,7 +271,8 @@ def _salary(offer: Offer, language: str | None = None) -> str:
 def _location(offer: Offer, language: str | None = None) -> str:
     if offer.location is None:
         return _t("unknown", language)
-    parts = [part for part in (offer.location.raw, offer.location.remote) if part]
+    raw = (offer.location.raw, offer.location.remote)
+    parts = [line for part in raw if part and (line := one_line(part))]
     return " · ".join(parts) if parts else _t("unknown", language)
 
 
@@ -289,7 +301,8 @@ def _phrase(driver: Mapping[str, Any], language: str | None = None) -> str:
     marker = f"{_t('stated_marker', language)}: " if driver.get("source") == "stated" else ""
     currency = driver.get("currency")
     unit = f"{f' {currency}' if currency else ''}/{_t('period_month', language)}"
-    return f'"{span}" ({marker}{driver["contribution_eur_month"]:+,.0f}{unit})'
+    figure = f"{driver['contribution_eur_month']:+,.0f}{unit}"
+    return f'"{one_line(span)}" ({marker}{one_line(figure)})'
 
 
 def _stack(fit: Mapping[str, Any] | None, language: str | None = None) -> str:
@@ -300,7 +313,7 @@ def _stack(fit: Mapping[str, Any] | None, language: str | None = None) -> str:
     """
     if fit is None:
         return _t("stack_not_assessed", language)
-    return summary_line(fit, language=language or SOURCE_LANGUAGE)
+    return one_line(summary_line(fit, language=language or SOURCE_LANGUAGE))
 
 
 def card(
@@ -336,8 +349,8 @@ def card(
         # "nothing to weigh up" and "this row was left blank" are different
         # claims, the same distinction `_outside_block` draws.
         marker=f"{_t('flag_marker', language)}\n" if flagged else "",
-        title=offer.title or _t("unknown", language),
-        company=offer.company or _t("unknown", language),
+        title=one_line(offer.title or "") or _t("unknown", language),
+        company=one_line(offer.company or "") or _t("unknown", language),
         pay=pay,
         # Step 9 asks for these bullets; §5.2's offer has no field for either.
         # See the module docstring — the honest cell is the only one available.
@@ -349,7 +362,7 @@ def card(
         # like every other bullet — a row left out reads as "there was nothing
         # to show", which the candidate cannot tell from a card with no link
         # field at all.
-        link=offer.url or _t("unknown", language),
+        link=one_line(offer.url or "") or _t("unknown", language),
         stack=_stack(stack_fit, language),
         matters=_matters(explanation, language),
         outside=_outside_block(outside),
@@ -364,7 +377,7 @@ def card(
 def _outside_block(findings: Sequence[OutsideFinding]) -> str:
     if not findings:
         return ""
-    lines = "\n".join(f"    - {finding.cite()}" for finding in findings)
+    lines = "\n".join(f"    - {one_line(finding.cite())}" for finding in findings)
     # The heading carries the marker once; `cite()` leaves it off each line and
     # keeps the source. `label()` is for anywhere a finding appears alone.
     return f"\n  {NOT_FROM_THE_ADVERT.capitalize()}:\n{lines}\n"
@@ -380,9 +393,10 @@ def _excluded_line(
     actually renders and pass on wording nobody wrote.
     """
     offer = by_id.get(str(entry.get("offer_id")))
-    name = (offer.title if offer is not None else None) or str(entry.get("offer_id"))
-    quote = (entry.get("quote") or "").strip()
-    reason = entry.get("reason") or _t("unknown", language)
+    title = one_line(offer.title or "") if offer is not None else ""
+    name = title or one_line(str(entry.get("offer_id")))
+    quote = one_line(entry.get("quote") or "")
+    reason = one_line(entry.get("reason") or "") or _t("unknown", language)
     cited = f'"{quote}"' if quote else _t("no_reason_given", language)
     return f"  - {name} ({reason}): {cited}"
 
