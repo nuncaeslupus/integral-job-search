@@ -24,8 +24,8 @@ Job tools match skills against requirements and stop. This one carries a single
 dimension model (how social the office is, whether "remote" means remote,
 whether the schedule survives a school run) through every stage: the questions
 it asks you, the evidence it quotes from each advert, the ranking, the CV and
-letter, and the interview. Each step ends when a checkpoint script says so, not
-when it feels finished.
+letter, and the interview. Each step ends when a checkpoint script finds its
+outputs on file, not when it feels finished.
 
 ## Quick start
 
@@ -121,7 +121,8 @@ The product is a Claude Code project; the agent is the interface.
   advert; each ranked position cites its reason from the ad.
 - **Preferences as prices.** Step 6 turns your reactions to real adverts into
   salary-equivalent weights through forced pairwise choices.
-- **Gated steps.** Each step has a checkpoint script and a measured threshold.
+- **Gated steps.** Each step has a checkpoint script: it checks that the step's
+  outputs are on file, and reports whether the step's declared metric is measured.
 - **Polite sourcing.** robots.txt is checked per fetch and cannot fail open;
   connector health tells `healthy` from `broken` and `inconclusive`.
 - **Nothing sent without you.** Step 11 prepares the documents or the text to

@@ -127,25 +127,28 @@ what is distributed must be a whole repository whose root *is* the thing, and no
 host-owned state may live inside the distributed prefix. A clone of this
 repository satisfies both by construction.
 
-## 4. Job sites live in their own repository
+## 4. Job sites are data beside the engine, and are published separately
 
-Scrapers ("connectors") are not in this repository. They get their own, and
-enter here as an ordinary dependency.
+Scrapers ("connectors") are in this repository, one package per site under
+`connectors/`, and the engine that reads them is `src/integral/connectors/`.
+`tools/publish_connectors.py` generates the
+[integral-connectors](https://github.com/nuncaeslupus/integral-connectors)
+tree from those packages, and §6 installs from it.
 
-The reasons are structural, not tidiness:
+The line between the two is still kept:
 
 - **Different clock.** A connector breaks when someone else's markup changes.
-  The profile engine does not. Separate repositories mean separate release
-  cadence and a broken connector never blocks a fix to the interview.
-- **Different risk.** Fetching, robots.txt, rate limits and terms of service all
-  live on that side of the line. The core tool has no scraping code to defend.
+  The profile engine does not. A package can be refreshed and republished
+  without touching the engine.
+- **A declared surface.** A package is data: the engine does the fetching,
+  applies robots.txt and rate limits, and a package carries no code.
 - **Different audience.** A normalised job-listing reader is useful to people who
-  will never use this tool. That repository can be public and social; this one
-  need not be.
+  will never use this tool, so the published tree holds connectors and nothing
+  else.
 
-The boundary already exists and is already gated: the normalised offer schema,
-measured by `offer_schema_violations == 0` (T11). A connector's only obligation
-is to produce records that satisfy it.
+The boundary is gated: the normalised offer schema, measured by
+`offer_schema_violations == 0` (T11). A connector's only obligation is to produce
+records that satisfy it.
 
 ## 5. Every connector has the same shape
 
@@ -281,10 +284,7 @@ anything from the contribution that it did not already assume.
 In the meantime it lives in `$INTEGRAL_HOME/connectors/<site>_<locale>/`,
 complete and fully in use. **Nothing is withheld pending a decision to share**:
 the candidate's own searches read it exactly as they read a borrowed one, and a
-connector never contributed is not a lesser connector. If they later accept and
-have no GitHub account, the prepared bundle waits in
-`$INTEGRAL_HOME/outbox/<site>/` (see the three options below) — which is also
-where it sits if they simply never decide.
+connector never contributed is not a lesser connector.
 
 **Asked once, per connector, ever.** A decline is recorded against that
 connector and the question does not return — not next session, not after the
@@ -298,26 +298,19 @@ The offer states plainly, before anything is sent:
 - that **nothing about them, their profile or their search is included**;
 - that declining costs them nothing.
 
-If they accept and are authenticated, the agent does the whole of it: fork,
-branch, pull request, and the CI re-runs the test their machine already passed.
+**If they accept, nothing is sent for them.** The tool writes the bundle to
+`$INTEGRAL_HOME/outbox/<site>/` with a `SUBMISSION.txt` note: open an issue on
+the sources repository, attach the files and paste the description from the
+note. Pull requests are not accepted for now. Sharing needs a GitHub account and
+no git; without one the bundle stays in the outbox, and it may simply sit there.
 
 **Declining is a complete, correct outcome.** Not a fallback, not a nag. The
 connector stays installed and working for them, the tool does not ask again for
 that connector, and someone else will contribute one eventually. A person
-looking for work does not owe the project a pull request, and the tool must
+looking for work does not owe the project a contribution, and the tool must
 never make them feel that they do. This is the non-insistence rule of process
 spec §5.4 applied to contribution: **it is better to have fewer connectors than
 to press someone who said no.**
-
-**Without a GitHub account**, in order of friction:
-
-1. The agent walks them through `gh auth login` — a browser device code, about
-   two minutes, and no git knowledge is needed afterwards because the agent does
-   the rest.
-2. The agent opens a prefilled issue form in their browser; they press Submit.
-   Still an account, but no git at all.
-3. Neither: the bundle is written to `$INTEGRAL_HOME/outbox/<site>/` with a note
-   on where it can be sent. Zero infrastructure, and it may simply sit there.
 
 There is deliberately **no anonymous submission endpoint**. It is the only
 option that would require running and defending a service, and it is not worth
@@ -327,15 +320,11 @@ building before the volume exists to justify it.
 
 - ~~**The name.**~~ **Settled: `integral-job-search`** (2026-08-18), and
   **T55 swept it** (2026-08-20): the package is `integral`, the distribution is
-  `integral-job-search`, and `integral.naming` counts what is left of the old
-  name so a half-finished rename cannot pass unnoticed. `integral` alone is taken
+  `integral-job-search`. `integral` alone is taken
   on PyPI by an unrelated numerical-integration package; since nothing here is
   published to PyPI that constrains only a future decision to publish, and
-  `integral-job-search` is free there in any case.
-  **One half is not the repository's to do**: renaming the GitHub repository is
-  an owner action, and the clone URL in `README.md` names the new one. GitHub
-  redirects the old path once the rename happens; until it does, that URL is the
-  one thing here that does not yet resolve.
+  `integral-job-search` is free there in any case. The GitHub repository carries
+  the same name.
 - ~~**Whether the sources repository is public from the start.**~~ **Settled:
   public** (2026-08-23). Private was never actually reversible at no cost:
   §6's incoming half reads `manifest.json` over plain HTTPS with **no account**,
@@ -352,8 +341,8 @@ building before the volume exists to justify it.
   repository — `https_fetcher` reads the manifest unauthenticated and `install`
   verifies the package — and that check stays out of the gate on purpose, so a
   quiet Saturday at GitHub cannot turn into a failing build here.
-- **Whether this repository is public.** Independent of the above, and not
-  needed until someone other than the owner installs it.
+- ~~**Whether this repository is public.**~~ **Settled: public**, under the MIT
+  licence.
 
 ## 8. What this does not change
 

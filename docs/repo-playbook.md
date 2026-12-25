@@ -1,8 +1,8 @@
 # Repo playbook — the parts of `CLAUDE.md` that are not needed every turn
 
-`CLAUDE.md` is resident on **every turn of every session**, so it carries only what
-a session must have in front of it at all times: the protocol, what this surface
-can and cannot do, how to spend the context window, and the local gate.
+`CLAUDE.md` is resident on **every turn of every session**. It holds the protocol,
+what this surface can and cannot do, how to spend the context window and the local
+gate, along with much of the history behind them.
 
 Everything below is needed at *one moment* in a session — when upgrading the
 bundle, when adding a skill, when parking a task — so it is a file to open, never

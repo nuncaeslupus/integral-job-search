@@ -1,23 +1,26 @@
 # Contributing a connector or a language pack
 
 > **Issues are welcome; pull requests are not accepted for now.** Share a
-> connector or language pack by opening an
-> [issue](https://github.com/nuncaeslupus/integral-job-search/issues/new/choose)
+> connector by opening an
+> [issue on integral-connectors](https://github.com/nuncaeslupus/integral-connectors/issues/new)
 > and attaching the bundle the tool writes to `~/.integral-job-search/outbox/`
-> with the description its `SUBMISSION.txt` note gives. Outside pull requests
+> with the description its `SUBMISSION.txt` note gives. Share a language pack by
+> opening an
+> [issue here](https://github.com/nuncaeslupus/integral-job-search/issues/new/choose)
+> with your strings attached. Outside pull requests
 > are closed without review. Security problems: see [SECURITY.md](SECURITY.md).
 > The rest of this page describes what a good bundle contains.
 
 Two kinds of contribution are wanted here, and both are **data, not code**: a
 connector package under `connectors/`, and a language's strings in
-`strings/catalogue.json`. Neither needs a change under `src/`, and a pull
-request that mixes one with the other is much harder for one person to review.
+`strings/catalogue.json`. Neither needs a change under `src/`; send them as
+separate issues, since a mix of the two is much harder for one person to review.
 
 The tool can build the connector bundle for you — it discloses exactly which
 files would be sent, asks once, and writes the bundle to
-`~/.integral-job-search/outbox/` with a `SUBMISSION.txt` note: open an issue, attach
-the files and paste the description from it. It never sends anything itself. The
-description is generated from your `meta.yaml`, so whatever you record there is what
+`~/.integral-job-search/outbox/` with a `SUBMISSION.txt` note: open the issue it
+names, attach the files and paste the description from it. It never sends anything
+itself. The description is generated from your `meta.yaml`, so whatever you record there is what
 a reviewer reads.
 
 ## The failure mode that matters: a probe that repeats its fixture
@@ -57,7 +60,7 @@ single advert does compare something.
 
 ## What a package must record
 
-`meta.yaml` is the provenance, and the pull request body is rendered from it:
+`meta.yaml` is the provenance, and the issue description is rendered from it:
 
 | key | what it must say |
 |---|---|
@@ -76,7 +79,7 @@ looking, and a public repository carries that forever), and a page re-serialised
 by a parser (that repairs the markup the fixture exists to preserve — cut in the
 raw bytes, on tag boundaries).
 
-## Before you open the pull request
+## Before you open the issue
 
 ```bash
 uv run --extra dev pytest tests/test_connector_contract.py -k <your_package>
@@ -100,8 +103,8 @@ changes leaves every translation of it visibly stale rather than silently wrong:
 ```
 
 `uv run python -m integral.strings --stamp` fills the hashes in. Run
-`uv run --extra dev pytest tests/test_strings.py` before opening the pull
-request; it reports any key you missed and any translation gone stale.
+`uv run --extra dev pytest tests/test_strings.py` before opening the issue;
+it reports any key you missed and any translation gone stale.
 
 **Advert text is never translated.** The tool cites evidence spans from the ad,
 so an ad written in Spanish is shown in Spanish whatever language the interface
@@ -109,7 +112,7 @@ is in. A language pack translates what the *tool* says, nothing else.
 
 ## Scope
 
-A pull request adding a connector or a language pack should touch **only**
+A connector or a language pack should touch **only**
 `connectors/<package>/` or `strings/`. If you think a change under `src/` is
 needed to support your board, open an issue first — that is a change to the
 connector schema, and it needs a different conversation.

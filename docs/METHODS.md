@@ -55,8 +55,7 @@ questionnaire to ranked list; here a **single dimension model is the shared voca
 across every stage. And the dimensions are what make an iterative search steerable at all:
 knowing that this candidate weights remote arrangement above pay is what turns "search
 again" from a coin toss into a direction — search is the point of application, the
-dimension model is the mechanism. `integral.spec_consistency` measures that this paragraph
-and its two siblings still say the same thing.
+dimension model is the mechanism.
 
 ---
 

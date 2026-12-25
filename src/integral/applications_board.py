@@ -177,7 +177,8 @@ def tracking_links(store: ProfileStore) -> dict[str, str]:
         except (ValueError, KeyError, TypeError):
             continue
         if isinstance(offer_id, str) and isinstance(url, str):
-            found[offer_id] = url
+            # Rows may name the offer by its directory spelling (`sha256-…`).
+            found[id_from_name(offer_id)] = url
     return found
 
 
@@ -390,7 +391,7 @@ def record_tracking(store: ProfileStore, offer_id: str, url: str, *, reported_at
         raise BoardError(f"{url!r} is not an http or https address")
     if not store.path("applications", offer_id).is_dir():
         raise BoardError(f"{offer_id!r} has no application on record, so nothing to track")
-    row = {"offer_id": offer_id, "url": url.strip(), "reported_at": reported_at}
+    row = {"offer_id": id_from_name(offer_id), "url": url.strip(), "reported_at": reported_at}
     return store.append_jsonl(row, *TRACKING_PARTS)
 
 

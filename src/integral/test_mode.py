@@ -102,6 +102,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import sys
 import tempfile
 import unicodedata
@@ -123,6 +124,7 @@ from integral.identity import (
     jsonl_lines,
     list_identities,
 )
+from integral.lesson_triage import personal_span, process_vocabulary
 from integral.process_spec import load_steps
 from integral.profile import EvidenceLog, tree_bytes
 from integral.step_skills import skill_dir_name
@@ -727,6 +729,35 @@ class TaskSpec:
             "--body",
             self.body,
         ]
+
+    def shell_line(self) -> str:
+        """`command` as one line a shell reads back as exactly those arguments."""
+        return shlex.join(self.command())
+
+
+def held_back(text: str, profiles_root: Path) -> str | None:
+    """Why a note may not leave for a public task, or None.
+
+    The recorder's own checks (`lesson_triage.personal_span`) against every real
+    profile under `profiles_root`: the documented session opens without a handle,
+    so no single profile can be assumed to be the one a note is about.
+    """
+    vocabulary = process_vocabulary()
+    known = {identity.handle for identity in list_identities(profiles_root, include_fiction=True)}
+    root = Path(profiles_root)
+    entries = root.iterdir() if root.is_dir() else iter(())
+    if any(not e.name.startswith(".") and e.name not in known for e in entries):
+        return "a profile could not be read, so the note was not checked"
+    for identity in list_identities(profiles_root):
+        try:
+            found = personal_span(
+                text, ProfileStore(profiles_root, identity.handle), vocabulary=vocabulary
+            )
+        except Exception:  # a profile that cannot be read has not cleared the note
+            return "a profile could not be read, so the note was not checked"
+        if found:
+            return f"it contains {found}"
+    return None
 
 
 def seed_specs(review: Review, confirmed: Iterable[int]) -> list[TaskSpec]:

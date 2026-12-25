@@ -61,6 +61,7 @@ from integral.test_mode import (  # noqa: E402
     MetaNoteError,
     NoteLedger,
     build_review,
+    held_back,
     ledger_path,
     render_review,
     seed_specs,
@@ -170,8 +171,13 @@ def main(argv: list[str]) -> int:
     confirmed = _confirmed(args.seed)
     if confirmed:
         print("\nSeed these — run each yourself, after reading it:")
+        texts = {row.n: row.text for row in review.rows}
         for spec in seed_specs(review, confirmed):
-            print("  " + " ".join(repr(part) if " " in part else part for part in spec.command()))
+            reason = held_back(texts[spec.note_n], root)
+            if reason:
+                print(f"  note {spec.note_n}: held back, {reason}")
+            else:
+                print("  " + spec.shell_line())
 
     # A guard that ate a marker is not an error, but it is the one thing worth
     # noticing before triage: the note the owner thinks they made may not be in
