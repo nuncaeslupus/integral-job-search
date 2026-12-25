@@ -34,7 +34,7 @@ parser.add_argument("out", type=Path)
 parser.add_argument("--revision", action="append", default=[], metavar="REPO=COMMIT")
 args = parser.parse_args()
 audio_path, srt_path, out_path = args.audio, args.srt, args.out
-revisions = dict(item.partition("=")[::2] for item in args.revision)
+revisions = dict(item.split("=", 1) for item in args.revision if "=" in item)
 
 
 def pinned(repo: str) -> str:
