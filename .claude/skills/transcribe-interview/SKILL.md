@@ -68,8 +68,14 @@ OUT=<profiles-root>/<handle>/interviews/<id>            # outside the repo
 bash ${CLAUDE_SKILL_DIR}/scripts/transcribe.sh "<recording>.m4a" "$OUT/transcript.txt"
 
 # 2. Diarize + merge with the srt -> dialog_raw.md  (SPEAKER_00 / SPEAKER_01)
-bash ${CLAUDE_SKILL_DIR}/scripts/diarize.sh "<recording>.m4a" "$OUT/transcript.srt" "$OUT/dialog_raw.md"
+bash ${CLAUDE_SKILL_DIR}/scripts/diarize.sh "<recording>.m4a" "$OUT/transcript.srt" "$OUT/dialog_raw.md" \
+  --revision pyannote/speaker-diarization-3.1=<commit> \
+  --revision pyannote/segmentation-3.0=<commit> \
+  --revision pyannote/wespeaker-voxceleb-resnet34-LM=<commit>
 ```
+
+The diarization models are loaded only at a commit you name: take each 40-character hash from the
+repository's commit history on huggingface.co. The script stops and names any pin that is missing.
 
 Run each script in the **background** and wait for the completion signal — the first run of
 each downloads its model, and a backgrounded `nohup … &` detaches the real process so the
@@ -114,8 +120,9 @@ Read `dialog_raw.md` against `transcript.txt` and write a clean `dialog.md`:
 - **ctranslate2 does not bundle CUDA; torch does.** `transcribe.sh` resolves the cuBLAS/cuDNN
   wheels onto `LD_LIBRARY_PATH` (via `nvidia.__path__`, not `nvidia.__file__`, which is `None` for
   the namespace package). `diarize.sh` needs none of that — torch's wheel carries its own CUDA.
-- **torch ≥2.6 defaults `weights_only=True`.** `diarize.py` forces it back off to load pyannote's
-  official checkpoint; the file is trusted, so this is safe.
+- **torch ≥2.6 defaults `weights_only=True`, and it stays on.** `diarize.py` allows only the classes
+  pyannote's checkpoints pickle, while the pipeline loads. If torch refuses another class by name,
+  check what it is before adding it to that list; never turn the check off.
 - **`record.sh` forwards Ctrl-C as TERM.** Background children of a non-interactive shell ignore
   SIGINT, so `kill -INT` never stops `pw-record`; to stop the script from another process, send TERM.
 - **Whisper detects one language per window.** Heavy ES/EN code-switching can garble the switched

@@ -4,7 +4,7 @@
 # new one), which is exactly why the two steps run in two separate ephemeral envs.
 # torch 2.7.1's wheel bundles its own CUDA, so no LD_LIBRARY_PATH dance here.
 set -euo pipefail
-AUDIO="$1"; SRT="$2"; OUT="$3"
+AUDIO="$1"; SRT="$2"; OUT="$3"; shift 3  # the rest: --revision REPO=COMMIT
 uv run --python 3.12 \
   --with "pyannote.audio==3.1.1" \
   --with "huggingface_hub==0.25.2" \
@@ -12,4 +12,4 @@ uv run --python 3.12 \
   --with "torchaudio==2.7.1" \
   --with "numpy<2" \
   --with "av==13.1.0" \
-  python "$(dirname "$0")/diarize.py" "$AUDIO" "$SRT" "$OUT"
+  python "$(dirname "$0")/diarize.py" "$AUDIO" "$SRT" "$OUT" "$@"
