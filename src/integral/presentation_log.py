@@ -66,7 +66,6 @@ from integral.offers import Offer, is_advert, names_an_employer, open_applicatio
 from integral.profile_standing import Standing
 from integral.same_vacancy import employer_key, same_vacancy
 from integral.sourcing_exclusions import (
-    EMPLOYER_UNKNOWN,
     candidate_of,
     held_in_words,
     load_exclusions,
@@ -331,6 +330,8 @@ def unchecked_line(store: ProfileStore, offer_ids: list[str]) -> str:
 
     `partition` cannot tell a blank-employer offer from one already seen, so it
     shows it; the candidate is told, since for these the check did not run.
+    Nor can they be checked against an employer the candidate ruled out (#1120),
+    so that is said too.
     """
     blank = [
         i
@@ -339,7 +340,11 @@ def unchecked_line(store: ProfileStore, offer_ids: list[str]) -> str:
     ]
     if not blank:
         return ""
-    return f"{len(blank)} sin empresa indicada: no se pudo comprobar si ya las habías visto"
+    line = f"{len(blank)} sin empresa indicada: no se pudo comprobar si ya las habías visto"
+    ruled = [e.about for e in load_exclusions(store) if e.facet.strip().lower() == "employer"]
+    if ruled:
+        line += f", ni si son de un empleador que descartaste ({', '.join(ruled)})"
+    return line
 
 
 def pending_skill_counts(store: ProfileStore, offer_ids: list[str]) -> dict[str, int]:
@@ -521,12 +526,7 @@ def partition(store: ProfileStore, offer_ids: list[str]) -> tuple[list[str], lis
         elif loaded is not None and (
             topics := held_in_words(candidate_of(loaded[0], store), exclusions)
         ):
-            shown_as = ", ".join(topics)
-            if all(t.endswith(f"({EMPLOYER_UNKNOWN})") for t in topics):
-                # F6: held because nothing says who published it, not for a topic.
-                reason = f"no dice quién lo publica y descartaste un empleador ({shown_as})"
-            else:
-                reason = f"es de un tema que descartaste ({shown_as})"
+            reason = f"es de un tema que descartaste ({', '.join(topics)})"
             held.append(Withheld(offer_id, reason))
         else:
             show.append(offer_id)
