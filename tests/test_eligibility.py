@@ -1507,6 +1507,12 @@ def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
         "For EU citizens German citizenship is required: no.",
         "Ciudadanos de la UE:\nNo se requiere permiso de trabajo en España.",
         "EU citizens:\nA valid work permit is required: no.",
+        "No se requiere permiso de trabajo en principio.",
+        "No se requiere permiso de trabajo en general.",
+        "No es necesario tener permiso de trabajo en remoto.",
+        "No cal tenir permís de treball a distància.",
+        "Usually citizenship is required: no.",
+        "**EU citizens:**\nA valid work permit is required: no.",
     ],
 )
 def test_a_denial_with_a_condition_is_flagged(text: str) -> None:

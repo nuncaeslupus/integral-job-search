@@ -875,7 +875,7 @@ def _denial_is_plain(text: str, start: int, end: int, negator: tuple[int, int] |
     # A heading or label on the line above may say who the denial is for.
     if left and text[left - 1] == "\n":
         above = text[:left].rstrip().rsplit("\n", 1)[-1]
-        if above.endswith(":"):
+        if above.rstrip("*_ ").endswith(":"):
             lead = f"{above} {lead}"
     tail = _DENIAL_END.search(text, end)
     rest = text[end : tail.start() if tail else len(text)]
@@ -899,10 +899,15 @@ def _scan(
             denied_after = _NEGATED_AFTER_RE.match(text, match.end())
             if negator is not None or denied_after:
                 end = denied_after.end() if denied_after else match.end()
-                # A denied target of two or more words must be a place the
-                # module knows; otherwise it may hold a condition.
+                # A denied target must be a place the module knows, or the
+                # requirement noun alone; otherwise it may hold a condition.
                 named = match.groupdict().get("target") or ""
-                clean = len(named.split()) < 2 or _resolve_advert_term(named) is not None
+                words = [w for w in named.split() if _normalize(w) not in _NOT_A_TARGET]
+                clean = (
+                    not words
+                    or (kind == "clearance" and len(words) < 2)
+                    or _resolve_advert_term(named) is not None
+                )
                 if clean and _denial_is_plain(text, match.start(), end, negator):
                     if "target" in pattern.groupindex:
                         denied.append(match.span())
