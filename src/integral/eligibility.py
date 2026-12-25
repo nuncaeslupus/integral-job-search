@@ -244,17 +244,21 @@ _NEGATED_AFTER_RE = re.compile(
     re.IGNORECASE,
 )
 
-# A denial with a condition, an exception or a limited group still leaves the
-# bar standing for someone ("... si eres ciudadano de la UE"): stated but
-# ambiguous. So does "required: no, ...", where the comma carries on.
-_CONDITION_RE = re.compile(
-    r"\b(?:si|salvo|excepto|excepte|llevat|tret\s+d|a\s+menos\s+que|a\s+no\s+ser\s+que|"
-    r"(?:para|per\s+a)\s+(?:los\s+|els\s+)?(?:ciudadan|ciutadan)\w*|"
-    r"if|unless|except|other\s+than|only\s+for)\b",
+# A denial drops the bar only when its sentence says nothing more than the
+# denial. Any other content may limit it to some people ("... para
+# comunitarios"), so the bar is stated but ambiguous. This is the only wording
+# allowed around it. So does "required: no, ...", where the comma carries on.
+_FILLER_RE = re.compile(
+    r"\b(?:a|an|the|you|at\s+all|to\s+apply|for\s+this\s+(?:role|position|job)|"
+    r"para\s+(?:este\s+(?:puesto|empleo)|esta\s+(?:posici[oó]n|oferta|vacante))|"
+    r"per\s+a\s+aquest(?:a\s+(?:posici[oó]|oferta)|\s+lloc(?:\s+de\s+treball)?)|"
+    r"we\s+(?:provide|offer)\s+(?:full\s+)?visa\s+sponsorship)\b|"
+    r"\b(?:requisitos|requisits|requirements|visado|visat|visa)\s*:",
     re.IGNORECASE,
 )
 _NO_THEN_COMMA_RE = re.compile(r"\s*[:?]\s*no\s*,", re.IGNORECASE)
-_CONDITION_END = re.compile(r"[.!?\n]")
+# An exception may follow a ";", so only these end the sentence of a denial.
+_DENIAL_END = re.compile(r"[.!?\n]")
 
 # Soft language turns an otherwise hard-looking bar into an ambiguous one:
 # "clearance is a plus" is not "clearance required". Stated but ambiguous per
@@ -835,19 +839,42 @@ def _sentence_around(text: str, start: int, end: int) -> tuple[str, str]:
     return text[left + 1 : start], text[left + 1 : right]
 
 
-def _is_negator_before(before: str, quote: str) -> bool:
-    """Is the Spanish or Catalan "no" before a trigger its negator?
+def _negator_before(before: str, quote: str) -> tuple[int, int] | None:
+    """The span in `before` of the negator of the trigger `quote`, if any.
 
-    Not when it closes an earlier field of a flattened advert ("Teletrabajo: No
-    Es necesario ..."): there the trigger starts with a capital and the "no"
-    does not start the sentence.
+    A Spanish or Catalan "no" is not one when it closes an earlier field of a
+    flattened advert ("Teletrabajo: No Es necesario ..."): there the trigger
+    starts with a capital and the "no" does not start the sentence.
     """
+    english = list(_NEGATION_RE.finditer(before))
+    if english:
+        return english[-1].span()
     negator = _NEGATOR_BEFORE_RE.search(before)
     if negator is None:
-        return False
+        return None
     words = (before[negator.start() :] + quote).split()
     starts_sentence = not before[: negator.start()].strip(" \t-*•·#¿¡\"'(")
-    return starts_sentence or not words[1][0].isupper()
+    return negator.span() if starts_sentence or not words[1][0].isupper() else None
+
+
+def _says_nothing(fragment: str) -> bool:
+    return re.search(r"\w", _FILLER_RE.sub("", fragment)) is None
+
+
+def _denial_is_plain(text: str, start: int, end: int, negator: tuple[int, int] | None) -> bool:
+    """Does the sentence around the denied match at `start`:`end` say nothing
+    more than the denial? `negator` is its span, counted from the match's own
+    sentence start as `_sentence_around` cuts it; `end` includes a denial that
+    follows the match."""
+    left = max((text.rfind(mark, 0, start) for mark in ".!?\n"), default=-1) + 1
+    lead = text[left:start]
+    between = ""
+    if negator is not None:
+        offset = len(lead) - len(_sentence_around(text, start, end)[0])
+        lead, between = lead[: offset + negator[0]], lead[offset + negator[1] :]
+    tail = _DENIAL_END.search(text, end)
+    rest = text[end : tail.start() if tail else len(text)]
+    return all(_says_nothing(part) for part in (lead, between, rest))
 
 
 def _scan(
@@ -858,19 +885,18 @@ def _scan(
     else becomes a `Requirement`, never a silently dropped match, since a
     dropped match cannot be reasoned about or shown to a reviewer."""
     found: list[tuple[Requirement, int, int]] = []
+    denied: list[tuple[int, int]] = []  # targeted matches dropped as denied
     for pattern in patterns:
         for match in pattern.finditer(text):
             before, window = _sentence_around(text, match.start(), match.end())
             conditional = False
-            if (
-                _NEGATION_RE.search(before)
-                or _is_negator_before(before, match.group(0))
-                or _NEGATED_AFTER_RE.match(text, match.end())
-            ):
-                # An exception may follow a ";", so only a full stop ends it.
-                tail = _CONDITION_END.search(text, match.end())
-                rest = text[match.start() : tail.start() if tail else len(text)]
-                if not _CONDITION_RE.search(before + rest):
+            negator = _negator_before(before, match.group(0))
+            denied_after = _NEGATED_AFTER_RE.match(text, match.end())
+            if negator is not None or denied_after:
+                end = denied_after.end() if denied_after else match.end()
+                if _denial_is_plain(text, match.start(), end, negator):
+                    if "target" in pattern.groupindex:
+                        denied.append(match.span())
                     continue
                 conditional = True
             target: str | None = None
@@ -914,7 +940,7 @@ def _scan(
     # comparison would drop the second occurrence too and turn a real bar
     # into silence. Only a targetless match whose own position sits inside a
     # targeted match's position is the same sentence.
-    targeted_spans = [
+    targeted_spans = denied + [
         (start, end) for requirement, start, end in found if requirement.target is not None
     ]
     return [

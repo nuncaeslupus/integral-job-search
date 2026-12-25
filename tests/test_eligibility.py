@@ -1437,6 +1437,11 @@ def test_a_citizen_who_needs_no_permit_is_not_excluded(
         "No es imprescindible ser ciudadano español.",
         "A security clearance is required for none of our roles. Security clearance required: no.",
         "German citizenship is required for none of our roles.",
+        "No se requiere permiso de trabajo.",
+        "No se requiere permiso de trabajo en España.",
+        "- No es necesario tener permiso de trabajo en España para este puesto.",
+        "Visado: No se requiere permiso de trabajo en España.",
+        "No work permit required.",
     ],
 )
 def test_a_denied_bar_is_not_a_bar(text: str) -> None:
@@ -1480,6 +1485,20 @@ def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
         "Si eres ciudadano de la UE, no es necesario tener permiso de trabajo en España.",
         "German citizenship is required for no positions other than the lead role.",
         "A valid work permit is required: no, sponsorship is not possible.",
+        "No se requiere permiso de trabajo en España para nacionales de la UE; "
+        "resto, imprescindible.",
+        "No se requiere permiso de trabajo en España para comunitarios.",
+        "No se requiere permiso de trabajo en España en caso de ser ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España cuando eres ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España siempre que seas ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España, pero sí para extracomunitarios.",
+        "Ciudadanos de la UE: no se requiere permiso de trabajo en España.",
+        "A los ciudadanos de la UE: no se requiere permiso de trabajo en España.",
+        "Para nacionales de la UE: no se requiere permiso de trabajo en España.",
+        "No cal tenir permís de treball a Espanya per als ciutadans de la UE.",
+        "Per als ciutadans de la UE no cal tenir permís de treball a Espanya.",
+        "No cal tenir permís de treball a Espanya tret de no comunitaris.",
+        "No cal tenir permís de treball a Espanya quan ets comunitari.",
     ],
 )
 def test_a_denial_with_a_condition_is_flagged(text: str) -> None:
