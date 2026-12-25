@@ -13,6 +13,7 @@ page identity is one more way to reach the third.
 from __future__ import annotations
 
 import hashlib
+import time
 from pathlib import Path
 
 import pytest
@@ -568,3 +569,21 @@ def test_a_javascript_shell_is_unverified() -> None:
     assert (
         liveness.read_response("o", 200, shell, title="Staff ML Engineer").liveness == "unverified"
     )
+
+
+def test_a_percent_encoded_final_url_is_the_same_page() -> None:
+    asked = "https://board.example.com/ofertas/diseñador"
+    assert liveness.same_page(asked, "https://board.example.com/ofertas/dise%C3%B1ador")
+
+
+def test_the_escapes_in_a_slug_are_not_an_advert_id() -> None:
+    assert not liveness.same_page(
+        "https://board.example.com/es/diseñador", "https://board.example.com/diseñador"
+    )
+
+
+def test_identity_fields_read_a_page_of_unclosed_openers_quickly() -> None:
+    page = "<h1>" * 100_000 + "<h1 " * 100_000 + "<title>Data Engineer</title>"
+    started = time.monotonic()
+    assert liveness.identity_fields(page) == ["data engineer"]
+    assert time.monotonic() - started < 5

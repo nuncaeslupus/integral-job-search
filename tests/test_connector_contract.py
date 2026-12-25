@@ -818,6 +818,10 @@ _NOT_ADDRESSES = {
             ":".join(("", "", "ffff", "192")),
         )
     },
+    # The transport's NAT64 prefix: a range from RFC 6052, no host.
+    ("src/integral/transport.py", ":".join(("64", "ff9b", "", ""))): (
+        "an IPv6 prefix that embeds an IPv4 address"
+    ),
 }
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import email.message
 import http.client
 import json
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 from integral.canonical_ad import (
     CanonicalResult,
     Response,
+    _job_postings,
     load_result,
     primary_offer,
     resolve_canonical,
@@ -618,3 +620,11 @@ def test_resolving_many_offers_shares_one_robots() -> None:
     from integral import transport
 
     assert transport.shared_robots() is transport.shared_robots()
+
+
+def test_json_ld_is_found_quickly_in_a_page_of_unclosed_scripts() -> None:
+    block = '<script type="application/ld+json">{"@type": "JobPosting"}</script>'
+    unclosed = '<script type="application/ld+json">' * 50_000 + "<script " * 100_000
+    started = time.monotonic()
+    assert _job_postings(block + unclosed) == [{"@type": "JobPosting"}]
+    assert time.monotonic() - started < 5

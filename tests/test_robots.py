@@ -40,6 +40,7 @@ from integral.robots import (
     measure,
     measure_browser_recovery,
 )
+from integral.transport import Hop
 
 #: Floors for the two scoring sites `_match_octets` feeds, asserted separately.
 #: One number over both would stay green on a population that had drained out of
@@ -887,3 +888,38 @@ def test_a_link_to_this_machine_or_a_private_network_is_never_allowed(url: str) 
 def test_a_public_host_is_still_judged_by_its_robots_txt() -> None:
     robots = Robots(fetch=lambda _u: "User-agent: *\nAllow: /\n")
     assert robots.allows("https://example.com/jobs/1") is True
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["User-agent: *\nDisallow: /\n".encode(enc) for enc in ("utf-16", "utf-16-le", "utf-16-be")],
+)
+def test_a_wide_encoded_robots_txt_is_unreadable_not_empty(
+    monkeypatch: pytest.MonkeyPatch, raw: bytes
+) -> None:
+    monkeypatch.setattr(robots_module, "fetch_policy", lambda url, **_k: Hop(200, {}, raw, url))
+    with pytest.raises(robots_module.RobotsError):
+        robots_module.Robots().allows("https://example.com/jobs")
+
+
+def test_a_robots_txt_with_a_utf8_byte_order_mark_still_refuses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw = b"\xef\xbb\xbfUser-agent: *\r\nDisallow: /\r\n"
+    monkeypatch.setattr(robots_module, "fetch_policy", lambda url, **_k: Hop(200, {}, raw, url))
+    assert robots_module.Robots().allows("https://example.com/jobs") is False
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://e.com/./private/x", False),
+        ("https://e.com/a/b/../../private/x", False),
+        ("https://e.com/private/../x", False),  # as written it is under /private/
+        ("https://e.com/x?next=/../private/", True),  # a query is not a path
+        ("https://e.com//private/x", True),  # an empty segment is a segment
+    ],
+)
+def test_dot_segments_are_resolved_before_a_rule_is_matched(url: str, allowed: bool) -> None:
+    text = "User-agent: *\nDisallow: /private/\n"
+    assert robots_module.allows_text(text, robots_module.USER_AGENT, url) is allowed

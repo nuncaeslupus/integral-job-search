@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import ipaddress
+import re
 import socket
 import time
 import urllib.error
@@ -38,7 +39,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from email.message import Message
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 if TYPE_CHECKING:
     from integral.robots import Robots
@@ -80,18 +81,25 @@ class RobotsRefused(FetchRefused):
     """robots.txt disallows the URL for this tool, or could not be read (fail closed)."""
 
 
-def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
-    """Every IPv4 address an IPv6 literal can carry: mapped, 6to4, Teredo, and the low 32 bits.
+#: NAT64's well-known prefix (RFC 6052): its last 32 bits are an IPv4 address.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+#: The only block allocated as IPv6 global unicast, and the documentation range
+#: inside it (RFC 9637). Written as integers: neither is a host.
+_GLOBAL_UNICAST = ipaddress.IPv6Network((0x2000 << 112, 3))
+_DOCUMENTATION = ipaddress.IPv6Network((0x3FFF << 112, 20))
 
-    A closed rule rather than a list of prefixes: IPv4-compatible addresses, NAT64
-    (RFC 6052) and any translator prefix not yet named all put the IPv4 address in
-    the last 32 bits. Taking those bits from *every* IPv6
-    literal also refuses a public IPv6 address whose last four bytes happen to read
-    as a private IPv4 one — accepted, since no board is reached by IPv6 literal.
+
+def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
+    """Every IPv4 address an IPv6 one carries: NAT64, 6to4 and Teredo.
+
+    Anywhere else the last 32 bits are an interface identifier: `2001:db8::223`
+    carries no `0.0.2.35`, and DNS answers like it are ordinary for public hosts.
+    Network-specific NAT64 prefixes and ISATAP forms inside global unicast space
+    cannot be told apart by prefix, so they are not examined.
     """
-    found = [ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)]
-    if address.ipv4_mapped is not None:
-        found.append(address.ipv4_mapped)
+    found: list[ipaddress.IPv4Address] = []
+    if address in _NAT64:
+        found.append(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
     if address.sixtofour is not None:
         found.append(address.sixtofour)
     if address.teredo is not None:
@@ -100,10 +108,16 @@ def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address
 
 
 def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Globally routable, and so is every IPv4 address an IPv6 one carries."""
+    """Globally routable, and so is every IPv4 address an IPv6 one carries.
+
+    An IPv6 address must also be global unicast or NAT64: `is_global` alone only
+    means "not on Python's private list".
+    """
     if not address.is_global:
         return False
     if isinstance(address, ipaddress.IPv6Address):
+        if address in _DOCUMENTATION or not (address in _GLOBAL_UNICAST or address in _NAT64):
+            return False
         return all(inner.is_global for inner in _embedded_ipv4(address))
     return True
 
@@ -316,6 +330,23 @@ def _read_capped(reply: Any, max_bytes: int, url: str) -> bytes:
     return bytes(raw)
 
 
+#: The scheme and authority, which are left as written, and everything after them.
+_URL_PARTS = re.compile(r"(?s)((?:[A-Za-z][A-Za-z0-9+.-]*:)?//[^/?#]*)?(.*)")
+#: Every ASCII character but the space: left as written by `sendable`.
+_AS_WRITTEN = "".join(chr(code) for code in range(128) if code != 0x20)
+
+
+def sendable(url: str, encoding: str = "utf-8") -> str:
+    """`url` with spaces and non-ASCII after the host percent-encoded, as a browser sends it.
+
+    Existing escapes are kept, so applying it twice changes nothing. `encoding` is
+    `iso-8859-1` for a `Location` header, which `http.client` decoded that way.
+    """
+    match = _URL_PARTS.match(url)
+    assert match is not None  # noqa: S101  both groups can be empty
+    return (match[1] or "") + quote(match[2], safe=_AS_WRITTEN, encoding=encoding)
+
+
 def urllib_send(
     method: str,
     url: str,
@@ -324,15 +355,27 @@ def urllib_send(
     timeout: float,
     max_bytes: int,
 ) -> Hop:
-    """The real socket. Network failures raise `OSError`; an HTTP status never does."""
+    """The real socket. Network failures raise `OSError`; an HTTP status never does.
+
+    A URL `http.client` cannot send raises `FetchRefused`, and a broken answer
+    (`IncompleteRead`, `BadStatusLine`) is a network failure: an `OSError`.
+    """
     request = urllib.request.Request(url, data=body, headers=dict(headers), method=method)  # noqa: S310  http(s) only
     try:
-        with _OPENER.open(request, timeout=timeout) as reply:
-            return Hop(reply.status, dict(reply.headers), _read_capped(reply, max_bytes, url), url)
-    except urllib.error.HTTPError as exc:
-        with contextlib.closing(exc):
-            raw = _read_capped(exc, max_bytes, url) if exc.fp is not None else b""
-        return Hop(exc.code, dict(exc.headers or {}), raw, url)
+        try:
+            with _OPENER.open(request, timeout=timeout) as reply:
+                raw = _read_capped(reply, max_bytes, url)
+                return Hop(reply.status, dict(reply.headers), raw, url)
+        except urllib.error.HTTPError as exc:
+            with contextlib.closing(exc):
+                raw = _read_capped(exc, max_bytes, url) if exc.fp is not None else b""
+            return Hop(exc.code, dict(exc.headers or {}), raw, url)
+    except http.client.InvalidURL as exc:
+        raise FetchRefused(f"{url} cannot be requested: {exc}") from exc
+    except http.client.HTTPException as exc:
+        if isinstance(exc, OSError):  # RemoteDisconnected is already one
+            raise
+        raise OSError(f"{url} gave a broken answer: {exc!r}") from exc
 
 
 # --------------------------------------------------------------------------- spacing
@@ -426,7 +469,7 @@ def decoded(hop: Hop, max_bytes: int) -> Hop:
 def _hop_target(url: str, hop: Hop) -> str | None:
     location = hop.headers.get("Location") or hop.headers.get("location")
     if hop.status in _REDIRECTS and location:
-        return urljoin(url, location)
+        return urljoin(url, sendable(location, "iso-8859-1"))
     return None
 
 
@@ -529,12 +572,16 @@ class Transport:
         """
         sent = {**(headers or {}), "User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
         for hop_number in range(MAX_REDIRECTS + 1):
+            try:
+                url = sendable(url)  # first, so robots is asked about what is sent
+            except ValueError as exc:  # an unpaired surrogate
+                raise FetchRefused(f"{url!r} cannot be requested: {exc}") from exc
             self.admit(url)
             if not (hop_number == 0 and first_hop_spaced):
                 space(self.robots, url, self._floor)
             try:
                 hop = self._send(method, url, sent, body, timeout, max_bytes)
-            except ValueError as exc:  # http.client.InvalidURL: a URL it cannot send
+            except ValueError as exc:  # a URL or header urllib will not build
                 raise FetchRefused(f"{url} cannot be requested: {exc}") from exc
             hop = decoded(hop, max_bytes)
             target = _hop_target(url, hop)

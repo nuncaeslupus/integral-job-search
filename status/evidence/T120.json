@@ -7,18 +7,10 @@
   "misread_cases": [],
   "repo_matcher_verdicts_against_the_rfc": 0,
   "repo_matcher_disagreement_cases": [],
-  "repo_matcher_verdicts_against_the_implementer_table": 4,
+  "repo_matcher_verdicts_against_the_implementer_table": 3,
   "repo_matcher_regression_disagreement_cases": [
     {
       "id": "rules_under_an_empty_user_agent_line_are_not_dropped",
-      "section": "RFC 9309 §2.2 (implementer-derived)",
-      "expected": "DISALLOW",
-      "confidence": "HIGH",
-      "repo_matcher": "ALLOW",
-      "direction": "fail_open"
-    },
-    {
-      "id": "a_byte_order_mark_does_not_disable_the_file",
       "section": "RFC 9309 §2.2 (implementer-derived)",
       "expected": "DISALLOW",
       "confidence": "HIGH",

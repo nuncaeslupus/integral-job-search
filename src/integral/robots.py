@@ -63,6 +63,8 @@ _TOKEN_RE = re.compile(r"[A-Za-z_-]+")
 # Requiring the digit is what keeps `(+https://...)` from reading as a second
 # product — `https` is followed by `:`, and `//` by no digit.
 _PRODUCT_RE = re.compile(r"([A-Za-z_-]+)/\d")
+#: The version a site may copy from its access log onto a `User-agent:` line.
+_VERSION_SUFFIX_RE = re.compile(r"(?<=[A-Za-z_-])/\d[\w.]*(?=\s|$).*")
 
 
 def _product_token(agent: str) -> str:
@@ -128,11 +130,19 @@ class RobotsUnreachable(RobotsError):
 RETRY_DELAYS: tuple[float, ...] = (1.0, 3.0)
 
 
+#: A UTF-16 (or UTF-32) byte-order mark.
+_WIDE_BOMS = (b"\xff\xfe", b"\xfe\xff", b"\x00\x00\xfe\xff")
+
+
 def _policy_read(url: str, agent: str) -> str:
     """The body of a robots.txt through `integral.transport`; an HTTP error status raises."""
     hop = fetch_policy(url, user_agent=agent)
     if hop.status >= 300:
         raise urllib.error.HTTPError(url, hop.status, "robots.txt", Message(), None)
+    # RFC 9309 §2.3: the file MUST be UTF-8. Read as UTF-8, a wide encoding parses
+    # to no rules at all, which would read as permission.
+    if hop.raw.startswith(_WIDE_BOMS) or b"\x00" in hop.raw:
+        raise RobotsError(f"{url} is not UTF-8 text, so its rules cannot be read")
     return hop.raw.decode("utf-8", errors="replace")
 
 
@@ -184,7 +194,8 @@ def _parse_groups(text: str) -> list[_Group]:
             groups.append(_Group(tuple(agents), tuple(rules), crawl_delay))
         agents, rules, crawl_delay, started = [], [], None, False
 
-    for raw_line in text.splitlines():
+    # A UTF-8 byte-order mark is not part of the first line's field name.
+    for raw_line in text.removeprefix("\ufeff").splitlines():
         line = raw_line.split("#", 1)[0].strip()
         if not line or ":" not in line:
             continue
@@ -196,7 +207,8 @@ def _parse_groups(text: str) -> list[_Group]:
                 continue
             if started:
                 flush()
-            agents.append(value)
+            # §2.2.1: a product token holds no "/", so `name/1.2` names `name`.
+            agents.append(_VERSION_SUFFIX_RE.sub("", value))
         elif field_name in ("allow", "disallow"):
             if agents:
                 # An EMPTY value is a no-op rule, not a rule matching everything.
@@ -638,6 +650,37 @@ def _request_path(url: str) -> str:
     return _canon(target)
 
 
+def _without_dot_segments(target: str) -> str:
+    """RFC 3986 §5.2.4 on the path of a canonical request target; the query is kept.
+
+    Empty segments stay: `//private` and `/private` are different paths (§6.2.2).
+    """
+    path, delimiter, query = target.partition(_QUERY_DELIMITER)
+    if not path.startswith("/"):
+        return target
+    segments = path.split("/")[1:]
+    kept: list[str] = []
+    for segment in segments:
+        if segment == "..":
+            if kept:
+                kept.pop()
+        elif segment != ".":
+            kept.append(segment)
+    if segments[-1] in (".", ".."):
+        kept.append("")
+    return "/" + "/".join(kept) + delimiter + query
+
+
+def _permits(rules: list[tuple[bool, str]], url: str) -> bool:
+    """`_allowed` for the URL both as written and as a server resolves it.
+
+    The request leaves as written, and RFC 3986 §6.2.2.3 makes it equivalent to
+    its dot-free form, so a refusal of either refuses it.
+    """
+    path = _request_path(url)
+    return _allowed(rules, path) and _allowed(rules, _without_dot_segments(path))
+
+
 def _allowed(rules: list[tuple[bool, str]], path: str) -> bool:
     """RFC 9309 §2.2.2: longest match wins; `Allow` wins an equal-length tie.
 
@@ -705,7 +748,7 @@ def allows_text(text: str, agent: str, target: str) -> bool:
     URL or a bare request target (`/jobs?page=2`).
     """
     rules, _ = _select_rules(_parse_groups(text), agent)
-    return _allowed(rules, _request_path(target))
+    return _permits(rules, target)
 
 
 def disallow_patterns(text: str, agent: str) -> tuple[str, ...]:
@@ -933,7 +976,7 @@ class Robots:
         if not is_public_web_url(url):
             return False  # a scraped link to this machine or its network is not ours to open
         rules, _ = _select_rules(self._groups_for(url), self.user_agent)
-        return _allowed(rules, _request_path(url))
+        return _permits(rules, url)
 
     def delay(self, url: str, floor: float) -> float:
         """The site's crawl-delay, or `floor` — whichever asks us to wait longer."""
@@ -2071,6 +2114,38 @@ Disallow: /search?
             "sequence whether or not a `%2F` follows them"
         ),
     ),
+    _Fixture(
+        name="a_utf8_byte_order_mark_does_not_hide_the_first_group",
+        robots_txt="\ufeffUser-agent: *\nDisallow: /\n",
+        agent=USER_AGENT,
+        url="https://example.com/jobs",
+        expected_allowed=False,
+        citation="RFC 9309 §2.3: UTF-8 text; a byte-order mark is not part of a field name",
+    ),
+    _Fixture(
+        name="dot_segments_do_not_step_around_a_disallow",
+        robots_txt="User-agent: *\nDisallow: /private/\n",
+        agent=USER_AGENT,
+        url="https://example.com/public/../private/x",
+        expected_allowed=False,
+        citation="RFC 3986 §6.2.2.3: equivalent to /private/x",
+    ),
+    _Fixture(
+        name="an_encoded_dot_segment_is_a_dot_segment",
+        robots_txt="User-agent: *\nDisallow: /private/\n",
+        agent=USER_AGENT,
+        url="https://example.com/%2E/private/x",
+        expected_allowed=False,
+        citation="RFC 9309 §2.2.2 decodes %2E; RFC 3986 §6.2.2.3 then removes the segment",
+    ),
+    _Fixture(
+        name="a_versioned_user_agent_line_names_its_product_token",
+        robots_txt="User-agent: integral-job-search/0.1\nDisallow: /\n",
+        agent=USER_AGENT,
+        url="https://example.com/jobs",
+        expected_allowed=False,
+        citation="RFC 9309 §2.2.1: a product token holds only letters, '_' and '-'",
+    ),
 )
 
 # The denominator of `robots_verdicts_misread`, asserted as a FLOOR and never as
@@ -2089,12 +2164,13 @@ Disallow: /search?
 # floor clearing unchanged when mutated to 1, since the keyword match alone
 # (`raised`) does not care what number sits beside it. Restated once, plainly,
 # so it does.
-FIXTURES_AT_LEAST = 80
+# Four more for the byte-order mark, dot segments and a versioned agent line.
+FIXTURES_AT_LEAST = 84
 
 
 def _verdict(fixture: _Fixture) -> bool:
     rules, _ = _select_rules(_parse_groups(fixture.robots_txt), fixture.agent)
-    return _allowed(rules, _request_path(fixture.url))
+    return _permits(rules, fixture.url)
 
 
 def measure(fixtures: tuple[_Fixture, ...] = FIXTURES) -> dict[str, Any]:
