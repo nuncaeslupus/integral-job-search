@@ -866,19 +866,18 @@ def _denial_is_plain(text: str, start: int, end: int, negator: tuple[int, int] |
     more than the denial? `negator` is its span, counted from the match's own
     sentence start as `_sentence_around` cuts it; `end` includes a denial that
     follows the match."""
-    left = max((text.rfind(mark, 0, start) for mark in ".!?\n"), default=-1) + 1
+    left = max((text.rfind(mark, 0, start) for mark in ".!?"), default=-1) + 1
     lead = text[left:start]
     between = ""
     if negator is not None:
         offset = len(lead) - len(_sentence_around(text, start, end)[0])
         lead, between = lead[: offset + negator[0]], lead[offset + negator[1] :]
-    # A heading or label on the line above may say who the denial is for.
-    if left and text[left - 1] == "\n":
-        above = text[:left].rstrip().rsplit("\n", 1)[-1]
-        if above.rstrip("*_ ").endswith(":"):
-            lead = f"{above} {lead}"
     tail = _DENIAL_END.search(text, end)
     rest = text[end : tail.start() if tail else len(text)]
+    # A next line that goes on in lower case continues the sentence.
+    wrapped = re.match(r"\s*\n[\s*•·\u2013-]*(\w)", text[tail.start() :]) if tail else None
+    if wrapped and wrapped.group(1).islower():
+        return False
     return all(_says_nothing(part) for part in (lead, between, rest))
 
 

@@ -1513,6 +1513,9 @@ def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
         "No cal tenir permís de treball a distància.",
         "Usually citizenship is required: no.",
         "**EU citizens:**\nA valid work permit is required: no.",
+        "No se requiere permiso de trabajo en España\npara comunitarios.",
+        "EU citizens\nA valid work permit is required: no.",
+        "EU citizens:\n- A valid work permit is required: no.",
     ],
 )
 def test_a_denial_with_a_condition_is_flagged(text: str) -> None:
