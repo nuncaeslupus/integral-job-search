@@ -93,8 +93,9 @@ nothing:
   in this vocabulary. Adding `rate` would also admit "exchange rate", "success
   rate"; the corpus advert that has it also quotes three different rates, which
   the two-readings rule would refuse anyway.
-* **A monthly figure is stored as monthly.** No annualising: "14 pagues" makes
-  x12 wrong and x14 a guess, and the period is a field `Salary` already has.
+* **A monthly figure is stored as monthly.** The period is a field `Salary`
+  already has; `pay_normalise.read_pay` applies a stated payment count
+  (`payments_per_year`) when it compares pay.
 * **A figure whose period is on another line is not read.** feinaactiva serves
   a structured block — `Salario\\nTipo (bruto)Mes\\nSalario mínimo1.300 €\\nSalario
   máximo1.600 €` — where "Mes" is one line above the figures, and the rule that
@@ -454,11 +455,58 @@ _WORKING_TIME = re.compile(
     re.IGNORECASE,
 )
 
-#: "1.800 € per 12 pagues" states a *monthly* wage: the Spanish and Catalan
-#: convention is that a figure quoted with a payment count is the payment. Only
-#: consulted when no explicit period word is present, so "anual … (12 pagues)"
-#: still reads as annual rather than as a contradiction.
-_PAYMENTS = re.compile(r"\b\d{1,2}\s*pag(?:a|as|ues|es)\b", re.IGNORECASE)
+#: "en 14 pagas", "x 14", "catorce pagas": how many times a year the wage is
+#: paid. It does **not** say whether the figure beside it is the year or one
+#: payment — "30.000 € en 14 pagas" and "1.800 € en 14 pagas" are both ordinary —
+#: so `_band_in_segment` decides that by size when no period word does. The
+#: trailing "mensuales"/"anuales" belongs to the payments, not to the figure.
+_PAYMENT_NOUN = r"(?:pag(?:a|as|os|ues|es)|mensualidades|mensualitats)"
+_PAYMENT_WORDS = {"doce": 12, "dotze": 12, "catorce": 14, "catorze": 14}
+_TIMES = r"(?:€|\$|£|\beur(?:os?)?\b|\bbrut[oa]?s?\b|\bmes\b|\bmensual(?:es)?\b)\s*[x\u00d7*]\s*"
+#: What may follow a bare "x 14" and leave it a payment count. Any other word
+#: ("x 15 días", "x 12 weeks") says it multiplies something else.
+_AFTER_TIMES = (
+    r"(?![\s\-]*(?!(?:" + _PAYMENT_NOUN + r"|payments|extra(?:s|ordinarias)?|iguales|brut[oa]?s?"
+    r"|mensual(?:es|s)?|anual(?:es|s)?|al\s+a[nñ]o|per\s+(?:year|annum)|a\s+year)\b)[^\W\d_])"
+)
+_PAYMENTS = re.compile(
+    r"(?:\b(?:\d{1,2}|" + "|".join(_PAYMENT_WORDS) + r")\s*" + _PAYMENT_NOUN + r"\b"
+    r"|(?<=[€$£os ])\s*[x\u00d7*]\s*1[2-6]\b(?![.,]?\d)" + _AFTER_TIMES + r")"
+    r"(?:\s*(?:" + _PAYMENT_NOUN + r"|payments|extra(?:s|ordinarias)?|iguales"
+    r"|mensual(?:es|s)?|anual(?:es|s)?|al\s+a[nñ]o)\b)*",
+    re.IGNORECASE,
+)
+_EXPLICIT_COUNT = r"\b(1[2-6]|" + "|".join(_PAYMENT_WORDS) + r")\s*" + _PAYMENT_NOUN + r"\b"
+_NAMED_COUNT = re.compile(_EXPLICIT_COUNT, re.IGNORECASE)
+_PAYMENT_COUNT = re.compile(
+    _EXPLICIT_COUNT + r"|" + _TIMES + r"(1[2-6])\b(?![.,]?\d)" + _AFTER_TIMES,
+    re.IGNORECASE,
+)
+#: "12 o 14 pagas" offers a choice, and "pagas prorrateadas" or "pagas incluidas"
+#: says the monthly figure already holds the extra ones: neither gives a count to
+#: multiply by.
+_NO_COUNT = re.compile(
+    r"prorrat|\b1[2-6]\s*(?:o|u|/|-)\s*1[2-6]\s*pag"
+    r"|\bpag(?:as|ues)\b[^.;\n]{0,30}\b(?:inclu[ií]d[oa]s?|inclos(?:es)?)\b"
+    r"|\b(?:inclu\w+|inclos\w*)\b[^.;\n]{0,25}\bpag(?:as|ues)\s+extr",
+    re.IGNORECASE,
+)
+
+#: A figure with no period word is read as annual only from here up (euros,
+#: scaled by currency): below it, it may as well be a month's pay.
+_INFERRED_ANNUAL_FLOOR = 12_000.0
+
+#: Currencies written with `$` that this module holds no rate for. Named beside a
+#: bare `$`, they make the figure something other than US dollars.
+_OTHER_DOLLAR = re.compile(
+    r"(?<![A-Za-z])(?:(?i:MXN)|ARS|CLP|COP|UYU|DOP|CUP|NZD|SGD|HKD)(?![A-Za-z])"
+    r"|(?<![A-Za-z])(?i:MX\$|pesos?\b|moneda\s+nacional\b)"
+)
+#: A currency declared on its own line applies to the figures on every other one.
+_DECLARED_OTHER = re.compile(
+    r"\b(?:moneda|divisa|currency)\s*:\s*(?:MXN|ARS|CLP|COP|UYU|DOP|CUP|NZD|SGD|HKD|pesos?)\b",
+    re.IGNORECASE,
+)
 
 #: Any mention of money at all — the honest denominator for "how much did the
 #: parser recover", since most adverts state no salary and never could.
@@ -531,6 +579,33 @@ def _value_of(match: re.Match[str]) -> float | None:
     return value * 1000 if match.group("k") else value
 
 
+def payments_per_year(text: str, salary: Salary) -> int | None:
+    """The one payment count (12 to 16) stated for `salary`, or `None`.
+
+    Read from the segments that state this figure. A structured salary the text
+    never repeats takes only a named count ("14 pagas"), outside any line about
+    a bonus or an allowance.
+    """
+    if _NO_COUNT.search(text):
+        return None
+    segments = _SEGMENT_SPLIT.split(text)
+    pattern = _PAYMENT_COUNT
+    own = [segment for segment in segments if _band_in_segment(segment) == salary]
+    if not own:
+        pattern = _NAMED_COUNT
+        own = [segment for segment in segments if not _NOT_A_WAGE.search(segment)]
+    counts = set()
+    for segment in own:
+        for match in pattern.finditer(segment):
+            token = next(group for group in match.groups() if group).lower()
+            counts.add(_PAYMENT_WORDS.get(token) or int(token))
+    return counts.pop() if len(counts) == 1 else None
+
+
+def _period_words(segment: str) -> tuple[SalaryPeriod, ...]:
+    return tuple(name for name, pattern in _PERIODS if pattern.search(segment))
+
+
 def _periods_in(segment: str) -> tuple[SalaryPeriod, ...]:
     """Every period this segment names — none, one, or a contradiction.
 
@@ -540,12 +615,11 @@ def _periods_in(segment: str) -> tuple[SalaryPeriod, ...]:
     period word at all, and the caller then inferred "year" from the figure's
     size: a €72k role shown as €6k, as a fact the employer stated.
     """
-    named = tuple(name for name, pattern in _PERIODS if pattern.search(segment))
-    if named:
-        return named
-    # "1.800 € per 12 pagues" states a monthly wage; only consulted when no
-    # explicit period word is present.
-    return ("month",) if _PAYMENTS.search(segment) else ()
+    # A period word found only inside the payment phrase ("14 pagas mensuales")
+    # describes the payments and says nothing about the figure.
+    if _PAYMENTS.search(segment) and not _period_words(_PAYMENTS.sub(" ", segment)):
+        return ()
+    return _period_words(segment)
 
 
 def _without_exclusions(segment: str) -> str:
@@ -617,10 +691,13 @@ def _band_in_segment(segment: str) -> Salary | None:
     if _disqualified(segment, group[0].start(), group[-1].end()):
         return None  # the noun governing this figure is not "salary"
 
-    currencies = {_currency_of(m) for m in group if _currency_of(m)}
+    currencies = {code for m in group if (code := _currency_of(m))}
     if len(currencies) != 1:
         return None
     currency = currencies.pop()
+    bare_dollar = all((m.group("pre") or m.group("post")) in (None, "$") for m in group)
+    if currency == "USD" and bare_dollar and _OTHER_DOLLAR.search(segment):
+        return None
 
     values = [_value_of(m) for m in group]
     if any(value is None for value in values) or not all(values):
@@ -644,10 +721,9 @@ def _band_in_segment(segment: str) -> Salary | None:
         period = named[0]
     else:
         # No period word *at all* — which is not the same as two, and inferring
-        # from the figure's size is only sound here. A four-figure sum with a
-        # pay cue beside it is an annual salary in every market this tool
-        # covers; anything smaller could equally be monthly, daily or an
-        # allowance, and is refused.
+        # from the figure's size is only sound here. A large sum is annual; a
+        # smaller one could equally be monthly, and is refused unless a payment
+        # count shows it is one payment.
         #
         # …unless the segment names a pay period `_BOUNDS` cannot bound, which
         # is not "no period" either: it is a period we cannot store, and
@@ -655,11 +731,26 @@ def _band_in_segment(segment: str) -> Salary | None:
         # €6.000 year.
         if _UNBOUNDED_PERIOD.search(timeless):
             return None
-        if figures[0] < _BOUNDS["year"][0]:
+        scale = _UNITS_PER_EUR[currency]
+        if figures[0] >= _INFERRED_ANNUAL_FLOOR * scale:
+            period = "year"
+        elif _PAYMENTS.search(timeless) and figures[-1] < _BOUNDS["year"][0] * scale:
+            period = "month"
+        else:
             return None
-        period = "year"
 
-    low, high = _BOUNDS[period]
+    # An annual-sized "monthly" figure beside a payment count is the year's.
+    if (
+        period == "month"
+        and _PAYMENTS.search(timeless)
+        and figures[0] >= _INFERRED_ANNUAL_FLOOR * _UNITS_PER_EUR[currency]
+    ):
+        return None
+
+    bounds = bounds_for(period, currency)
+    if bounds is None:
+        return None
+    low, high = bounds
     if any(value < low or value > high for value in figures):
         return None
 
@@ -682,7 +773,9 @@ def band_in_text(text: str) -> Salary | None:
         band = _band_in_segment(segment)
         if band is not None and band not in found:
             found.append(band)
-    return found[0] if len(found) == 1 else None
+    if len(found) != 1 or (found[0].currency == "USD" and _DECLARED_OTHER.search(text)):
+        return None
+    return found[0]
 
 
 # ---------------------------------------------------------------------------

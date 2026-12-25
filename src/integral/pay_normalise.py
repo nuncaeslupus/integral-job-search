@@ -55,7 +55,7 @@ from integral.extraction import OfferExtraction
 from integral.offers import Offer, Salary, compute_offer_id, is_advert
 from integral.profile import ProfileRevision
 from integral.rank import Candidate, PayBand, RankingError, from_extraction, rank
-from integral.salary_recovery import band_in_text
+from integral.salary_recovery import band_in_text, payments_per_year
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T246.json"
@@ -204,6 +204,10 @@ def read_pay(offer: Offer, table: RateTable) -> PayReading:
         raise PayNormaliseError(
             f"{offer.id} states pay per {salary.period!r}, which has no calendar factor to a month"
         )
+    # A monthly figure paid 14 times a year is 14/12 of it per month.
+    payments = payments_per_year(offer.text, salary) if salary.period == "month" else None
+    if payments is not None:
+        months *= payments / 12
     rate = table.rate_for(salary.currency)
     factor = months * (1.0 if rate is None else rate.per_unit)
     ends = [value for value in (salary.min, salary.max) if value is not None]
@@ -219,6 +223,8 @@ def read_pay(offer: Offer, table: RateTable) -> PayReading:
         else f"{salary.currency} to {table.target} at {rate.per_unit} as of {rate.as_of} "
         f"({rate.source})"
     )
+    if payments not in (None, 12):
+        note += f", {payments} payments a year"
     return PayReading(
         offer.id,
         basis,

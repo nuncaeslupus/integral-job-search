@@ -599,7 +599,7 @@ def test_a_stated_driver_is_marked_stated_and_a_fitted_one_is_not() -> None:
     drivers = {d["dimension"]: d for d in drivers_for(offer, weights)}
     assert drivers["s"]["source"] == "stated" and drivers["f"]["source"] == "fitted"
     stated_line, fitted_line = _phrase(drivers["s"], "en"), _phrase(drivers["f"], "en")
-    assert "stated: -800 EUR/mo" in stated_line
+    assert "stated: -800 EUR/month" in stated_line
     assert "stated" not in fitted_line
 
 

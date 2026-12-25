@@ -322,3 +322,52 @@ def test_a_ceiling_is_not_ranked_as_a_guaranteed_figure() -> None:
     assert (text.basis, text.band) == ("unpaid", None)
     floor = Salary(min=80000, currency="USD", period="year", stated=True)
     assert read_pay(offer("from", floor), RateTable("USD")).per_month is not None
+
+
+@pytest.mark.parametrize("text", ["Salario: 1.800 € x 14 pagas", "Salario 1.800 € brutos/mes x 14"])
+def test_a_monthly_figure_paid_14_times_a_year_is_ranked_as_14_twelfths(text: str) -> None:
+    reading = read_pay(offer("p14", None, text), TABLE)
+    assert reading.per_month == pytest.approx(2100.0)
+    assert "14 payments" in reading.note
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Salario: 1.800 € al mes, 14 pagas prorrateadas",
+        "Salario: 1.800 € al mes, 12 o 14 pagas",
+        "Salario: 1.800 € al mes",
+    ],
+)
+def test_a_monthly_figure_with_no_single_payment_count_is_ranked_as_written(text: str) -> None:
+    assert read_pay(offer("p", None, text), TABLE).per_month == pytest.approx(1800.0)
+
+
+@pytest.mark.parametrize(
+    ("text", "monthly"),
+    [
+        ("Salario 1.800 € al mes. Dietas: 30 € x 15 días.", 1800.0),
+        ("Salario 1.800 € al mes. Plus nocturnidad 20 € x 14 noches.", 1800.0),
+        ("Bono 14 pagas 200 €. Salario 1.800 € al mes", 1800.0),
+        ("Salario: 2.500 € brutos/mes, pagas extra incluidas (14 pagas)", 2500.0),
+        ("Salario: 1.800 € al mes, incluidas las pagas extra (14 pagas)", 1800.0),
+        ("Salario: 1.800 € brutos/mes x 14 payments", 2100.0),
+    ],
+)
+def test_the_payment_count_is_the_pay_segments_own(text: str, monthly: float) -> None:
+    assert read_pay(offer("own", None, text), TABLE).per_month == pytest.approx(monthly)
+
+
+@pytest.mark.parametrize(
+    ("text", "monthly"),
+    [
+        ("Cocinero. 14 pagas.", 2100.0),
+        ("Dietas: 30 € x 15", 1800.0),
+        ("Bono en 14 pagas.", 1800.0),
+    ],
+)
+def test_a_structured_salary_takes_only_a_named_wage_payment_count(
+    text: str, monthly: float
+) -> None:
+    salary = Salary(min=1800, currency="EUR", period="month", stated=True)
+    assert read_pay(offer("s", salary, text), TABLE).per_month == pytest.approx(monthly)
