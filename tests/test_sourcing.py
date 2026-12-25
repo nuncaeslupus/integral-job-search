@@ -3012,5 +3012,16 @@ def test_a_disabled_package_is_not_sourced(tmp_path: Path) -> None:
     assert packages_for(_remote_spain(), tmp_path) == []
     [package] = installed_packages(tmp_path)
     assert package.disabled and not package.usable
+    create_profile(tmp_path / "profiles", "Test", language="en", handle="test")
+    run = source(
+        ProfileStore(tmp_path / "profiles", "test"),
+        _remote_spain(),
+        Aim(state="stated", terms=_TERMS),
+        fetch=lambda _: Response(200, ""),
+        at=AT,
+        directory=tmp_path,
+        robots=_robots(),
+    )
+    assert "disabled (enabled: false): flood_en" in run.summary()
     coverage = assess_coverage("ES", [package])
     assert coverage.usable == coverage.unreadable == ()

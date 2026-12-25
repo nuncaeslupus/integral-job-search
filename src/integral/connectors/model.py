@@ -166,11 +166,14 @@ _CURRENCY_TOKEN = re.compile(
 #: all three.
 #:
 #: `M` is a million, spaced or not; a lower-case `m` only when attached to its
-#: figure or closing the amount (`1 m€`), and neither when it opens a gender
-#: marker: `60000 m/w/d` is not sixty thousand million.
+#: figure, before a currency (`1 m€`, `1 m PLN`) or closing the amount, and
+#: neither when it opens a gender marker: `60000 m/w/d` and `60000 M/H` are not
+#: sixty thousand million.
+_CURRENCY_AHEAD = "|".join(map(re.escape, sorted(_CURRENCIES, key=len, reverse=True)))
 _NUMBER = re.compile(
     r"(\d[\d.,]*)(?:\s*([Kk])(?!\w)"
-    r"|(\s*M|m|\s+m(?=\s*(?:[€£$]|$)))(?!\w)(?!\s*[/|,]\s*[WwFfDdXx](?!\w)))?"
+    rf"|(\s*M|m|\s+m(?=\s*(?:[€£$]|(?i:{_CURRENCY_AHEAD})(?![A-Za-z])|$)))"
+    r"(?!\w)(?!\s*[/|,]\s*[WwFfDdXxHh](?!\w)))?"
 )
 
 #: What may sit between the two halves of `40-50k`: a range word or dash, with
@@ -230,6 +233,32 @@ def _scaled_numbers(text: str) -> Iterator[tuple[float, int, re.Match[str]]]:
         yield number * scale, scale, match
 
 
+#: The word a band may open with. Any other word directly before a bare first
+#: figure makes that figure a label (`Grade 7 - £50k`), not the low end.
+_RANGE_OPENERS = frozenset(
+    ("between", "da", "de", "desde", "entre", "from", "od", "tra", "van", "von", "zwischen")
+)
+
+
+def _is_a_label(text: str, first: re.Match[str], second: re.Match[str]) -> bool:
+    """Whether a first figure with no suffix is something other than money.
+
+    It is money when it carries a currency of its own, on either side. Without
+    one, it is read as a label when a word other than a range opener comes
+    directly before it, or when the currency stands in front of the second
+    figure only (`6 - £40k`).
+    """
+    before = text[: first.start()].rstrip().upper()
+    after = text[first.end(1) :].lstrip().upper()
+    if any(before.endswith(token) or after.startswith(token) for token in _CURRENCIES):
+        return False
+    word = re.search(r"[^\W\d_]+$", before)
+    if word and word.group().casefold() not in _RANGE_OPENERS:
+        return True
+    in_front = text[: second.start()].rstrip().upper()
+    return any(in_front.endswith(token) for token in _CURRENCIES)
+
+
 def _band_in(text: str) -> list[float]:
     """The two ends of the band `text` states, or `[]` when it does not state one.
 
@@ -239,7 +268,7 @@ def _band_in(text: str) -> list[float]:
 
     `£40-50k`: the one suffix covers both halves. When only one figure carries a
     suffix and the other is under a thousand, that shared reading is the only
-    one accepted; `40k-50` or `25 days, £50k` yield nothing.
+    one accepted; `40k-50`, `25 days, £50k` or `Band 6 - £40k` yield nothing.
     """
     text = _joined_groups(text)
     found = list(_scaled_numbers(text))
@@ -248,7 +277,7 @@ def _band_in(text: str) -> list[float]:
     (first, first_scale, left), (second, second_scale, right) = found
     if first_scale == 1 and second_scale != 1 and first < 1000:
         joined = _BAND_JOIN.fullmatch(text, left.end(1), right.start())
-        if joined is None or first * second_scale > second:
+        if joined is None or first * second_scale > second or _is_a_label(text, left, right):
             return []
         first *= second_scale
     elif second_scale == 1 and first_scale != 1 and second < 1000:
