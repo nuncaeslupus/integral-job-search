@@ -227,6 +227,23 @@ _NEGATION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# The Spanish and Catalan patterns start at the trigger phrase ("es necesario
+# tener ...", "cal tenir ..."), so their negator is the word right before the
+# match. Adjacent only: in "Si no, es necesario ..." the comma keeps the bar.
+_NEGATOR_BEFORE_RE = re.compile(
+    r"(?:\b(?:no|tampoco|tampoc)\s+(?:(?:se|es|és)\s+)?|\b(?:sin\s+necesidad\s+de|sense\s+necessitat\s+de)\s+)$",
+    re.IGNORECASE,
+)
+
+# A bar denied after it is stated: "required for none of our roles",
+# "clearance required: no".
+_NEGATED_AFTER_RE = re.compile(
+    r"\s*(?:[:?]\s*no\b(?=\s*(?:[.;!,\n]|$))|"
+    r"for\s+(?:none\s+of\s+(?:our|the|these)\s+(?:roles|positions|openings|vacancies|jobs)|"
+    r"no\s+(?:role|position)s?)\b)",
+    re.IGNORECASE,
+)
+
 # Soft language turns an otherwise hard-looking bar into an ambiguous one:
 # "clearance is a plus" is not "clearance required". Stated but ambiguous per
 # the spec, so this resolves to FLAG rather than FAIL regardless of what the
@@ -647,6 +664,37 @@ _LANGUAGE_ALIASES: dict[str, str] = {
 #: schemes this table does not model (see the module's vocabulary note).
 _TABLE_KINDS: frozenset[RequirementKind] = frozenset({"citizenship", "work_permit", "language"})
 
+#: Countries whose citizens move freely between each other for work.
+_FREE_MOVEMENT: frozenset[str] = _EEA_MEMBERS | _EFTA_MEMBERS
+
+
+def _moves_freely(wanted: str, citizenships: tuple[str, ...]) -> bool:
+    """Do these citizenships and the `wanted` country or bloc sit inside the
+    EU/EEA/Switzerland free-movement area?"""
+    if wanted not in _FREE_MOVEMENT and wanted not in _BLOCS:
+        return False
+    codes = {_resolve_eligibility_term(value) for value in citizenships}
+    return any(code in _FREE_MOVEMENT or code in _BLOCS for code in codes if code is not None)
+
+
+def _unnamed_permit_verdict(
+    citizenships: tuple[str, ...] | None, job_country: str | None, remote: bool
+) -> Verdict:
+    """A permit or sponsorship bar naming no country, against a candidate who
+    holds no permit. A citizen needs none, so FAIL only when nothing they hold
+    could be what the advert means: no citizenship stated, or a job stated to be
+    on site in a country their citizenship does not open."""
+    if not citizenships:
+        return "FAIL"
+    country = (job_country or "").strip().upper()
+    if remote or not re.fullmatch(r"[A-Z]{2}", country):
+        return "FLAG"
+    country = "UK" if country == "GB" else country
+    codes = {_resolve_eligibility_term(value) for value in citizenships}
+    if None in codes or country in codes or _moves_freely(country, citizenships):
+        return "FLAG"
+    return "FAIL"
+
 
 def _resolve_eligibility_term(value: str) -> str | None:
     """The canonical code a **candidate's** stated holding names, or `None`
@@ -786,13 +834,17 @@ def _scan(
     for pattern in patterns:
         for match in pattern.finditer(text):
             before, window = _sentence_around(text, match.start(), match.end())
-            if _NEGATION_RE.search(before):
+            if (
+                _NEGATION_RE.search(before)
+                or _NEGATOR_BEFORE_RE.search(before)
+                or _NEGATED_AFTER_RE.match(text, match.end())
+            ):
                 continue
             target: str | None = None
             if "target" in pattern.groupindex:
                 raw = match.group("target")
                 target = _normalize(raw) if raw else None
-                if target in _NOT_A_TARGET:
+                if raw and all(_normalize(word) in _NOT_A_TARGET for word in raw.split()):
                     target = None
             ambiguous = bool(_SOFT_RE.search(window))
             found.append(
@@ -845,7 +897,10 @@ def find_requirements(text: str) -> tuple[Requirement, ...]:
 
 
 def _verdict_for_requirement(
-    requirement: Requirement, candidate: CandidateEligibility
+    requirement: Requirement,
+    candidate: CandidateEligibility,
+    job_country: str | None = None,
+    remote: bool = False,
 ) -> tuple[Verdict, RequirementKind, str]:
     """One requirement's verdict against what the candidate has stated.
 
@@ -859,8 +914,9 @@ def _verdict_for_requirement(
     this kind: holding nothing stated (an explicit empty tuple) still fails a
     bar that needs *something*, whatever it is; holding something leaves it
     genuinely unknowable whether it satisfies an unnamed target, so it stays
-    FLAG rather than a guessed PASS or FAIL. With a target, the comparison is
-    direct.
+    FLAG rather than a guessed PASS or FAIL. A permit bar naming no country is
+    also read against citizenship (`_unnamed_permit_verdict`). With a target,
+    the comparison is direct.
     """
     if requirement.ambiguous:
         return "FLAG", requirement.kind, requirement.quote
@@ -869,7 +925,12 @@ def _verdict_for_requirement(
         return "FLAG", requirement.kind, requirement.quote
     if requirement.target is None:
         if not held:
-            return "FAIL", requirement.kind, requirement.quote
+            verdict = (
+                _unnamed_permit_verdict(candidate.citizenships, job_country, remote)
+                if requirement.kind == "work_permit"
+                else "FAIL"
+            )
+            return verdict, requirement.kind, requirement.quote
         return "FLAG", requirement.kind, requirement.quote
     if requirement.kind == "language":
         # No blocs, no passport-carries-a-permit special case: a language
@@ -888,14 +949,20 @@ def _verdict_for_requirement(
         # false disqualification over the most ordinary candidate in this
         # market. It can only ever turn a verdict INTO a PASS, never out of
         # one, so a passport never raises a bar the advert did not state.
-        if (
-            verdict != "PASS"
-            and requirement.kind == "work_permit"
-            and candidate.citizenships
-            and _vocabulary_verdict("citizenship", requirement.target, candidate.citizenships)
-            == "PASS"
-        ):
-            verdict = "PASS"
+        if verdict != "PASS" and requirement.kind == "work_permit" and candidate.citizenships:
+            by_passport = _vocabulary_verdict(
+                "citizenship", requirement.target, candidate.citizenships
+            )
+            wanted = _resolve_advert_term(requirement.target)
+            codes = {_resolve_eligibility_term(value) for value in candidate.citizenships}
+            if by_passport == "PASS" or (wanted in _EU_MEMBERS and codes & _EU_MEMBERS):
+                verdict = "PASS"
+            elif (
+                verdict == "FAIL"
+                and wanted is not None
+                and _moves_freely(wanted, candidate.citizenships)
+            ):
+                verdict = "FLAG"
         return verdict, requirement.kind, requirement.quote
     normalized_held = {_normalize(value) for value in held}
     if requirement.target in normalized_held:
@@ -908,6 +975,8 @@ def _reading_from_requirements(
     requirements: tuple[Requirement, ...],
     candidate: CandidateEligibility,
     text: str,
+    job_country: str | None = None,
+    remote: bool = False,
 ) -> Reading:
     """Worst-verdict-wins over whatever requirements were found, regardless of
     where they came from — a regex scan of `text`, or (T78) a structured
@@ -933,7 +1002,9 @@ def _reading_from_requirements(
     worst_reason: RequirementKind | None = None
     worst_quote: str | None = None
     for requirement in requirements:
-        verdict, reason, quote = _verdict_for_requirement(requirement, candidate)
+        verdict, reason, quote = _verdict_for_requirement(
+            requirement, candidate, job_country, remote
+        )
         if _VERDICT_RANK[verdict] > _VERDICT_RANK[worst_verdict]:
             worst_verdict, worst_reason, worst_quote = verdict, reason, quote
     if worst_verdict == "PASS":
@@ -997,7 +1068,15 @@ def evaluate_offer(offer: Offer, candidate: CandidateEligibility = UNKNOWN_CANDI
     language_requirement = _language_as_requirement(offer.language_requirement)
     if language_requirement is not None:
         requirements = (*requirements, language_requirement)
-    return _reading_from_requirements(offer.id, requirements, candidate, offer.text)
+    location = offer.location
+    return _reading_from_requirements(
+        offer.id,
+        requirements,
+        candidate,
+        offer.text,
+        job_country=location.country if location else None,
+        remote=bool(location and location.remote),
+    )
 
 
 def filter_eligible(
