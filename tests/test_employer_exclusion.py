@@ -348,6 +348,17 @@ def test_partition_holds_back_stored_offers_of_a_newly_ruled_out_employer(
             "Data Science con Python y Spark",
             "En Rawson España Nos encontramos en búsqueda del siguiente perfil",
         ),
+        ("Acme", "Camarero", "En Acme buscamos camarero con experiencia en hostelería."),
+        (
+            "Rawson España",
+            "Data Engineer",
+            "Rawson España busca un perfil con conocimientos de Python.",
+        ),
+        ("Acme", "Waiter", "Acme is looking for a waiter with experience in fine dining."),
+        ("Acme", "Camarero", "Acme ofrece seguro médico."),
+        ("Acme", "Waiter", "Acme is an equal opportunity employer."),
+        ("L'Oréal", "Camarero", "En L\u2019Oréal buscamos camarero"),
+        ("L\u2019Oréal", "Camarero", "En L'Oréal buscamos camarero"),
     ],
 )
 def test_an_advert_with_no_company_that_names_the_employer_is_held(

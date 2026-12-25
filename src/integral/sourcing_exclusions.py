@@ -283,7 +283,7 @@ def _fold(text: str, join: str) -> str:
     either is a match: deletion catches the compound spelled as one word,
     a space catches the compound spelled as two.
     """
-    decomposed = unicodedata.normalize("NFKD", text.lower())
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("\u2019", "'"))
     stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
     return re.sub(_SEPARATORS, join, stripped)
 
@@ -638,8 +638,11 @@ def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     """
     if exclusion.facet.strip().lower() == "employer":
         verdict = employer_verdict(candidate, exclusion)
+        # The title is read in full, so this also searches the sentences
+        # `topic_text` leaves out: a name counts wherever it is written.
+        whole = candidate.model_copy(update={"title": f"{candidate.title or ''}\n{candidate.text}"})
         return verdict == OUT or (
-            verdict == UNDECIDED and bool(topic_hits(candidate, _with_bare_names(exclusion)))
+            verdict == UNDECIDED and bool(topic_hits(whole, _with_bare_names(exclusion)))
         )
     if exclusion.facet.strip().lower() == skill_requirement.FACET:
         return skill_requirement.holds(
