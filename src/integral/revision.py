@@ -58,6 +58,8 @@ _CLASSES: tuple[tuple[tuple[str, ...], ArtefactClass], ...] = (
     # permanent entry per offer, per run, in the candidate's staleness report.
     (("backups",), "historical"),
     (("profile", "evidence.jsonl"), "historical"),
+    # A fragment set aside from an interrupted append; nothing recomputes it.
+    (("profile", "evidence.jsonl.torn"), "historical"),
     (("offers", "tombstones.jsonl"), "historical"),
     (("applications",), "historical"),
     # T240. A tracking link the candidate reported after sending (append-only,
@@ -228,6 +230,8 @@ def revisioned_artefacts(store: ProfileStore) -> Iterator[tuple[Path, ArtefactCl
         if not path.is_file():
             continue
         relative = path.relative_to(home)
+        if path.name.endswith(STALE_SUFFIX):
+            continue  # a marker about an artefact, not an artefact
         if relative.parts == ("identity.json",) or relative.parts[:1] == ("session",):
             # Identity and session state are neither derived from the log nor
             # authored against it; they are the frame the log sits in.

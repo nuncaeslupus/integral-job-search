@@ -32,6 +32,7 @@ no undo behind it.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 from dataclasses import dataclass
@@ -39,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from integral.identity import Identity, ProfileStore
-from integral.profile import DERIVED_DIR, EvidenceLog, EvidenceRow, rebuild
+from integral.profile import DERIVED, DERIVED_DIR, EvidenceLog, EvidenceRow, rebuild
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T38.json"
@@ -142,6 +143,52 @@ def derived_files(store: ProfileStore) -> list[Path]:
     ]
 
 
+def _rebuilt(log: EvidenceLog) -> dict[str, str]:
+    """What `rebuild` would write now, by path. It may repeat a short retracted
+    text (a field name, another row's words) without quoting the retracted row."""
+    rows = log.effective_rows()
+    return {
+        f"{DERIVED_DIR}/{artefact.filename}": artefact.render(artefact.build(log, rows))
+        for artefact in DERIVED
+    }
+
+
+def _values(path: Path, content: str) -> list[str]:
+    """The strings a file holds, decoded, so escaped quotes and newlines match."""
+    documents = content.split("\n") if path.suffix == ".jsonl" else [content]
+    found: list[str] = []
+    for document in documents:
+        if path.suffix not in (".json", ".jsonl"):
+            found.append(document)
+            continue
+        try:
+            pending: list[Any] = [json.loads(document)]
+        except ValueError:
+            found.append(document)
+            continue
+        while pending:
+            item = pending.pop()
+            if isinstance(item, str):
+                found.append(item)
+            elif isinstance(item, dict):
+                pending.extend(item.values())
+            elif isinstance(item, list):
+                pending.extend(item)
+    return found
+
+
+def _quotes(values: list[str], text: str) -> bool:
+    """Whether any value repeats `text`: several words anywhere on word
+    boundaries, a single word only as a whole value."""
+    words = text.strip()
+    if not words:
+        return False
+    if len(words.split()) == 1:
+        return any(value.strip() == words for value in values)
+    phrase = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)")
+    return any(phrase.search(value) for value in values)
+
+
 def survivors(store: ProfileStore) -> list[str]:
     """Retracted rows still visible in something derived, after a rebuild.
 
@@ -154,15 +201,19 @@ def survivors(store: ProfileStore) -> list[str]:
     if not suppressed:
         return []
     by_id = {row.id: row for row in log.rows()}
+    rebuilt = _rebuilt(log)
     found: list[str] = []
     for path in derived_files(store):
         content = path.read_text(encoding="utf-8", errors="replace")
         relative = path.relative_to(store.path())
+        if rebuilt.get(relative.as_posix()) == content:
+            continue  # exactly what the live rows produce: nothing retracted is in it
+        values = _values(path, content)
         for row_id in sorted(suppressed):
             row = by_id.get(row_id)
             if row_id in content:
                 found.append(f"{relative} still cites {row_id}")
-            if row is not None and row.text and row.text in content:
+            if row is not None and _quotes(values, row.text):
                 found.append(f"{relative} still quotes the words of {row_id}")
     return found
 

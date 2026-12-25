@@ -62,7 +62,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from integral.identity import IdentityError, ProfileStore, create_profile
+from integral.identity import IdentityError, ProfileStore, cli_profiles_root, create_profile
 
 RELEVANCE_FILE = ("search", "relevance.json")
 #: The floor when `search/relevance.json` is absent. One source for the default;
@@ -401,7 +401,13 @@ def _main(argv: list[str]) -> int:
     if args.set_floor is not None:
         if not (args.root and args.handle):
             parser.error("--set-floor needs --root and --handle")
-        print(record(ProfileStore(args.root, args.handle), args.set_floor, args.related))
+        print(
+            record(
+                ProfileStore(cli_profiles_root(args.root), args.handle),
+                args.set_floor,
+                args.related,
+            )
+        )
         return 0
     result = measure()
     print(json.dumps(result, indent=2))

@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from integral.identity import ProfileStore
+from integral.identity import ProfileStore, decode_log, jsonl_lines
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T40.json"
@@ -110,11 +110,11 @@ class DeclineLedger:
 
     def entries(self) -> list[Entry]:
         try:
-            raw = self.path.read_text(encoding="utf-8")
+            raw = decode_log(self.path.read_bytes())
         except FileNotFoundError:
             return []
         found: list[Entry] = []
-        for number, line in enumerate(raw.splitlines(), start=1):
+        for number, line in enumerate(jsonl_lines(raw, label="declines.jsonl"), start=1):
             if not line.strip():
                 continue
             try:

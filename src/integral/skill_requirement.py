@@ -299,7 +299,7 @@ def _store_main(argv: list[str]) -> int:
     import argparse
 
     from integral.extraction import ExtractionError
-    from integral.identity import IdentityError, ProfileStore, default_profiles_root
+    from integral.identity import IdentityError, ProfileStore, cli_profiles_root
 
     parser = argparse.ArgumentParser(prog="integral.skill_requirement store")
     parser.add_argument("--handle", required=True)
@@ -308,7 +308,7 @@ def _store_main(argv: list[str]) -> int:
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
-        store = ProfileStore(args.root or default_profiles_root(), args.handle)
+        store = ProfileStore(cli_profiles_root(args.root), args.handle)
         readings = json.loads(args.readings.read_text(encoding="utf-8"))
         if not isinstance(readings, list):
             raise ExtractionError("the readings file must hold a JSON list")

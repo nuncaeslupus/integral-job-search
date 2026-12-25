@@ -141,7 +141,7 @@ def measure_live_round(corpus: Path = DEFAULT_LABELLED_ADS) -> dict[str, Any]:
         Exclusion(about=about, stated_at_cycle=1, words=words, terms=terms)
         for about, words, terms in LIVE_ROUND_EXCLUSIONS
     )
-    ads = [json.loads(line) for line in corpus.read_text(encoding="utf-8").splitlines() if line]
+    ads = [json.loads(line) for line in corpus.read_text(encoding="utf-8").split("\n") if line]
 
     def says(ad: dict[str, Any], exclusion: Exclusion) -> bool:
         haystack = _plainly(f"{ad.get('title') or ''} {ad.get('company') or ''} {ad['text']}")

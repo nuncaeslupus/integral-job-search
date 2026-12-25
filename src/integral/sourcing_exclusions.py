@@ -1279,7 +1279,7 @@ def _record(argv: list[str]) -> int:
     """`record --handle H --about facet:value --words "…" [--term T …] [--cycle N] [--root DIR]`."""
     import argparse
 
-    from integral.identity import default_profiles_root
+    from integral.identity import cli_profiles_root
 
     parser = argparse.ArgumentParser(prog="integral.sourcing_exclusions record")
     parser.add_argument("--handle", required=True)
@@ -1294,7 +1294,7 @@ def _record(argv: list[str]) -> int:
     parser.add_argument("--cycle", type=int, default=1)
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
-    store = ProfileStore(args.root or default_profiles_root(), args.handle)
+    store = ProfileStore(cli_profiles_root(args.root), args.handle)
     exclusion = Exclusion(
         about=args.about, stated_at_cycle=args.cycle, words=args.words, terms=tuple(args.term)
     )
@@ -1310,7 +1310,7 @@ def _acknowledge(argv: list[str]) -> int:
     """
     import argparse
 
-    from integral.identity import default_profiles_root
+    from integral.identity import cli_profiles_root
 
     parser = argparse.ArgumentParser(prog="integral.sourcing_exclusions acknowledge")
     parser.add_argument("--handle", required=True)
@@ -1320,7 +1320,7 @@ def _acknowledge(argv: list[str]) -> int:
     )
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
-    store = ProfileStore(args.root or default_profiles_root(), args.handle)
+    store = ProfileStore(cli_profiles_root(args.root), args.handle)
     try:
         path = record_acknowledgement(store, args.evidence, args.words)
     except (IdentityError, OSError, ProfileError, UnicodeDecodeError, ValueError) as exc:
@@ -1337,13 +1337,13 @@ def _unrecorded(argv: list[str]) -> int:
     """
     import argparse
 
-    from integral.identity import default_profiles_root
+    from integral.identity import cli_profiles_root
 
     parser = argparse.ArgumentParser(prog="integral.sourcing_exclusions unrecorded")
     parser.add_argument("--handle", required=True)
     parser.add_argument("--root", type=Path, default=None)
     args = parser.parse_args(argv)
-    store = ProfileStore(args.root or default_profiles_root(), args.handle)
+    store = ProfileStore(cli_profiles_root(args.root), args.handle)
     try:
         store.identity()
     except (IdentityError, OSError, ProfileError) as exc:

@@ -33,7 +33,7 @@ from pathlib import Path
 from integral.candidate import load_constraints
 from integral.connectors import ConnectorError, ListRequest, decode_body
 from integral.constraints_step import CONSTRAINTS_PARTS
-from integral.identity import IdentityError, ProfileStore, default_profiles_root
+from integral.identity import IdentityError, ProfileStore, cli_profiles_root
 from integral.robots import Robots
 from integral.search_terms import load_aim
 from integral.sourcing import Fetch, Response, from_captures, source, source_every_phrase
@@ -90,7 +90,7 @@ def _run(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        store = ProfileStore(args.root or default_profiles_root(), args.handle)
+        store = ProfileStore(cli_profiles_root(args.root), args.handle)
         recorded = store.exists(*CONSTRAINTS_PARTS)
     except IdentityError as exc:
         print(f"no such profile {args.handle!r}: {exc}", file=sys.stderr)

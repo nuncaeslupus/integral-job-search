@@ -263,7 +263,7 @@ def load_store(path: Path = DEFAULT_STORE_PATH) -> list[LabelledAd]:
         raise HarnessError(f"labelled store not found: {path}")
     store: list[LabelledAd] = []
     seen: set[str] = set()
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         try:

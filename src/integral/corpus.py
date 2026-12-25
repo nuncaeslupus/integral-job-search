@@ -136,7 +136,7 @@ def load_ads(path: Path = DEFAULT_PATH) -> list[dict[str, Any]]:
     ads: list[dict[str, Any]] = []
     if not path.exists():
         return ads
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         ad = json.loads(line)

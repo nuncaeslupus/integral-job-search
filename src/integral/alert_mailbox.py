@@ -36,7 +36,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from integral.identity import ProfileStore
+from integral.identity import ProfileStore, cli_profiles_root
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T247.json"
@@ -298,7 +298,7 @@ def _cli(argv: list[str]) -> int:
     check_p.add_argument("--employer", default="")
     args = parser.parse_args(argv)
     try:
-        store = ProfileStore(Path(args.root), args.handle)
+        store = ProfileStore(cli_profiles_root(args.root), args.handle)
         store.identity()
     except Exception as exc:  # no such profile: nothing licensed, never "nothing to check"
         print(f"alert_mailbox: no such profile {args.handle!r}: {exc}", file=sys.stderr)

@@ -54,8 +54,8 @@ from integral.identity import (
     ProfileLeak,
     ProfileStore,
     Resolution,
+    cli_profiles_root,
     create_profile,
-    default_profiles_root,
     derive_handle,
     list_identities,
     resolve_handle,
@@ -594,7 +594,7 @@ def _main(argv: list[str]) -> int:
             "--include-fiction", action="store_true", help="test mode: reach simulated candidates"
         )
         args = parser.parse_args(argv[2:])
-        root = args.root or default_profiles_root()
+        root = cli_profiles_root(args.root)
         opened = run(
             root,
             name=args.name,

@@ -57,7 +57,7 @@ from typing import Any
 
 from integral import alert_mailbox as am
 from integral.applications import _CONFIRMED, _check_at, mark
-from integral.identity import ProfileStore, create_profile
+from integral.identity import ProfileStore, cli_profiles_root, create_profile
 from integral.lifecycle import (
     LifecycleError,
     can_transition,
@@ -775,7 +775,7 @@ def _cli(argv: list[str]) -> int:
     d.add_argument("proposal_id")
     args = parser.parse_args(argv)
     try:
-        store = ProfileStore(Path(args.root), args.handle)
+        store = ProfileStore(cli_profiles_root(args.root), args.handle)
         store.identity()
     except Exception as exc:
         print(f"mailbox_replies: no such profile {args.handle!r}: {exc}", file=sys.stderr)

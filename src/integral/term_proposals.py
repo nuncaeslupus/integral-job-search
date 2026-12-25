@@ -256,7 +256,7 @@ def decline(store: ProfileStore, term: str) -> list[str]:
 def _main(argv: list[str]) -> int:
     import argparse
 
-    from integral.identity import default_profiles_root
+    from integral.identity import cli_profiles_root
 
     parser = argparse.ArgumentParser(prog="integral.term_proposals")
     parser.add_argument("action", choices=("propose", "accept", "decline"))
@@ -264,7 +264,7 @@ def _main(argv: list[str]) -> int:
     parser.add_argument("--term")
     parser.add_argument("--root", type=Path)
     args = parser.parse_args(argv)
-    store = ProfileStore(args.root or default_profiles_root(), args.handle)
+    store = ProfileStore(cli_profiles_root(args.root), args.handle)
     if args.action == "propose":
         rows = [
             {"term": p.term, "vacancies": p.vacancies, "boards": p.boards, "seen_as": p.titles}
