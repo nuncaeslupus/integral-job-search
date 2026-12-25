@@ -105,7 +105,9 @@ _AMOUNT = re.compile(
     r"|\b\d{1,3}(?:[.,]\d{3})+\b",
     re.IGNORECASE,
 )
-_GENDER = re.compile(rf"\(?\b{_G}\s*[/\\-]\s*{_G}(?:\s*[/\\-]\s*{_G})?\b\)?|\(?\ball genders\b\)?")
+_GENDER = re.compile(
+    rf"\(?\b{_G}\s*[/\\-]\s*{_G}(?:\s*[/\\-]\s*{_G})?\b\)?|\(?\ball genders\b\)?", re.IGNORECASE
+)
 
 
 def _ascii_fold(text: str) -> str:
@@ -202,8 +204,7 @@ def _codes(title: str | None) -> frozenset[str]:
     list would otherwise drop as a function word. A code is a short token alone
     in brackets, or written in capitals as the last word, or a capitalised noise
     word inside a title that is not all capitals."""
-    folded = _ascii_fold(unicodedata.normalize("NFKC", title or ""))
-    text = re.sub(_GENDER.pattern, " ", folded, flags=re.IGNORECASE)
+    text = _GENDER.sub(" ", _ascii_fold(unicodedata.normalize("NFKC", title or "")))
     mixed = any(c.islower() for c in text)
     words = re.findall(r"[^\W_]+(?:\+\+|#)?", text)
     codes = {c.casefold() for c in _CODE_IN_PARENS.findall(text)}
