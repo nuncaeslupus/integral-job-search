@@ -6,6 +6,7 @@ is not "lacks"), not from running the writer.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -276,6 +277,20 @@ def test_a_tracking_link_is_appended_and_the_newest_wins_without_touching_the_se
     assert store.path("applications", "t1", "v1.json").read_bytes() == before
     assert board.tracking_links(store) == {"t1": "https://track.example/new"}
     assert len(store.path(*board.TRACKING_PARTS).read_text().splitlines()) == 2
+
+
+def test_a_tracking_link_named_by_the_directory_spelling_is_shown(store: ProfileStore) -> None:
+    offer_id = "sha256:" + "a" * 64
+    _offer(store, offer_id)
+    _sent(store, offer_id, "2026-09-01T00:00:00Z")
+    spelled = offer_id.replace(":", "-")
+    board.record_tracking(store, spelled, "https://track.example/new", reported_at=NOW)
+    assert json.loads(store.path(*board.TRACKING_PARTS).read_text())["offer_id"] == offer_id
+    assert _rows(store)[offer_id].tracking_url == "https://track.example/new"
+    # a row already on disk under the directory spelling is read too
+    row = {"offer_id": spelled, "url": "https://track.example/old", "reported_at": NOW}
+    store.path(*board.TRACKING_PARTS).write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert _rows(store)[offer_id].tracking_url == "https://track.example/old"
 
 
 @pytest.mark.parametrize(
