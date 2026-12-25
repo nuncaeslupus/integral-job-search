@@ -595,7 +595,7 @@ def employer_verdict(candidate: Candidate, exclusion: Exclusion) -> str:
     company that is neither the name nor named in the title is `IN`. One with
     **no** company whose title does not name the employer is `UNDECIDED`
     ("Ingeniero en Barcelona", "Experto en Python" name no employer), which
-    `matches` does not treat as that employer's.
+    `matches` then settles by looking for the name in the advert.
     """
     wanted = {employer_key(v) for v in (exclusion.value, *exclusion.terms)} - {""}
     if not wanted:
@@ -607,14 +607,20 @@ def employer_verdict(candidate: Candidate, exclusion: Exclusion) -> str:
     return OUT if _title_names(candidate, wanted) else UNDECIDED
 
 
+def _with_bare_names(exclusion: Exclusion) -> Exclusion:
+    """`exclusion` with each name also without its legal form, to find it in prose."""
+    keys = (employer_key(v) for v in (exclusion.value, *exclusion.terms))
+    return exclusion.model_copy(update={"terms": (*exclusion.terms, *(k for k in keys if k))})
+
+
 def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     """Is this advert one the candidate ruled out?
 
     The `employer:` facet is a different question — who published it — and is
-    answered by `employer_verdict` on the normalised company, never by text;
-    an advert whose employer cannot be told (`UNDECIDED`) does not match
-    (#1120): it is shown, and `presentation_log.unchecked_line` says it was not
-    checked.
+    answered by `employer_verdict` on the normalised company. Where that cannot
+    tell (`UNDECIDED`), the advert matches only if its title or text names the
+    employer; otherwise (#1120) it is shown, and
+    `presentation_log.unchecked_line` says it was not checked.
 
     The `skill:` facet (T229) is a third: the advert is held only where its
     step-8 extraction lists the technology as *required* (`required_skills`);
@@ -631,7 +637,10 @@ def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     on the banking topic whether or not its text says so.
     """
     if exclusion.facet.strip().lower() == "employer":
-        return employer_verdict(candidate, exclusion) == OUT
+        verdict = employer_verdict(candidate, exclusion)
+        return verdict == OUT or (
+            verdict == UNDECIDED and bool(topic_hits(candidate, _with_bare_names(exclusion)))
+        )
     if exclusion.facet.strip().lower() == skill_requirement.FACET:
         return skill_requirement.holds(
             candidate.required_skills,

@@ -107,7 +107,6 @@ def test_a_different_employer_containing_the_name_is_not_ruled_out(
     [
         "Camarero en Barclays",
         "Engineer en Barcelona",
-        "Barista en Bar Central",
         "Ingeniero en Barcelona",
         "Experto en Python",
     ],
@@ -331,6 +330,32 @@ def test_partition_holds_back_stored_offers_of_a_newly_ruled_out_employer(
     show, held = partition(store, ids)
     assert held and all("employer:employer 2" in h.reason for h in held)
     assert {load_offer(store, i).company for i in show} == before - {"Employer 2"}
+
+
+@pytest.mark.parametrize(
+    ("value", "title", "text"),
+    [
+        ("Bar", "Barista en Bar Central", "t"),
+        ("Acme", "Camarero", "Acme busca camarero"),
+        ("Acme", "Camarero - Acme", "t"),
+        ("Acme", "Camarero | Acme S.L.", "t"),
+        ("Acme", "Engineer at Acme", "t"),
+        ("Acme", "Cambrer a Acme", "t"),
+        ("Acme", "Camarero", "En Acme buscamos camarero"),
+        ("Acme S.L.", "Camarero", "En Acme buscamos camarero"),
+        (
+            "Rawson España",
+            "Data Science con Python y Spark",
+            "En Rawson España Nos encontramos en búsqueda del siguiente perfil",
+        ),
+    ],
+)
+def test_an_advert_with_no_company_that_names_the_employer_is_held(
+    value: str, title: str, text: str
+) -> None:
+    exclusion = Exclusion(about=f"employer:{value}", stated_at_cycle=1, words="w")
+    candidate = se.Candidate(offer_id="x", title=title, text=text, employer=None)
+    assert se.matches(candidate, exclusion)
 
 
 # --- #1120: an advert naming no employer is shown, and said to be unchecked -----
