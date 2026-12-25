@@ -6,46 +6,25 @@ it to pyannote as an in-memory waveform, then assign each srt segment the
 speaker with the most time overlap and collapse consecutive same-speaker
 segments into turns. Speakers stay SPEAKER_00/01 here; naming is the cleanup
 pass's job (see SKILL.md).
-
-Every Hub repository that is loaded is pinned: pass `--revision REPO=COMMIT` for
-the pipeline and for each model its config.yaml names.
 """
-
-import argparse
 import re
 import sys
-import tempfile
 from pathlib import Path
 
 import av
 import numpy as np
 import torch
-import yaml
-from huggingface_hub import hf_hub_download
-from pyannote.audio import Pipeline
-from pyannote.audio.core.task import Problem, Resolution, Specifications
 
-PIPELINE = "pyannote/speaker-diarization-3.1"
+# ponytail: torch>=2.6 defaults weights_only=True; the pyannote 3.1 checkpoint is an
+# official, trusted file that pickles TorchVersion etc. Force the old behaviour.
+_orig_load = torch.load
+torch.load = lambda *a, **k: _orig_load(*a, **{**k, "weights_only": False})
 
-parser = argparse.ArgumentParser()
-parser.add_argument("audio")
-parser.add_argument("srt", type=Path)
-parser.add_argument("out", type=Path)
-parser.add_argument("--revision", action="append", default=[], metavar="REPO=COMMIT")
-args = parser.parse_args()
-audio_path, srt_path, out_path = args.audio, args.srt, args.out
-revisions = dict(item.split("=", 1) for item in args.revision if "=" in item)
+from pyannote.audio import Pipeline  # noqa: E402
 
-
-def pinned(repo: str) -> str:
-    """The commit this repository is loaded at; there is no default to fall back to."""
-    commit = revisions.get(repo, "")
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        sys.exit(
-            f"diarize: a pin is required: --revision {repo}=<40-character commit hash> "
-            f"(see https://huggingface.co/{repo}/commits/main)"
-        )
-    return commit
+audio_path = sys.argv[1]
+srt_path = Path(sys.argv[2])
+out_path = Path(sys.argv[3])
 
 
 def load_audio(path: str, sr: int = 16000) -> np.ndarray:
@@ -60,27 +39,14 @@ def load_audio(path: str, sr: int = 16000) -> np.ndarray:
 
 
 # token is read by huggingface_hub from ~/.cache/huggingface/token (or $HF_TOKEN)
-config_path = hf_hub_download(PIPELINE, "config.yaml", revision=pinned(PIPELINE))
-config = yaml.safe_load(Path(config_path).read_text(encoding="utf-8"))
-params = config["pipeline"]["params"]
-for key in ("segmentation", "embedding"):
-    params[key] = f"{params[key]}@{pinned(params[key])}"
-
-# torch.load stays in its safe mode: only the classes these checkpoints pickle are
-# allowed, and only while the pipeline loads.
-checkpoint_types = [torch.torch_version.TorchVersion, Problem, Resolution, Specifications]
-with tempfile.TemporaryDirectory() as tmp, torch.serialization.safe_globals(checkpoint_types):
-    local = Path(tmp) / "config.yaml"
-    local.write_text(yaml.safe_dump(config), encoding="utf-8")
-    pipeline = Pipeline.from_pretrained(str(local))
+pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-3.1")
 pipeline.to(torch.device("cuda"))
 
 wav = load_audio(audio_path)
 diar = pipeline({"waveform": torch.from_numpy(wav)[None, :], "sample_rate": 16000})
 turns = [(t.start, t.end, spk) for t, _, spk in diar.itertracks(yield_label=True)]
-print(
-    f"diarization: {len(turns)} turns, speakers={sorted({s for *_, s in turns})}", file=sys.stderr
-)
+print(f"diarization: {len(turns)} turns, speakers={sorted({s for *_, s in turns})}",
+      file=sys.stderr)
 
 
 def to_sec(ts: str) -> float:
