@@ -1437,11 +1437,11 @@ def test_a_citizen_who_needs_no_permit_is_not_excluded(
         "No es imprescindible ser ciudadano español.",
         "A security clearance is required for none of our roles. Security clearance required: no.",
         "German citizenship is required for none of our roles.",
-        "No se requiere permiso de trabajo.",
+        "Citizenship is required for none of our roles.",
         "No se requiere permiso de trabajo en España.",
         "- No es necesario tener permiso de trabajo en España para este puesto.",
         "Visado: No se requiere permiso de trabajo en España.",
-        "No work permit required.",
+        "A valid work permit is required: no.",
     ],
 )
 def test_a_denied_bar_is_not_a_bar(text: str) -> None:
@@ -1499,6 +1499,14 @@ def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
         "Per als ciutadans de la UE no cal tenir permís de treball a Espanya.",
         "No cal tenir permís de treball a Espanya tret de no comunitaris.",
         "No cal tenir permís de treball a Espanya quan ets comunitari.",
+        "Except for managers German citizenship is required for none of our roles.",
+        "Except managers German citizenship is required for none of our roles.",
+        "Unless stated German citizenship is required for none of our roles.",
+        "If EU citizen German citizenship required: no.",
+        "For most roles German citizenship is required: no.",
+        "For EU citizens German citizenship is required: no.",
+        "Ciudadanos de la UE:\nNo se requiere permiso de trabajo en España.",
+        "EU citizens:\nA valid work permit is required: no.",
     ],
 )
 def test_a_denial_with_a_condition_is_flagged(text: str) -> None:
