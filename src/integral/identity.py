@@ -212,6 +212,7 @@ def repair_tail(descriptor: int, path: Path) -> None:
         return
     with locked_log(path.with_name(path.name + ".torn")) as aside:
         _write_all(aside, tail + b"\n")
+        os.fsync(aside)  # on disk before the log loses it
     os.ftruncate(descriptor, len(content) - len(tail))
     warnings.warn(f"{path.name}: moved a torn final line to {path.name}.torn", stacklevel=2)
 

@@ -140,6 +140,7 @@ def derived_files(store: ProfileStore) -> list[Path]:
         if path.is_file()
         and path.relative_to(home).parts[0] in _DERIVED_AREAS
         and path.name != "evidence.jsonl"
+        and path.suffix != ".torn"  # the only copy of an unfinished log line
     ]
 
 
@@ -154,7 +155,8 @@ def _rebuilt(log: EvidenceLog) -> dict[str, str]:
 
 
 def _values(path: Path, content: str) -> list[str]:
-    """The strings a file holds, decoded, so escaped quotes and newlines match."""
+    """The strings, keys and numbers a file holds, decoded, so escaped quotes
+    and newlines match."""
     documents = content.split("\n") if path.suffix == ".jsonl" else [content]
     found: list[str] = []
     for document in documents:
@@ -170,7 +172,10 @@ def _values(path: Path, content: str) -> list[str]:
             item = pending.pop()
             if isinstance(item, str):
                 found.append(item)
+            elif isinstance(item, int | float) and not isinstance(item, bool):
+                found.append(str(item))
             elif isinstance(item, dict):
+                pending.extend(item.keys())
                 pending.extend(item.values())
             elif isinstance(item, list):
                 pending.extend(item)
@@ -178,14 +183,12 @@ def _values(path: Path, content: str) -> list[str]:
 
 
 def _quotes(values: list[str], text: str) -> bool:
-    """Whether any value repeats `text`: several words anywhere on word
-    boundaries, a single word only as a whole value."""
+    """Whether any value repeats `text` on word boundaries, so a short word is
+    not found inside a longer one. An underscore also bounds a word."""
     words = text.strip()
     if not words:
         return False
-    if len(words.split()) == 1:
-        return any(value.strip() == words for value in values)
-    phrase = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)")
+    phrase = re.compile(rf"(?<![^\W_]){re.escape(words)}(?![^\W_])")
     return any(phrase.search(value) for value in values)
 
 
@@ -206,9 +209,9 @@ def survivors(store: ProfileStore) -> list[str]:
     for path in derived_files(store):
         content = path.read_text(encoding="utf-8", errors="replace")
         relative = path.relative_to(store.path())
-        if rebuilt.get(relative.as_posix()) == content:
-            continue  # exactly what the live rows produce: nothing retracted is in it
-        values = _values(path, content)
+        # Exactly what the live rows produce: a repeated word there is not a quote.
+        live = rebuilt.get(relative.as_posix()) == content
+        values = [] if live else _values(path, content)
         for row_id in sorted(suppressed):
             row = by_id.get(row_id)
             if row_id in content:
