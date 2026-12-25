@@ -127,7 +127,7 @@ def world(tmp_path: Path) -> World:
 def _candidate(reach: Reach | None = None) -> CandidateConstraints:
     return CandidateConstraints(
         location=Location(state="stated", country="ES", accepts_onsite_in_country=True),
-        reach=reach or Reach(state="stated", modes=("remote", "commute")),
+        reach=reach or Reach(state="stated", modes=("commute",)),
     )
 
 
@@ -445,3 +445,19 @@ def test_a_board_stopped_by_the_run_ceiling_is_not_also_listed_capped(
     assert [t for s, t in world.asked if s == "alpha"] == ["term0"]  # one page only
     assert run.capped == {} and "CAPPED" not in run.summary()
     assert "STOPPED at the 4-offer ceiling" in run.summary()
+
+
+# --- #1117: an absent remote field is unknown, not on site ---------------------
+
+
+@pytest.mark.parametrize(
+    "modes",
+    [("remote",), ("cross_border_remote_employer",), ("relocate",), ("commute", "remote")],
+)
+def test_a_row_with_a_country_and_no_remote_field_is_kept_when_it_could_be_reached(
+    store: ProfileStore, world: World, modes: tuple[str, ...]
+) -> None:
+    world.board("flood", lambda term: [("PL", "")] * 3)
+    reach = Reach(state="stated", modes=modes)  # type: ignore[arg-type]
+    run = _walk(store, world, Aim(state="stated", terms=("term0",)), _candidate(reach))
+    assert (run.outcomes[0].added, run.outcomes[0].out_of_reach) == (3, 0)

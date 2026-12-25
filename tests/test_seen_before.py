@@ -493,3 +493,45 @@ def test_an_amount_written_without_a_space_or_as_a_range_is_dropped(amount: str)
 def test_a_grade_before_a_dash_and_an_amount_is_not_a_range(a: str, b: str) -> None:
     assert not same_vacancy("Acme", a, "Acme", b)
     assert same_vacancy("Acme", a, "Acme", a.replace("- ", "- 1"))
+
+
+# --- #1121: symbols, short codes and replaced words separate two roles ----------
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("C++ Developer", "C# Developer"),
+        ("C Developer", "C++ Developer"),
+        ("Customer Support Specialist (DE)", "Customer Support Specialist (EN)"),
+        ("Customer Support Specialist (de)", "Customer Support Specialist (en)"),
+        ("Customer Support Specialist (DE)", "Customer Support Specialist (FR)"),
+        ("Account Manager AT", "Account Manager IN"),
+        ("Account Manager AT (Remote)", "Account Manager IN (Remote)"),
+        ("ACCOUNT MANAGER AT", "ACCOUNT MANAGER IN"),
+        ("Backend Engineer, Team A", "Backend Engineer, Team E"),
+        (
+            "Maintenance Technician Night Shift Packaging Plant Zaragoza",
+            "Maintenance Technician Night Shift Packaging Plant Valencia",
+        ),
+    ],
+)
+def test_titles_that_differ_in_what_tells_roles_apart_are_two_vacancies(a: str, b: str) -> None:
+    assert not same_vacancy("Acme", a, "Acme", b)
+    assert not same_vacancy("Acme", b, "Acme", a)
+    assert same_vacancy("Acme", a, "Acme", a)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Account Manager AT", "Account Manager"),  # a code on one side only
+        ("Desarrollador de Datos en Python", "Desarrollador Datos Python"),
+        ("INGENIERO DE DATOS", "Ingeniero Datos"),
+        ("C++ Developer (m/f/d)", "C++ Engineer"),
+        ("Senior AI Engineer (ES)", "Senior AI Engineer (es) - Remote"),
+    ],
+)
+def test_function_words_and_one_sided_codes_still_join(a: str, b: str) -> None:
+    assert same_vacancy("Acme", a, "Acme", b)
+    assert same_vacancy("Acme", b, "Acme", a)

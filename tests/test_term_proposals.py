@@ -364,3 +364,22 @@ def test_the_command_line_proposes_then_writes_only_on_accept(
     assert cli(["accept", *base, "--term", "applied ai engineer"]) == 0
     assert "applied ai engineer" in json.loads(_aim_bytes(store))["terms"]
     assert cli(["accept", *base, "--term", "applied ai engineer"]) == 2
+
+
+def test_an_offer_that_cannot_be_loaded_is_skipped_and_reported(
+    store: ProfileStore, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#1124: a logged id with no file, and a record that no longer validates."""
+    _advert(store, "Applied AI Engineer", "Acme")
+    _advert(store, "Applied AI Engineer", "Globex", "b")
+    missing = compute_offer_id("never stored")
+    broken = compute_offer_id("hand edited")
+    store.write_json({"id": broken}, "offers", f"{broken}.json")
+    store.append_jsonl(
+        {"connector": "a", "query": "q", "at": _AT, "offer_ids": [missing, broken]},
+        "offers",
+        FETCH_LOG,
+    )
+    assert _terms(store) == ["applied ai engineer"]
+    err = capsys.readouterr().err
+    assert f"skipped {missing}" in err and f"skipped {broken}" in err

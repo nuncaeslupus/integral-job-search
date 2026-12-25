@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from integral.identity import IdentityError, ProfileStore
-from integral.offers import load_offer
+from integral.offers import OfferError, load_offer
 from integral.same_vacancy import (
     _GENDER,
     _LEVEL_SPELLINGS,
@@ -154,7 +154,9 @@ def _offers(store: ProfileStore, ids: set[str]) -> list[dict[str, Any]]:
     for offer_id in sorted(ids):
         try:
             offer = load_offer(store, offer_id)
-        except (IdentityError, ValueError):
+        except (OfferError, IdentityError, ValueError) as exc:
+            # #1124. One missing or unreadable record must not end the run.
+            print(f"skipped {offer_id}: {exc}", file=sys.stderr)
             continue
         if offer.title:
             found.append(

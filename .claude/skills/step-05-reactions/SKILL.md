@@ -39,7 +39,7 @@ If the runtime (`integral.step_runtime.offered`) is not offering `reactions` for
       --about sector:fintech --words "ya tuve bastante de fintechs" --term "tecnología financiera" --term "tecnologia financera"
   ```
 
-  Stimuli enter the store as ordinary offers, so **show only what `partition(store, stored_ids)` returns** (`integral.presentation_log`, as in step 9) — it withholds any advert on a topic already ruled out, and `withheld_line` says how many, rather than letting a shorter set look like a thin market.
+  Stimuli enter the store as ordinary offers, so **show only what `partition(store, stored_ids)` returns** (`integral.presentation_log`, as in step 9) — it withholds any advert on a topic already ruled out, and `withheld_line` says how many, rather than letting a shorter set look like a thin market. Say each line `shown_notes(store, show)` returns too, so an advert that could not be checked against a ruled-out employer is not shown without saying so.
 
 **Keep the reactions unguarded, and say so.** The value is in the aside, not the rating:
 what it reminded them of, the last place that talked like this, the thing they do in their

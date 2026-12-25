@@ -20,7 +20,7 @@ from integral.candidate import Aim, CandidateConstraints, Location, Reach
 from integral.connectors import ListRequest
 from integral.identity import ProfileStore, create_profile, id_from_name
 from integral.offers import load_offer
-from integral.presentation_log import partition
+from integral.presentation_log import partition, unchecked_line
 from integral.robots import Robots
 from integral.sourcing import Response, flood_board, source
 from integral.sourcing_exclusions import Exclusion, record_exclusion
@@ -107,7 +107,6 @@ def test_a_different_employer_containing_the_name_is_not_ruled_out(
     [
         "Camarero en Barclays",
         "Engineer en Barcelona",
-        "Barista en Bar Central",
         "Ingeniero en Barcelona",
         "Experto en Python",
     ],
@@ -117,11 +116,11 @@ def test_a_title_tail_naming_nobody_excluded_never_passes_an_advert_with_no_comp
 ) -> None:
     """F1: " en X" may rule an advert OUT, never IN — "Experto en Python" names
     a skill, not an employer, so with no company the advert stays undecidable
-    and is held rather than shown."""
+    and, naming no employer (#1120), does not match the exclusion."""
     exclusion = Exclusion(about="employer:Bar", stated_at_cycle=1, words="w")
     candidate = se.Candidate(offer_id="x", title=title, text="t", employer=None)
     assert se.employer_verdict(candidate, exclusion) == se.UNDECIDED
-    assert se.matches(candidate, exclusion)
+    assert not se.matches(candidate, exclusion)
 
 
 @pytest.mark.parametrize(
@@ -221,12 +220,10 @@ def test_a_name_that_is_only_a_legal_form_is_kept() -> None:
 
 
 @pytest.mark.parametrize("company", [None, "", "   ", "\u200b"])
-def test_an_advert_that_names_no_employer_is_undecidable_not_satisfied(
-    company: str | None,
-) -> None:
-    """A board that publishes no employer cannot show the advert is another's."""
-    assert _out("Foo", company=company, title="Camarero de sala")
-    assert _out("Foo", company=company, title=None)
+def test_an_advert_that_names_no_employer_does_not_match(company: str | None) -> None:
+    """#1120. One ruled-out employer must not remove every unattributed advert."""
+    assert not _out("Foo", company=company, title="Camarero de sala")
+    assert not _out("Foo", company=company, title=None)
 
 
 def test_an_advert_with_a_named_employer_is_decided_by_it() -> None:
@@ -335,24 +332,49 @@ def test_partition_holds_back_stored_offers_of_a_newly_ruled_out_employer(
     assert {load_offer(store, i).company for i in show} == before - {"Employer 2"}
 
 
-# --- F6: held only because the employer is unknown says so --------------------
+@pytest.mark.parametrize(
+    ("value", "title", "text"),
+    [
+        ("Bar", "Barista en Bar Central", "t"),
+        ("Acme", "Camarero", "Acme busca camarero"),
+        ("Acme", "Camarero - Acme", "t"),
+        ("Acme", "Camarero | Acme S.L.", "t"),
+        ("Acme", "Engineer at Acme", "t"),
+        ("Acme", "Cambrer a Acme", "t"),
+        ("Acme", "Camarero", "En Acme buscamos camarero"),
+        ("Acme S.L.", "Camarero", "En Acme buscamos camarero"),
+        (
+            "Rawson España",
+            "Data Science con Python y Spark",
+            "En Rawson España Nos encontramos en búsqueda del siguiente perfil",
+        ),
+        ("Acme", "Camarero", "En Acme buscamos camarero con experiencia en hostelería."),
+        (
+            "Rawson España",
+            "Data Engineer",
+            "Rawson España busca un perfil con conocimientos de Python.",
+        ),
+        ("Acme", "Waiter", "Acme is looking for a waiter with experience in fine dining."),
+        ("Acme", "Camarero", "Acme ofrece seguro médico."),
+        ("Acme", "Waiter", "Acme is an equal opportunity employer."),
+        ("L'Oréal", "Camarero", "En L\u2019Oréal buscamos camarero"),
+        ("L\u2019Oréal", "Camarero", "En L'Oréal buscamos camarero"),
+    ],
+)
+def test_an_advert_with_no_company_that_names_the_employer_is_held(
+    value: str, title: str, text: str
+) -> None:
+    exclusion = Exclusion(about=f"employer:{value}", stated_at_cycle=1, words="w")
+    candidate = se.Candidate(offer_id="x", title=title, text=text, employer=None)
+    assert se.matches(candidate, exclusion)
 
 
-def test_an_undecided_advert_is_labelled_employer_unknown() -> None:
-    exclusion = Exclusion(about="employer:Foo", stated_at_cycle=1, words="w")
-    anon = se.Candidate(offer_id="a", title="Camarero", text="t", employer=None)
-    named = se.Candidate(offer_id="b", title="Camarero", text="t", employer="Foo logo")
-    assert se.ruled_out_by(anon, [exclusion]) == ("employer:Foo (employer unknown)",)
-    assert se.ruled_out_by(named, [exclusion]) == ("employer:Foo",)
+# --- #1120: an advert naming no employer is shown, and said to be unchecked -----
 
 
-def test_a_sector_exclusion_is_never_labelled_employer_unknown() -> None:
-    exclusion = Exclusion(about="sector:banca", stated_at_cycle=1, words="w")
-    anon = se.Candidate(offer_id="a", title="banca", text="banca", employer=None)
-    assert se.ruled_out_by(anon, [exclusion]) == ("sector:banca",)
-
-
-def test_partition_says_the_employer_is_unknown(store: ProfileStore, tmp_path: Path) -> None:
+def test_partition_shows_an_advert_with_no_employer_and_says_it_was_not_checked(
+    store: ProfileStore, tmp_path: Path
+) -> None:
     from integral.lifecycle import collect_offer
     from integral.offers import Offer, compute_offer_id
 
@@ -360,7 +382,22 @@ def test_partition_says_the_employer_is_unknown(store: ProfileStore, tmp_path: P
     text = "Camarero de sala, Madrid"
     anon = Offer(id=compute_offer_id(text), source="test", text=text, title="Camarero")
     collect_offer(store, anon, at=AT)
+    assert "empleador" not in unchecked_line(store, [anon.id])
     record_exclusion(store, Exclusion(about="employer:Foo", stated_at_cycle=1, words="no"))
-    _, held = partition(store, [anon.id])
-    assert held and "no dice quién lo publica" in held[0].reason
-    assert "employer unknown" in held[0].reason
+    show, held = partition(store, [anon.id])
+    assert show == [anon.id] and held == []
+    assert "empleador que descartaste (employer:Foo)" in unchecked_line(store, show)
+
+
+def test_an_employer_exclusion_covers_only_the_statement_that_names_it(
+    store: ProfileStore,
+) -> None:
+    from integral.profile import EvidenceLog
+
+    log = EvidenceLog(store)
+    for quote in ("no quiero trabajar en Foo", "no quiero apuestas"):
+        log.append(
+            recorded_at=AT, kind="constraint", step="constraints", text=quote, source="conversation"
+        )
+    record_exclusion(store, Exclusion(about="employer:Foo", stated_at_cycle=1, words="no"))
+    assert [r.words for r in se.unrecorded_statements(store)] == ["no quiero apuestas"]

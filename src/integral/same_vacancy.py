@@ -22,7 +22,10 @@ applied to or rejected came back as new.
    percentage a board appended, and is ignored (so are amounts such as
    `60.000€`, `$80k`, `10%` on both sides);
 3. the Jaccard overlap of the titles' significant words is at least
-   `TITLE_THRESHOLD` (0.75).
+   `TITLE_THRESHOLD` (0.75), and one title's words are all in the other's: a
+   word *replaced* by another is another role, however long the title;
+4. when both titles carry a one- or two-letter code (`(DE)`, `AT`, `Team A`,
+   see `_codes`) the codes are the same.
 
 Significant words: NFKC, accents stripped, casefolded, split on non-letters;
 gender markers (`m/f/d`), work-mode words (`remote`, `hybrid`), `software` and
@@ -102,7 +105,9 @@ _AMOUNT = re.compile(
     r"|\b\d{1,3}(?:[.,]\d{3})+\b",
     re.IGNORECASE,
 )
-_GENDER = re.compile(rf"\(?\b{_G}\s*[/\\-]\s*{_G}(?:\s*[/\\-]\s*{_G})?\b\)?|\(?\ball genders\b\)?")
+_GENDER = re.compile(
+    rf"\(?\b{_G}\s*[/\\-]\s*{_G}(?:\s*[/\\-]\s*{_G})?\b\)?|\(?\ball genders\b\)?", re.IGNORECASE
+)
 
 
 def _ascii_fold(text: str) -> str:
@@ -190,6 +195,30 @@ def employer_key(company: str | None) -> tuple[str, ...] | None:
     return ("".join(words),) if words else None
 
 
+_CODE_IN_PARENS = re.compile(r"[(\[]\s*([^\W\d_]{1,2})\s*[)\]]")
+
+
+def _codes(title: str | None) -> frozenset[str]:
+    """The one- or two-letter codes that tell two titles apart (#1121): a
+    language, country or team letter (`(DE)`, `AT`, `Team A`), which the noise
+    list would otherwise drop as a function word. A code is a short token alone
+    in brackets, or written in capitals as the last word, or a capitalised noise
+    word inside a title that is not all capitals."""
+    text = _GENDER.sub(" ", _ascii_fold(unicodedata.normalize("NFKC", title or "")))
+    mixed = any(c.islower() for c in text)
+    words = re.findall(r"[^\W_]+(?:\+\+|#)?", text)
+    codes = {c.casefold() for c in _CODE_IN_PARENS.findall(text)}
+    codes |= {
+        w.casefold()
+        for i, w in enumerate(words)
+        if len(w) <= 2
+        and w.isalpha()
+        and w.isupper()
+        and (i == len(words) - 1 or (mixed and w.casefold() in _NOISE))
+    }
+    return frozenset(codes - _ROMAN)
+
+
 def title_words(title: str | None) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
     """(significant words, level words, numbers) of a title. Numbers and roman
     numerals are kept apart from the words: whether they matter depends on the
@@ -201,7 +230,8 @@ def title_words(title: str | None) -> tuple[frozenset[str], frozenset[str], froz
     words: set[str] = set()
     levels: set[str] = set()
     numbers: set[str] = set()
-    for word in re.split(r"[\W_]+", text):
+    # `C++` and `C#` are not `C` (#1121).
+    for word in re.findall(r"[^\W_]+(?:\+\+|#)?", text):
         word = _LEVEL_SPELLINGS.get(word, word)
         if not word or word in _NOISE:
             continue
@@ -219,11 +249,14 @@ def _is_year(number: str) -> bool:
 
 
 def title_similarity(a: str | None, b: str | None) -> float:
-    """Jaccard overlap of the significant words; 0.0 when either has none or
-    the level words differ."""
+    """Jaccard overlap of the significant words; 0.0 when either has none, the
+    level words differ, or both carry a short code and the codes differ."""
     words_a, levels_a, numbers_a = title_words(a)
     words_b, levels_b, numbers_b = title_words(b)
     if not words_a or not words_b or levels_a != levels_b:
+        return 0.0
+    codes_a, codes_b = _codes(a), _codes(b)
+    if codes_a and codes_b and codes_a != codes_b:
         return 0.0
     # A number is a grade (`Engineer II`, `Engineer 3`) when both titles carry
     # one, and then they must agree; when only one does it is a salary, a year
@@ -245,7 +278,12 @@ def same_vacancy(
     employer_a = employer_key(company_a)
     if employer_a is None or employer_a != employer_key(company_b):
         return False
-    return title_similarity(title_a, title_b) >= TITLE_THRESHOLD
+    if title_similarity(title_a, title_b) < TITLE_THRESHOLD:
+        return False
+    # A word *replaced* (a plant or shift name in a long title) is another role,
+    # however long the rest (#1121); only words one board adds are forgiven.
+    words_a, words_b = title_words(title_a)[0], title_words(title_b)[0]
+    return words_a <= words_b or words_b <= words_a
 
 
 def possibly_same_vacancy(

@@ -283,7 +283,7 @@ def _fold(text: str, join: str) -> str:
     either is a match: deletion catches the compound spelled as one word,
     a space catches the compound spelled as two.
     """
-    decomposed = unicodedata.normalize("NFKD", text.lower())
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("\u2019", "'"))
     stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
     return re.sub(_SEPARATORS, join, stripped)
 
@@ -568,9 +568,6 @@ def employer_key(name: str | None) -> str:
 
 #: How an employer exclusion sees one advert.
 OUT, UNDECIDED, IN = "out", "undecided", "in"
-#: What `ruled_out_by` appends when an advert is held only because nothing in it
-#: says who published it, so the candidate is not told it is "a topic".
-EMPLOYER_UNKNOWN = "employer unknown"
 _TAIL_CUT = re.compile(r"\s*[|(\[,;:/\u00b7\u2013\u2014]|\s+-\s+")
 
 
@@ -597,8 +594,8 @@ def employer_verdict(candidate: Candidate, exclusion: Exclusion) -> str:
     treating the company as the last word was fail-open. An advert with a
     company that is neither the name nor named in the title is `IN`. One with
     **no** company whose title does not name the employer is `UNDECIDED`
-    ("Ingeniero en Barcelona", "Experto en Python" name no employer), which is
-    not satisfied and is held.
+    ("Ingeniero en Barcelona", "Experto en Python" name no employer), which
+    `matches` then settles by looking for the name in the advert.
     """
     wanted = {employer_key(v) for v in (exclusion.value, *exclusion.terms)} - {""}
     if not wanted:
@@ -610,12 +607,20 @@ def employer_verdict(candidate: Candidate, exclusion: Exclusion) -> str:
     return OUT if _title_names(candidate, wanted) else UNDECIDED
 
 
+def _with_bare_names(exclusion: Exclusion) -> Exclusion:
+    """`exclusion` with each name also without its legal form, to find it in prose."""
+    keys = (employer_key(v) for v in (exclusion.value, *exclusion.terms))
+    return exclusion.model_copy(update={"terms": (*exclusion.terms, *(k for k in keys if k))})
+
+
 def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     """Is this advert one the candidate ruled out?
 
     The `employer:` facet is a different question — who published it — and is
-    answered by `employer_verdict` on the normalised company, never by text;
-    an advert whose employer cannot be told is held (`UNDECIDED`), not passed.
+    answered by `employer_verdict` on the normalised company. Where that cannot
+    tell (`UNDECIDED`), the advert matches only if its title or text names the
+    employer; otherwise (#1120) it is shown, and
+    `presentation_log.unchecked_line` says it was not checked.
 
     The `skill:` facet (T229) is a third: the advert is held only where its
     step-8 extraction lists the technology as *required* (`required_skills`);
@@ -632,7 +637,13 @@ def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     on the banking topic whether or not its text says so.
     """
     if exclusion.facet.strip().lower() == "employer":
-        return employer_verdict(candidate, exclusion) != IN
+        verdict = employer_verdict(candidate, exclusion)
+        # The title is read in full, so this also searches the sentences
+        # `topic_text` leaves out: a name counts wherever it is written.
+        whole = candidate.model_copy(update={"title": f"{candidate.title or ''}\n{candidate.text}"})
+        return verdict == OUT or (
+            verdict == UNDECIDED and bool(topic_hits(whole, _with_bare_names(exclusion)))
+        )
     if exclusion.facet.strip().lower() == skill_requirement.FACET:
         return skill_requirement.holds(
             candidate.required_skills,
@@ -755,18 +766,8 @@ def record_exclusion(store: ProfileStore, exclusion: Exclusion) -> Path:
 
 
 def ruled_out_by(candidate: Candidate, exclusions: Iterable[Exclusion]) -> tuple[str, ...]:
-    """The `about` of every exclusion this advert trips, in the order stated.
-
-    An employer exclusion that trips only because the advert names no employer
-    says so (`EMPLOYER_UNKNOWN`) rather than passing for a ruled-out topic.
-    """
-    return tuple(
-        f"{e.about} ({EMPLOYER_UNKNOWN})"
-        if e.facet.strip().lower() == "employer" and employer_verdict(candidate, e) == UNDECIDED
-        else e.about
-        for e in exclusions
-        if matches(candidate, e)
-    )
+    """The `about` of every exclusion this advert trips, in the order stated."""
+    return tuple(e.about for e in exclusions if matches(candidate, e))
 
 
 # ---------------------------------------------------------------------------
@@ -998,7 +999,12 @@ def _listed_rows(store: ProfileStore) -> list[EvidenceRow]:
         if row.kind != "constraint" and not states_a_refusal(row.text):
             continue
         said = Candidate(offer_id=row.id, text=row.text)
-        if any(matches(said, exclusion) for exclusion in exclusions):
+        # An `employer:` exclusion matches adverts by their company, which a
+        # candidate's sentence does not have: here it covers a row that names it.
+        if any(
+            topic_hits(said, e) if e.facet.strip().lower() == "employer" else matches(said, e)
+            for e in exclusions
+        ):
             continue
         listed.append(row)
     return listed

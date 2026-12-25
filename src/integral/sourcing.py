@@ -52,7 +52,7 @@ from dataclasses import dataclass, field
 from dataclasses import fields as dataclass_fields
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
 from integral.candidate import Aim, CandidateConstraints, OfferFacts, filter_hard_constraints
@@ -805,8 +805,8 @@ class Run:
             if outcome.excluded:
                 lines.append(
                     f"  EXCLUDED {outcome.connector}: {outcome.excluded} of {outcome.items} "
-                    "row(s) are on a topic you ruled out, or have no employer to check "
-                    "against one you ruled out — " + "; ".join(outcome.excluded_because)
+                    "row(s) are on a topic or from an employer you ruled out — "
+                    + "; ".join(outcome.excluded_because)
                 )
             if outcome.off_role:
                 lines.append(
@@ -1541,8 +1541,13 @@ def _outside_reach(offer: Offer, constraints: CandidateConstraints) -> bool:
     "hybrid"), so any text there makes the delivery undecidable and the row is
     counted: `bulk_filter` reads "some text" as remote only to *keep* a row, and
     reading it that way to *remove* one dropped an on-site row in the
-    candidate's own country. Only a row with a country and **no** remote text is
-    taken to be on site there.
+    candidate's own country.
+
+    An **absent** remote field is unknown too, never "on site" (#1117): a board
+    that maps a country and no remote field would otherwise lose every row for a
+    remote candidate. So a row with a country and no remote text is refused only
+    when every delivery it could have is refused: on site there, remote for a
+    local employer, and remote for a foreign one.
     """
     reach = constraints.reach
     where = offer.location
@@ -1554,13 +1559,28 @@ def _outside_reach(offer: Offer, constraints: CandidateConstraints) -> bool:
     only = CandidateConstraints(
         **{name: getattr(constraints, name) for name in _REACH_ONLY},
     )
-    facts = OfferFacts(
-        offer_id=offer.id,
-        country=country,
-        delivery="onsite",
+    readings: tuple[tuple[Literal["onsite", "remote"], bool], ...] = (
+        ("onsite", False),
+        ("remote", False),
+        ("remote", True),
     )
-    verdict = filter_hard_constraints(only, [facts])
-    return any(r.field == "reach" for r in verdict.removed)
+    return all(
+        any(
+            r.field == "reach"
+            for r in filter_hard_constraints(
+                only,
+                [
+                    OfferFacts(
+                        offer_id=offer.id,
+                        country=country,
+                        delivery=delivery,
+                        foreign_employer=foreign,
+                    )
+                ],
+            ).removed
+        )
+        for delivery, foreign in readings
+    )
 
 
 def _one_board(
