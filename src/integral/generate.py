@@ -174,6 +174,27 @@ class Manifest(Strict):
     voice_notice: str = ""
 
 
+_BULLET_MARK = re.compile(r"^[-*•·‣]\s+")
+
+
+def _one_line(text: str) -> str:
+    """A multi-line value as one line: a claim is read back from disk line by line.
+
+    Bullet marks are dropped and the lines joined, `;` separating those that end
+    in no punctuation of their own. A single-line value is returned as it is.
+    """
+    lines = text.splitlines()
+    if len(lines) < 2:
+        return text
+    parts = [part for line in lines if (part := _BULLET_MARK.sub("", line.strip()))]
+    joined = ""
+    for part in parts:
+        if joined:
+            joined += " " if joined[-1] in ".,;:!?—-" else "; "
+        joined += part
+    return joined
+
+
 def render_entry(section: str, entry: SourcedEntry) -> str:
     """The one line an entry becomes. The single source of a claim's wording.
 
@@ -181,12 +202,16 @@ def render_entry(section: str, entry: SourcedEntry) -> str:
     an equality rather than a judgement about whether a sentence "matches" an
     entry.
     """
+    return _one_line(_render(entry))
+
+
+def _render(entry: SourcedEntry) -> str:
     if isinstance(entry, Experience):
         span = " to ".join(part for part in (entry.start, entry.end) if part)
         head = f"{entry.title}, {entry.organisation}"
         if span:
             head = f"{head} ({span})"
-        return f"{head} — {entry.description}" if entry.description else head
+        return f"{head} — {_one_line(entry.description)}" if entry.description else head
     if isinstance(entry, Education):
         done = f" ({entry.completed})" if entry.completed else ""
         return f"{entry.qualification}, {entry.institution}{done}"
@@ -203,6 +228,16 @@ def render_entry(section: str, entry: SourcedEntry) -> str:
     if isinstance(entry, SourcedText):
         return entry.text
     raise GenerationError(f"no rendering is defined for a {type(entry).__name__} entry")
+
+
+def _asked_name(entry: SourcedEntry, rendered: str) -> str:
+    """What an advert has to mention for this entry to answer it: its name, not
+    the level, issuer or year the CV line adds to it."""
+    if isinstance(entry, (Skill, Certification)):
+        return entry.name
+    if isinstance(entry, LanguageEntry):
+        return entry.language
+    return rendered
 
 
 def _entries(master: CVMaster, section: str) -> tuple[SourcedEntry, ...]:
@@ -229,8 +264,19 @@ def _mentions(haystack: str, needle: str) -> bool:
 
     Still an exact term match rather than a similarity score. Nothing here is
     entitled to decide that "Kubernetes" is close enough to "Docker".
+
+    `++`, `#` and `&` continue a term (`C` is not held by `C++`, `C#` or
+    `R&D`). A needle of one or two characters is also not found inside a
+    hyphenated word, and one written with a capital is not found as the
+    all-lowercase word (`Go` is not "go").
     """
-    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", haystack, re.IGNORECASE) is not None
+    short = len(needle) <= 2
+    before = r"(?<![\w&])" + (r"(?<!\w-)" if short else "")
+    after = r"(?![\w#])(?!\+\+)(?!&\w)" + (r"(?!-\w)" if short else "")
+    found = re.finditer(f"{before}{re.escape(needle)}{after}", haystack, re.IGNORECASE)
+    if short and needle != needle.lower():
+        return any(not match.group(0).islower() for match in found)
+    return next(found, None) is not None
 
 
 def cites_withdrawn_turn(entry: SourcedEntry, withdrawn: frozenset[str]) -> bool:
@@ -406,7 +452,9 @@ def _select(
             # naming have to agree about what "the store holds this" means, or
             # an ask can be answered by an entry that is simultaneously
             # reported as a gap — or, worse, not reported at all.
-            if _mentions(advert, rendered) or any(_mentions(rendered, ask) for ask in asks):
+            if _mentions(advert, _asked_name(entry, rendered)) or any(
+                _mentions(rendered, ask) for ask in asks
+            ):
                 chosen.append((section, index))
             else:
                 omitted.append(
