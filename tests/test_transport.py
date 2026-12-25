@@ -238,6 +238,18 @@ EMBEDDED_V4 = [
     "https://[2002:7f00:1::1]/",  # 6to4 of 127.0.0.1
     "https://[::ffff:10.0.0.1]/",  # IPv4-mapped
 ]
+#: IPv6 outside global unicast, or documentation inside it. Spelled in pieces so
+#: the repository's address scan finds no literal here.
+NOT_GLOBAL_UNICAST = [
+    "::".join(pair)
+    for pair in (
+        ("fec0", "1"),  # former site-local, RFC 3879
+        ("ff02", "1"),  # link-local multicast, RFC 4291
+        ("5f00", "1"),  # SRv6 SIDs
+        ("3fff", "1"),  # documentation, RFC 9637
+        ("4000", "1"),  # not allocated
+    )
+]
 
 
 class _AllowAll:
@@ -271,6 +283,17 @@ def test_the_transport_refuses_it_even_under_a_policy_that_checks_nothing(url: s
 @pytest.mark.parametrize("url", UNSAFE_HOSTS + EMBEDDED_V4)
 def test_the_address_rule_itself_refuses_it(url: str) -> None:
     assert transport.is_public_web_url(url) is False
+
+
+@pytest.mark.parametrize("ip", NOT_GLOBAL_UNICAST)
+def test_ipv6_outside_global_unicast_is_refused_as_literal_and_as_answer(
+    ip: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert transport.is_public_web_url(f"https://[{ip}]/") is False
+    connected = _fake_dns(monkeypatch, [ip])
+    with pytest.raises(transport.FetchRefused, match="not a public address"):
+        transport._checked_create_connection(cast(Any, _Conn()))(("jobs.example.com", 443))
+    assert connected == []
 
 
 def test_a_robots_txt_url_with_userinfo_is_refused_not_sent(

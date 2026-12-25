@@ -81,22 +81,24 @@ class RobotsRefused(FetchRefused):
     """robots.txt disallows the URL for this tool, or could not be read (fail closed)."""
 
 
-#: The prefixes whose last 32 bits are an IPv4 address: IPv4-compatible, mapped and
-#: translated (RFC 4291, RFC 2765), and NAT64 (RFC 6052, RFC 8215).
-_LOW_32_IS_IPV4 = tuple(
-    ipaddress.IPv6Network(prefix)
-    for prefix in ("::/96", "::ffff:0:0/96", "::ffff:0:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48")
-)
+#: NAT64's well-known prefix (RFC 6052): its last 32 bits are an IPv4 address.
+_NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+#: The only block allocated as IPv6 global unicast, and the documentation range
+#: inside it (RFC 9637). Written as integers: neither is a host.
+_GLOBAL_UNICAST = ipaddress.IPv6Network((0x2000 << 112, 3))
+_DOCUMENTATION = ipaddress.IPv6Network((0x3FFF << 112, 20))
 
 
 def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
-    """Every IPv4 address an IPv6 one carries, read only under the prefixes that embed one.
+    """Every IPv4 address an IPv6 one carries: NAT64, 6to4 and Teredo.
 
     Anywhere else the last 32 bits are an interface identifier: `2001:db8::223`
     carries no `0.0.2.35`, and DNS answers like it are ordinary for public hosts.
+    Network-specific NAT64 prefixes and ISATAP forms inside global unicast space
+    cannot be told apart by prefix, so they are not examined.
     """
     found: list[ipaddress.IPv4Address] = []
-    if any(address in prefix for prefix in _LOW_32_IS_IPV4):
+    if address in _NAT64:
         found.append(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
     if address.sixtofour is not None:
         found.append(address.sixtofour)
@@ -106,10 +108,16 @@ def _embedded_ipv4(address: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address
 
 
 def is_public_address(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Globally routable, and so is every IPv4 address an IPv6 one carries."""
+    """Globally routable, and so is every IPv4 address an IPv6 one carries.
+
+    An IPv6 address must also be global unicast or NAT64: `is_global` alone only
+    means "not on Python's private list".
+    """
     if not address.is_global:
         return False
     if isinstance(address, ipaddress.IPv6Address):
+        if address in _DOCUMENTATION or not (address in _GLOBAL_UNICAST or address in _NAT64):
+            return False
         return all(inner.is_global for inner in _embedded_ipv4(address))
     return True
 
