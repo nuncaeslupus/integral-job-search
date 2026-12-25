@@ -358,3 +358,96 @@ def test_a_floor_breach_exits_1_not_3(tmp_path: Path, monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(retraction, "MINIMUM_SCANNED", 10_000)
     assert retraction._main(["retraction", str(tmp_path / "T38.json")]) == 1
+
+
+def test_forgetting_a_single_common_word_keeps_the_other_derived_files(tmp_path: Path) -> None:
+    identity = create_profile(tmp_path / "profiles", "Ada", language="en")
+    store = ProfileStore(tmp_path / "profiles", identity.handle)
+    log = EvidenceLog(store)
+    word, _ = (
+        log.append(
+            recorded_at="2026-01-01T00:00:00Z",
+            step="history",
+            kind="episode",
+            text=text,
+            source="conversation",
+        )
+        for text in ("remote", "I led the remote migration.")
+    )
+    store.write_json({"reason": "remotely, from Fremont"}, "rankings", "r.json")
+
+    retract(log, word.id, at="2026-01-02T00:00:00Z")
+
+    for name in ("constraints.json", "stories.jsonl", "traits.json", "weights.json"):
+        assert store.exists("profile", name), name
+    assert store.exists("rankings", "r.json")
+    assert survivors(store) == []
+
+
+def test_forgotten_words_with_quotes_and_newlines_are_found_where_quoted(tmp_path: Path) -> None:
+    identity = create_profile(tmp_path / "profiles", "Ada", language="en")
+    store = ProfileStore(tmp_path / "profiles", identity.handle)
+    log = EvidenceLog(store)
+    text = 'My boss said "you are fired" after the audit \\ review.\nI sued.'
+    row = log.append(
+        recorded_at="2026-01-01T00:00:00Z",
+        step="history",
+        kind="episode",
+        text=text,
+        source="conversation",
+    )
+    store.write_json({"quote": f"They said: {text}"}, "rankings", "r.json")
+
+    retract(log, row.id, at="2026-01-02T00:00:00Z")
+
+    assert not store.exists("rankings", "r.json")
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "content"),
+    [
+        ("alcoholism", "r.json", '{"why": "mentioned alcoholism earlier"}'),
+        ("alcoholism", "r.json", '{"why": "alcoholism."}'),
+        ("alcoholism", "r.json", '{"alcoholism_note": true}'),
+        ("alcoholism", "r.md", "notes on alcoholism here"),
+        ("I was fired", "r.json", '{"quotes": {"I was fired": 3}}'),
+        ("45000", "r.json", '{"floor": 45000}'),
+    ],
+)
+def test_forgotten_text_is_purged_from_sentences_keys_and_numbers(
+    tmp_path: Path, text: str, name: str, content: str
+) -> None:
+    identity = create_profile(tmp_path / "profiles", "Ada", language="en")
+    store = ProfileStore(tmp_path / "profiles", identity.handle)
+    log = EvidenceLog(store)
+    row = log.append(
+        recorded_at="2026-01-01T00:00:00Z",
+        step="history",
+        kind="episode",
+        text=text,
+        source="conversation",
+    )
+    store.write_text(content, "rankings", name)
+
+    retract(log, row.id, at="2026-01-02T00:00:00Z")
+
+    assert not store.exists("rankings", name)
+
+
+def test_a_retraction_keeps_the_torn_line_set_aside(tmp_path: Path) -> None:
+    identity = create_profile(tmp_path / "profiles", "Ada", language="en")
+    store = ProfileStore(tmp_path / "profiles", identity.handle)
+    log = EvidenceLog(store)
+    row = log.append(
+        recorded_at="2026-01-01T00:00:00Z",
+        step="history",
+        kind="episode",
+        text="I led the migration.",
+        source="conversation",
+    )
+    torn = f'{{"id": "{row.id}", "text": "unfinis\n'
+    store.write_text(torn, "profile", "evidence.jsonl.torn")
+
+    retract(log, row.id, at="2026-01-02T00:00:00Z")
+
+    assert store.read_text("profile", "evidence.jsonl.torn") == torn

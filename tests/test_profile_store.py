@@ -17,6 +17,9 @@ while the row itself survives, or the log is not append-only after all.
 from __future__ import annotations
 
 import json
+import os
+import stat
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -35,6 +38,7 @@ from integral.profile import (
     rebuild,
     tree_bytes,
 )
+from integral.revision import stale_artefacts
 
 
 def _log(root: Path, display_name: str) -> EvidenceLog:
@@ -483,3 +487,96 @@ def test_probe_legacy_rows_load_without_a_subject_reports_no_failures(
     `profile_rebuild_deterministic`, the shipped gate, not just this test."""
     failures = probe_legacy_rows_load_without_a_subject(tmp_path / "profiles")
     assert failures == []
+
+
+def _say(log: EvidenceLog, text: str) -> EvidenceRow:
+    return log.append(
+        recorded_at="2026-08-17T10:00:00Z",
+        step="history",
+        kind="episode",
+        text=text,
+        source="conversation",
+    )
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_a_unicode_line_separator_in_a_text_stays_inside_its_row(
+    tmp_path: Path, separator: str
+) -> None:
+    log = _log(tmp_path / "profiles", "Ada Lovelace")
+    text = f"line one{separator}line two"
+
+    _say(log, text)
+    _say(log, "and the next one")
+
+    assert [row.text for row in log.rows()] == [text, "and the next one"]
+    assert log.revision().rows == 2
+
+
+def test_a_torn_last_line_is_reported_set_aside_and_appended_after(tmp_path: Path) -> None:
+    log = _log(tmp_path / "profiles", "Ada Lovelace")
+    _say(log, "kept")
+    path = log.store.path(*EVIDENCE_PARTS)
+    whole = log.revision()
+    with path.open("ab") as stream:
+        stream.write(b'{"id": "ev-000002", "text": "caf\xc3')
+
+    with pytest.warns(UserWarning, match="torn final line"):
+        assert [row.text for row in log.rows()] == ["kept"]
+    with pytest.warns(UserWarning, match="torn final line"):
+        assert log.revision() == whole
+    with pytest.warns(UserWarning, match="torn"):
+        row = _say(log, "after the crash")
+
+    assert row.id == "ev-000002"
+    assert [row.text for row in log.rows()] == ["kept", "after the crash"]
+    assert path.with_name(path.name + ".torn").read_bytes().startswith(b'{"id": "ev-000002"')
+    assert not [s for s in stale_artefacts(log.store) if s.artefact.endswith(".torn")]
+
+
+def test_a_last_row_that_lost_only_its_newline_is_kept(tmp_path: Path) -> None:
+    log = _log(tmp_path / "profiles", "Ada Lovelace")
+    _say(log, "one")
+    path = log.store.path(*EVIDENCE_PARTS)
+    path.write_bytes(path.read_bytes().rstrip(b"\n"))
+
+    _say(log, "two")
+
+    assert [row.text for row in log.rows()] == ["one", "two"]
+
+
+def test_a_bad_line_in_the_middle_is_still_refused(tmp_path: Path) -> None:
+    log = _log(tmp_path / "profiles", "Ada Lovelace")
+    _say(log, "one")
+    path = log.store.path(*EVIDENCE_PARTS)
+    good = path.read_bytes()
+    path.write_bytes(good + b'{"id": \n' + good)
+
+    with pytest.raises(ProfileError, match=r"evidence\.jsonl:2"):
+        log.rows()
+
+
+def test_writers_at_the_same_time_get_distinct_ids(tmp_path: Path) -> None:
+    log = _log(tmp_path / "profiles", "Ada Lovelace")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        ids = list(pool.map(lambda n: _say(EvidenceLog(log.store), f"row {n}").id, range(40)))
+
+    assert len(set(ids)) == 40
+    assert len(log.rows()) == 40
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_candidate_files_and_directories_are_the_owners_only(tmp_path: Path) -> None:
+    root = tmp_path / "home" / "profiles"
+    previous = os.umask(0o022)
+    try:
+        log = _log(root, "Ada Lovelace")
+        _say(log, "private")
+        log.store.write_text("x\n", "reports", "r.md")
+        log.store.append_jsonl({"a": 1}, "session", "s.jsonl")
+    finally:
+        os.umask(previous)
+
+    for path in (tmp_path / "home", *(tmp_path / "home").rglob("*")):
+        assert stat.S_IMODE(path.stat().st_mode) == (0o700 if path.is_dir() else 0o600), path

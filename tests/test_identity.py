@@ -32,6 +32,7 @@ from integral.identity import (
     ProfileLeak,
     ProfileStore,
     active_marker,
+    cli_profiles_root,
     create_profile,
     derive_handle,
     guard_decision,
@@ -626,3 +627,43 @@ def test_a_write_over_a_symlinked_file_is_still_refused(tmp_path: Path) -> None:
     with pytest.raises(ProfileLeak):
         store.write_text("x", "link.json")
     assert outside.read_text(encoding="utf-8") == "keep"
+
+
+def test_a_jsonl_row_holding_a_line_separator_reads_back_as_one_row(tmp_path: Path) -> None:
+    identity = create_profile(tmp_path / "profiles", "Ada", language="en")
+    store = ProfileStore(tmp_path / "profiles", identity.handle)
+
+    store.append_jsonl({"t": "a\u2028b\x85c"}, "session", "x.jsonl")
+
+    assert list(store.read_jsonl("session", "x.jsonl")) == [{"t": "a\u2028b\x85c"}]
+
+
+def test_a_named_root_inside_a_work_tree_is_refused_like_the_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("INTEGRAL_DEV", raising=False)
+    (tmp_path / ".git").mkdir()
+
+    with pytest.raises(SystemExit) as refused:
+        cli_profiles_root(tmp_path / "profiles")
+
+    assert refused.value.code == 2
+    assert "git work tree" in capsys.readouterr().err
+    monkeypatch.setenv("INTEGRAL_DEV", "1")
+    assert cli_profiles_root(tmp_path / "profiles") == (tmp_path / "profiles").resolve()
+
+
+def test_a_cli_given_a_root_inside_a_work_tree_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from integral import term_proposals
+
+    monkeypatch.delenv("INTEGRAL_DEV", raising=False)
+    (tmp_path / ".git").mkdir()
+    root = tmp_path / "profiles"
+    argv = ["term_proposals", "accept", "--handle", "ada", "--term", "x", "--root", str(root)]
+
+    with pytest.raises(SystemExit):
+        term_proposals._main(argv[1:])
+
+    assert not root.exists()

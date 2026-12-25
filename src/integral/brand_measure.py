@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from integral.brand_palette import BrandPalette, extract_palette, trazabilidad_section
-from integral.identity import IdentityError, ProfileStore, id_from_name
+from integral.identity import IdentityError, ProfileStore, cli_profiles_root, id_from_name
 
 MEASUREMENT_FILE = "palette.json"
 # `approval.SEND_DIR`, repeated because approval imports this module.
@@ -183,7 +183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     palette = extract_palette(counts)
     if args.root is not None:
         try:
-            store = ProfileStore(Path(args.root), args.handle)
+            store = ProfileStore(cli_profiles_root(args.root), args.handle)
             where = ("cv", "generated", args.offer, f"v{args.version}")
             if not store.path(*where).is_dir():
                 raise MeasureError(f"{'/'.join(where)} is not a generated version")

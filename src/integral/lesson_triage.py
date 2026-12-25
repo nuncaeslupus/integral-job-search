@@ -80,7 +80,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from integral.identity import ProfileStore, create_profile
+from integral.identity import (
+    ProfileStore,
+    cli_profiles_root,
+    create_profile,
+    decode_log,
+    jsonl_lines,
+)
 from integral.profile import EvidenceLog, EvidenceRow
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -329,11 +335,11 @@ class LessonLedger:
 
     def _rows(self) -> list[Lesson | Decided | Dismissed]:
         try:
-            raw = self.path.read_text(encoding="utf-8")
+            raw = decode_log(self.path.read_bytes())
         except FileNotFoundError:
             return []
         rows: list[Lesson | Decided | Dismissed] = []
-        for number, line in enumerate(raw.splitlines(), start=1):
+        for number, line in enumerate(jsonl_lines(raw, label="lessons.jsonl"), start=1):
             if not line.strip():
                 continue
             try:
@@ -729,7 +735,7 @@ def _main(argv: list[str]) -> int:
         print("lesson_triage: --root and --handle are required", file=sys.stderr)
         return 2
     try:
-        store = ProfileStore(Path(args.root), args.handle)
+        store = ProfileStore(cli_profiles_root(args.root), args.handle)
         store.identity()
     except Exception as exc:  # no such profile: nothing to triage, never "nothing open"
         print(f"lesson_triage: no such profile {args.handle!r}: {exc}", file=sys.stderr)

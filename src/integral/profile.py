@@ -98,7 +98,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from integral.candidate import FIELD_MODELS, ConstraintState
 from integral.decline import DeclineLedger
-from integral.identity import ProfileStore
+from integral.identity import (
+    ProfileStore,
+    append_locked,
+    decode_log,
+    jsonl_lines,
+    locked_log,
+    repair_tail,
+)
 from integral.weights import Stated, WeightsError, build_weights_payload, stated_part_worths
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -388,7 +395,8 @@ class EvidenceLog:
         deletion, and §4.1 is explicit that it is not one.
         """
         parsed: list[EvidenceRow] = []
-        for number, line in enumerate(self.raw_bytes().decode("utf-8").splitlines(), start=1):
+        lines = jsonl_lines(decode_log(self.raw_bytes()), label="evidence.jsonl")
+        for number, line in enumerate(lines, start=1):
             if not line.strip():
                 continue
             try:
@@ -401,7 +409,10 @@ class EvidenceLog:
         raw = self.raw_bytes()
         if not raw:
             return ProfileRevision.of_nothing()
-        rows = sum(1 for line in raw.decode("utf-8").splitlines() if line.strip())
+        lines = jsonl_lines(decode_log(raw), label="evidence.jsonl")
+        if raw[-1:] != b"\n" and not lines[-1]:
+            raw = raw[: raw.rfind(b"\n") + 1]  # a torn final line is not part of the log
+        rows = sum(1 for line in lines if line.strip())
         return ProfileRevision(rows=rows, sha256=hashlib.sha256(raw).hexdigest())
 
     def next_id(self) -> str:
@@ -435,28 +446,31 @@ class EvidenceLog:
         price: StatedPrice | None = None,
     ) -> EvidenceRow:
         """Add one row. The only writer, and it never rewrites what is there."""
-        if retracts is not None and not self._has(retracts):
-            raise ProfileError(f"cannot retract {retracts!r}: no such row in this profile's log")
-        row = EvidenceRow(
-            id=self.next_id(),
-            recorded_at=recorded_at,
-            occurred_at=occurred_at,
-            occurred_precision=occurred_precision,
-            step=step,
-            kind=kind,
-            dimensions=tuple(dimensions),
-            text=text,
-            source=source,
-            disclosure=disclosure,
-            retracts=retracts,
-            about=about,
-            skill=skill,
-            price=price,
-        )
         path = self.store.path(*EVIDENCE_PARTS)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(row.canonical() + "\n")
+        # One lock over "read the highest id, then write", so ids stay unique.
+        with locked_log(path) as descriptor:
+            repair_tail(descriptor, path)
+            if retracts is not None and not self._has(retracts):
+                raise ProfileError(
+                    f"cannot retract {retracts!r}: no such row in this profile's log"
+                )
+            row = EvidenceRow(
+                id=self.next_id(),
+                recorded_at=recorded_at,
+                occurred_at=occurred_at,
+                occurred_precision=occurred_precision,
+                step=step,
+                kind=kind,
+                dimensions=tuple(dimensions),
+                text=text,
+                source=source,
+                disclosure=disclosure,
+                retracts=retracts,
+                about=about,
+                skill=skill,
+                price=price,
+            )
+            append_locked(descriptor, path, row.canonical())
         return row
 
     def _has(self, row_id: str) -> bool:

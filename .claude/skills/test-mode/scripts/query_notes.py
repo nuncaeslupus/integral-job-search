@@ -51,7 +51,11 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from integral.state_home import StateHomeRefused, profiles_root  # noqa: E402
+from integral.state_home import (  # noqa: E402
+    StateHomeRefused,
+    ensure_outside_a_work_tree,
+    profiles_root,
+)
 from integral.test_mode import (  # noqa: E402
     DecisionRow,
     MetaNoteError,
@@ -111,7 +115,11 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv[1:])
 
     try:
-        root = Path(args.input_dir) if args.input_dir else profiles_root()
+        root = (
+            ensure_outside_a_work_tree(args.input_dir, source="--input-dir")
+            if args.input_dir
+            else profiles_root()
+        )
     except StateHomeRefused as exc:
         print(f"query_notes: {exc}", file=sys.stderr)
         return 2

@@ -874,7 +874,7 @@ def load_tombstones(path: Path) -> list[Tombstone]:
     except OSError as exc:
         raise DedupError(f"cannot read tombstones at {path}: {exc}") from exc
     tombstones: list[Tombstone] = []
-    for line_number, line in enumerate(raw.splitlines(), start=1):
+    for line_number, line in enumerate(raw.split("\n"), start=1):
         if not line.strip():
             continue
         try:

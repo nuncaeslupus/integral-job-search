@@ -360,3 +360,13 @@ def test_a_subject_carrying_row_survives_a_refresh(tmp_path: Path) -> None:
     assert reread and reread[0].about == subject, (
         "a subject-carrying row lost its subject across a refresh"
     )
+
+
+def test_a_second_refresh_does_not_mark_its_own_stale_markers(store: ProfileStore) -> None:
+    store.write_text("# cv\n", "cv", "generated", "offer-1", "v1", "cv.md")
+
+    first = refresh(store)
+    second = refresh(store)
+
+    assert second.marked == first.marked
+    assert not list(store.path().rglob("*.stale.json.stale.json"))

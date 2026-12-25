@@ -51,7 +51,7 @@ from integral import report_style
 from integral.identity import (
     IdentityError,
     ProfileStore,
-    default_profiles_root,
+    cli_profiles_root,
     file_safe,
     id_from_name,
 )
@@ -478,7 +478,7 @@ def _main(argv: list[str]) -> int:
         "--track", nargs=2, metavar=("OFFER_ID", "URL"), help="record a tracking link, then render"
     )
     args = parser.parse_args(argv)
-    store = ProfileStore(args.input_dir or default_profiles_root(), args.id)
+    store = ProfileStore(cli_profiles_root(args.input_dir, source="--input-dir"), args.id)
     try:
         if args.track:
             offer_id, url = args.track

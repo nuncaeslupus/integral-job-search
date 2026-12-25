@@ -44,7 +44,9 @@ import re
 import secrets
 import sys
 import unicodedata
+import warnings
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,7 +55,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from integral.corpus import LANGUAGES
-from integral.state_home import StateHomeRefused, profiles_root
+from integral.state_home import StateHomeRefused, ensure_outside_a_work_tree, profiles_root
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "S3.json"
@@ -70,6 +72,167 @@ def default_profiles_root() -> Path:
     because the ambient environment points somewhere it should not.
     """
     return profiles_root()
+
+
+def cli_profiles_root(given: Path | str | None, *, source: str = "--root") -> Path:
+    """The roster root for a command line: the named one or the default.
+
+    A named root is held to the same rule as the default resolution (never
+    inside a git work tree, `--dev`/`INTEGRAL_DEV` excepted). Exits 2 if not.
+    """
+    try:
+        if given is None:
+            return default_profiles_root()
+        return ensure_outside_a_work_tree(given, source=source)
+    except StateHomeRefused as exc:
+        print(exc, file=sys.stderr)
+        raise SystemExit(2) from exc
+
+
+# ---------------------------------------------------------------------------
+# private, durable writes — the helpers every writer of candidate data goes through
+
+# Windows has no POSIX modes (and reads 0o700 as an ACL request), so leave it be.
+_DIRECTORY_MODE = 0o777 if os.name == "nt" else 0o700
+
+if sys.platform == "win32":
+    import msvcrt
+
+    # Windows locks byte ranges and enforces them, so lock one byte far past
+    # any real content: writers queue on it and readers are not affected.
+    _LOCK_AT = 1 << 30
+
+    def _lock(descriptor: int) -> None:
+        os.lseek(descriptor, _LOCK_AT, os.SEEK_SET)
+        msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+
+    def _unlock(descriptor: int) -> None:
+        os.lseek(descriptor, _LOCK_AT, os.SEEK_SET)
+        msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _lock(descriptor: int) -> None:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+
+    def _unlock(descriptor: int) -> None:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+
+
+def private_mkdir(path: Path) -> None:
+    """`mkdir -p` where every directory this creates is the owner's only."""
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for directory in reversed(missing):
+        directory.mkdir(mode=_DIRECTORY_MODE, exist_ok=True)
+
+
+def jsonl_lines(text: str, *, label: str) -> list[str]:
+    """The lines of a JSONL document, split on "\n" and nothing else.
+
+    `str.splitlines` also splits on U+2028, U+2029 and U+0085, which JSON
+    allows unescaped inside a string. A last line with no newline that does not
+    parse is an append that never finished: it is dropped with a warning. Any
+    other bad line is left for the caller to refuse.
+    """
+    lines = text.split("\n")
+    tail = lines[-1]
+    if tail.strip() and not _is_json(tail):
+        warnings.warn(
+            f"{label}:{len(lines)} is a torn final line (an interrupted write); ignoring it",
+            stacklevel=2,
+        )
+        lines[-1] = ""
+    return lines
+
+
+def decode_log(raw: bytes) -> str:
+    """UTF-8, strict up to the last newline: a torn tail may end mid-character."""
+    cut = raw.rfind(b"\n") + 1
+    return raw[:cut].decode("utf-8") + raw[cut:].decode("utf-8", "replace")
+
+
+def _is_json(line: str | bytes) -> bool:
+    try:
+        json.loads(line)
+    except ValueError:
+        return False
+    return True
+
+
+@contextmanager
+def locked_log(path: Path) -> Iterator[int]:
+    """An append-only file opened (0600, no links) under an exclusive lock.
+
+    Hold it across "read what is there, then append" so two sessions cannot
+    both act on the same reading. Yields the descriptor for `append_locked`.
+    """
+    private_mkdir(path.parent)
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except OSError as exc:
+        if exc.errno in {errno.ELOOP, errno.EMLINK}:
+            raise ProfileLeak(f"{path} is a symbolic link, not a file in this tree") from exc
+        raise
+    try:
+        _lock(descriptor)
+        try:
+            yield descriptor
+        finally:
+            _unlock(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def repair_tail(descriptor: int, path: Path) -> None:
+    """Make the file end at a line boundary before anything is appended to it.
+
+    A complete last row that lost only its newline gets one. A fragment of a
+    row is moved to `<name>.torn`, so it neither glues onto the next row nor
+    turns into a bad line in the middle of the file.
+    """
+    size = os.lseek(descriptor, 0, os.SEEK_END)
+    if size == 0:
+        return
+    os.lseek(descriptor, size - 1, os.SEEK_SET)
+    if os.read(descriptor, 1) == b"\n":
+        return
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    content = b""
+    while chunk := os.read(descriptor, 1 << 20):
+        content += chunk
+    tail = content[content.rfind(b"\n") + 1 :]
+    if _is_json(tail):
+        _write_all(descriptor, b"\n")
+        return
+    with locked_log(path.with_name(path.name + ".torn")) as aside:
+        _write_all(aside, tail + b"\n")
+        os.fsync(aside)  # on disk before the log loses it
+    os.ftruncate(descriptor, len(content) - len(tail))
+    warnings.warn(f"{path.name}: moved a torn final line to {path.name}.torn", stacklevel=2)
+
+
+def append_locked(descriptor: int, path: Path, line: str) -> None:
+    """Append one line to a file held by `locked_log`, and get it to disk."""
+    repair_tail(descriptor, path)
+    _write_all(descriptor, (line + "\n").encode("utf-8"))
+    os.fsync(descriptor)
+
+
+def append_line(path: Path, line: str) -> None:
+    with locked_log(path) as descriptor:
+        append_locked(descriptor, path, line)
+
+
+def _write_all(descriptor: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        view = view[os.write(descriptor, view) :]
 
 
 # Directory-safe and stable: lowercase ASCII, digits and single hyphens. The
@@ -267,8 +430,9 @@ class ProfileStore:
         to somewhere else all along.
         """
         flags = getattr(os, "O_NOFOLLOW", 0)
+        encoding = None if "b" in mode else "utf-8"
         if not flags:  # pragma: no cover - platform dependent
-            return target.open(mode, encoding="utf-8")
+            return target.open(mode, encoding=encoding)
         base = os.O_RDONLY
         if mode == "a":
             base = os.O_WRONLY | os.O_CREAT | os.O_APPEND
@@ -280,7 +444,7 @@ class ProfileStore:
             if exc.errno in {errno.ELOOP, errno.EMLINK}:
                 raise ProfileLeak(f"{target} is a symbolic link, not a file in this tree") from exc
             raise
-        return os.fdopen(descriptor, mode, encoding="utf-8")
+        return os.fdopen(descriptor, mode, encoding=encoding)
 
     # -- reads ------------------------------------------------------------
 
@@ -311,7 +475,14 @@ class ProfileStore:
             raise IdentityError(f"{self.handle}/{'/'.join(parts)} is not JSON: {exc}") from exc
 
     def read_jsonl(self, *parts: str) -> Iterator[Any]:
-        for number, line in enumerate(self.read_text(*parts).splitlines(), start=1):
+        target = self.path(*parts)
+        try:
+            with self._open_leaf(target, "rb") as stream:
+                raw: bytes = stream.read()
+        except FileNotFoundError as exc:
+            raise IdentityError(f"{'/'.join(parts)} does not exist for {self.handle!r}") from exc
+        lines = jsonl_lines(decode_log(raw), label="/".join(parts))
+        for number, line in enumerate(lines, start=1):
             if not line.strip():
                 continue
             try:
@@ -329,7 +500,7 @@ class ProfileStore:
         record intact instead of an empty or truncated one (#931).
         """
         target = self.path(*parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
+        private_mkdir(target.parent)
         if target.is_symlink():
             raise ProfileLeak(f"{target} is a symbolic link, not a file in this tree")
         atomic_write_text(target, content)
@@ -342,9 +513,7 @@ class ProfileStore:
 
     def append_jsonl(self, row: Any, *parts: str) -> Path:
         target = self.path(*parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with self._open_leaf(target, "a") as stream:
-            stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+        append_line(target, json.dumps(row, ensure_ascii=False, sort_keys=True))
         return target
 
     # -- identity ---------------------------------------------------------
@@ -540,12 +709,12 @@ def create_profile(
     root = Path(root)
     if language not in LANGUAGES:
         raise IdentityError(f"unsupported language {language!r}; known: {', '.join(LANGUAGES)}")
-    root.mkdir(parents=True, exist_ok=True)
+    private_mkdir(root)
     try:
         # Exclusive, so two sessions creating the same handle at once cannot
         # both pass a check and then have one overwrite the other's identity —
         # which would silently merge two people into one history.
-        (root / chosen).mkdir(exist_ok=False)
+        (root / chosen).mkdir(mode=_DIRECTORY_MODE, exist_ok=False)
     except FileExistsError as exc:
         raise IdentityError(
             f"a profile named {chosen!r} already exists — ask for something to tell the two apart"
@@ -626,7 +795,7 @@ def write_active_handle(
     if not session_id:
         raise IdentityError("an active handle must be bound to a session")
     marker = active_marker(root, session_id)
-    marker.parent.mkdir(parents=True, exist_ok=True)
+    private_mkdir(marker.parent)
     stamp = (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
     atomic_write_text(
         marker,

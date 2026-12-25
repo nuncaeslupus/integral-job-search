@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from integral.decline import DeclineLedger
-from integral.identity import ProfileStore, create_profile
+from integral.identity import ProfileStore, create_profile, decode_log, jsonl_lines
 from integral.lifecycle import (
     LifecycleRecord,
     load_lifecycle_offer,
@@ -219,7 +219,8 @@ def _read_jsonl(store: ProfileStore, filename: str) -> list[dict[str, Any]]:
     path = store.path(DERIVED_DIR, filename)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    lines = jsonl_lines(decode_log(path.read_bytes()), label=filename)
+    return [json.loads(line) for line in lines if line]
 
 
 def traceability(store: ProfileStore) -> dict[str, Any]:

@@ -117,7 +117,10 @@ from integral.identity import (
     Identity,
     Language,
     ProfileStore,
+    append_line,
     create_profile,
+    decode_log,
+    jsonl_lines,
     list_identities,
 )
 from integral.process_spec import load_steps
@@ -540,15 +543,15 @@ class NoteLedger:
         }
 
     def _append(self, payload: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n")
+        append_line(self.path, json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
     def raw_rows(self) -> list[dict[str, Any]]:
         if not self.path.exists():
             return []
         rows: list[dict[str, Any]] = []
-        for number, line in enumerate(self.path.read_text(encoding="utf-8").splitlines(), start=1):
+        for number, line in enumerate(
+            jsonl_lines(decode_log(self.path.read_bytes()), label=self.path.name), start=1
+        ):
             if not line.strip():
                 continue
             try:

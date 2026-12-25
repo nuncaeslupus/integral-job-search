@@ -35,7 +35,12 @@ from typing import Any, Literal, get_args
 
 from pydantic import ValidationError, field_validator
 
-from integral.identity import IdentityError, ProfileStore, default_profiles_root
+from integral.identity import (
+    IdentityError,
+    ProfileStore,
+    cli_profiles_root,
+    jsonl_lines,
+)
 from integral.lifecycle import load_lifecycle_offer
 from integral.offers import Offer, Strict, load_offer
 from integral.presentation_log import PRESENTATIONS
@@ -204,7 +209,9 @@ def presented_without_brief(store: ProfileStore) -> list[str]:
     shown: set[str] = set()
     bad: list[str] = []
     if store.exists(*PRESENTATIONS):
-        for n, line in enumerate(store.read_text(*PRESENTATIONS).splitlines(), 1):
+        for n, line in enumerate(
+            jsonl_lines(store.read_text(*PRESENTATIONS), label="/".join(PRESENTATIONS)), 1
+        ):
             if not line.strip():
                 continue
             try:
@@ -242,7 +249,7 @@ def _main(argv: list[str], *, fetch: Any = None, robots: Any = None) -> int:
                 "--no-fetch", action="store_true", help="do not fetch the source posting (#875)"
             )
     args = parser.parse_args(argv)
-    store = ProfileStore(args.root or default_profiles_root(), args.id)
+    store = ProfileStore(cli_profiles_root(args.root), args.id)
     if args.cmd == "missing":
         gaps = presented_without_brief(store)
         print(json.dumps({"offers_presented_for_decision_without_an_employer_brief": gaps}))
