@@ -51,7 +51,7 @@ Worth folding #308 into the same module if that task has not started: both gates
 
 **The exit-3 shape applies.** `Makefile:58-70` maps exit 3 to `unmeasured (recorded)` and **continues**, so returning 3 on a floor breach does not fail `make evidence` — return 1. And do not let `record()` write the claim before the check runs (#297: both `task_gate` and `plan_v2` had the write-before-check hole, and a test was asserting the false claim was present).
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

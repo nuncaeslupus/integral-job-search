@@ -88,7 +88,7 @@ and `pay.NetEstimate.label()` are candidate-facing and still English-only, as is
 means a Spanish interstitial reads as a real empty result. The step skills' prose
 is untouched. Each is the same shape as this task; none is in this diff.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 ```bash
 set -euo pipefail

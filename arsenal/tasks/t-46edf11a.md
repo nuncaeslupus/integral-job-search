@@ -74,7 +74,7 @@ Read as: `languages_below_gate` is empty. The number must be reached by widening
 by dropping the concepts a reader could not name — T57's task file says why, and the aggregate is
 what the three languages can carry for each other.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

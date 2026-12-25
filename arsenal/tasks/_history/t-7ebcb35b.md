@@ -76,7 +76,7 @@ each supported language. Weight fail-open over fail-closed as the house rule
 says — but note that here the *fail-closed* direction is the destructive one,
 because it tombstones.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

@@ -61,7 +61,7 @@ Shortages are computed over the rows belonging to the selected draw, `--target-*
 documents which of the two readings it is, and a fixture shows a re-issued draw
 collecting its sample over a corpus that already satisfies the global count.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.
