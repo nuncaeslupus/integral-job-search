@@ -121,6 +121,8 @@ def drivers_for(
             {
                 "dimension": name,
                 "contribution_eur_month": contribution,
+                # The figure is in the ranking's currency, whatever the key says.
+                "currency": currency or (weights or {}).get("currency"),
                 "evidence_span": spans[0] if spans else None,
                 # T243: a figure the candidate stated is not one their choices
                 # measured, and the card says which.

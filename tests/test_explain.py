@@ -329,3 +329,22 @@ def test_an_l1_offer_with_a_salary_does_not_blame_the_advert() -> None:
     assert explanation["salary_equivalent_delta_eur_month"] is None
     assert "no preference weights" in explanation["delta_unavailable"]
     assert "does not settle ," not in explanation["delta_unavailable"]
+
+
+def test_a_driver_is_labelled_with_the_rankings_currency() -> None:
+    from integral.explain import drivers_for
+    from integral.presentation import _phrase
+
+    weights = {
+        "currency": "USD",
+        "part_worths": {"remote": {"salary_equivalent_per_month": 600.0}},
+    }
+    offer = Candidate(
+        offer_id="o",
+        salary_per_month=1.0,
+        scores={"remote": 1.0},
+        spans={"remote": ("fully remote",)},
+    )
+    [driver] = drivers_for(offer, weights, "USD")
+    assert "+600 USD/month" in _phrase(driver, "en")
+    assert "+600 USD/mes" in _phrase(driver, "es")

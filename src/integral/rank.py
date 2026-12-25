@@ -232,6 +232,11 @@ def dominates(
     prefers. A dimension absent from `signs` keeps the older reading (higher
     is better) — the direction of an unpriced dimension is not known.
 
+    Pay is compared as published: `a` is at least as good only when the floor of
+    its band reaches the ceiling of `b`'s (a point is a band whose ends
+    coincide), and better only when it exceeds it. Overlapping bands are not
+    comparable — the point inside one says nothing the advert guaranteed.
+
     Returns False the moment any axis is unknown on either side: the claim
     "at least as good on every dimension" cannot be made about a dimension
     nobody has a value for, and a dominance rule that guessed would be
@@ -252,7 +257,9 @@ def dominates(
         return False
     compared = [name for name in dimensions if name not in a.unknown]
     way = signs or {}
-    pairs = [(a.salary_per_month, b.salary_per_month)] + [
+    floor = a.salary_per_month if a.pay is None else a.pay.low
+    ceiling = b.salary_per_month if b.pay is None else b.pay.high
+    pairs = [(floor, ceiling)] + [
         (way.get(name, 1.0) * a.scores[name], way.get(name, 1.0) * b.scores[name])
         for name in compared
     ]

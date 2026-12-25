@@ -422,3 +422,53 @@ def test_an_iso_code_or_prefixed_symbol_beats_a_bare_dollar(text: str, currency:
 )
 def test_two_codes_or_no_code_still_read_nothing(text: str) -> None:
     assert salary_recovery.band_in_text(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "low", "period"),
+    [
+        ("Salario: 30.000 € en 14 pagas", 30000, "year"),
+        ("Salario: 24.000 euros brutos en 12 pagas", 24000, "year"),
+        ("Salario bruto: 30.000 € - 36.000 € (14 pagas)", 30000, "year"),
+        ("Sueldo 30.000 € x 14", 30000, "year"),
+        ("Salario: 28.000 € repartidos en catorce pagas", 28000, "year"),
+        ("Sou brut: 30.000 € en 14 pagues", 30000, "year"),
+        ("Salario: 30.000 € brutos en 14 pagas mensuales", 30000, "year"),
+        ("Salario: 1.800 € x 14 pagas", 1800, "month"),
+        ("Salario bruto: 1.800 € x 14 pagas anuales", 1800, "month"),
+    ],
+)
+def test_a_payment_count_does_not_by_itself_set_the_period(
+    text: str, low: float, period: str
+) -> None:
+    band = band_in_text(text)
+    assert band is not None
+    assert (band.min, band.period) == (low, period)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Salario: 8.000 € en 14 pagas",
+        "Salario: 6.000 € brutos",
+        "Salary: $8,000 - $12,000",
+        "Salary: MXN $40,000 monthly",
+        "Salary: $40,000 MXN monthly",
+        "Salary: $40,000 pesos monthly",
+    ],
+)
+def test_an_ambiguous_figure_is_not_recorded_as_stated(text: str) -> None:
+    assert band_in_text(text) is None
+
+
+def test_one_advert_in_another_currency_does_not_stop_the_batch() -> None:
+    odd = [
+        _offer("board", _BODY + f" {line}")
+        for line in ("Salary: PLN 15000 - 20000", "Salary: SEK 45 000")
+    ]
+    good = _offer("other", "Cook wanted. Salary: 30.000 € brutos anuales.")
+
+    report = recover_all([*odd, good])
+
+    assert report.recovered[good.id].salary.min == 30000
+    assert all(offer.id in report.dropped for offer in odd)

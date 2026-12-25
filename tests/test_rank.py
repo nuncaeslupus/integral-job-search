@@ -11,6 +11,7 @@ offer is caught by something that did not help build it.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from integral.identity import ProfileStore
 from integral.profile import ProfileRevision
 from integral.rank import (
     Candidate,
+    PayBand,
     RankingError,
     dominance_violations,
     dominates,
@@ -405,3 +407,15 @@ def test_a_ranking_with_a_total_is_not_degenerate() -> None:
     )
     assert ranking["salary_equivalent_total"]
     assert ranking["degenerate"] is None
+
+
+@pytest.mark.parametrize(("low", "collapses"), [(1000.0, False), (4900.0, True)])
+def test_a_band_dominates_a_point_only_from_its_floor(low: float, collapses: bool) -> None:
+    scores = {"remote": 1.0, "commute": 0.5, "mentoring": 0.5}
+    wide = replace(
+        _candidate("sha256:aa", (low + 9000.0) / 2, **scores), pay=PayBand(low, 9000.0, "EUR")
+    )
+    weaker = dict(scores, remote=0.2)
+    point = _candidate("sha256:bb", 4900.0, **weaker)
+
+    assert dominates(wide, point, DIMENSIONS) is collapses
