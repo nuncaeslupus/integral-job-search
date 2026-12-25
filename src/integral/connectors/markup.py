@@ -138,6 +138,52 @@ _VOID_TAGS = frozenset(
 _NON_PROSE = frozenset({"script", "style"})
 
 
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+#: WHATWG's "special" elements (§13.2.4.2): an open `li`, `dt` or `dd` is not
+#: closed across one of these, `address`, `div` and `p` excepted.
+_SPECIAL = _words(
+    """address applet area article aside base basefont bgsound blockquote body br
+    button caption center col colgroup dd details dir div dl dt embed fieldset
+    figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header
+    hgroup hr html iframe img input keygen li link listing main marquee menu meta
+    nav noembed noframes noscript object ol p param plaintext pre script search
+    section select source style summary table tbody td template textarea tfoot th
+    thead title tr track ul wbr xmp"""
+)
+_ITEM_BOUNDARY = _SPECIAL - {"address", "div", "p", "li", "dt", "dd"}
+
+#: Start tags that close an open `p`, and the elements that shield one from it.
+_CLOSES_P = _words(
+    """address article aside blockquote center details dialog dir div dl dd dt
+    fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li
+    main menu nav ol p pre search section summary table ul"""
+)
+_P_BOUNDARY = _words("applet button caption html marquee object table td template th")
+
+#: start tag -> (the open elements it closes, the elements that stop the search).
+_IMPLIED_END: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    "li": (frozenset({"li"}), _ITEM_BOUNDARY),
+    "dt": (frozenset({"dt", "dd"}), _ITEM_BOUNDARY),
+    "dd": (frozenset({"dt", "dd"}), _ITEM_BOUNDARY),
+    "td": (frozenset({"td", "th"}), _words("tr tbody thead tfoot table template")),
+    "th": (frozenset({"td", "th"}), _words("tr tbody thead tfoot table template")),
+    "tr": (frozenset({"tr"}), _words("tbody thead tfoot table template")),
+    **{
+        tag: (_words("tr tbody thead tfoot caption"), frozenset({"table", "template"}))
+        for tag in ("tbody", "thead", "tfoot")
+    },
+    "option": (frozenset({"option"}), _words("select optgroup datalist template")),
+    "optgroup": (frozenset({"option", "optgroup"}), frozenset({"select", "template"})),
+}
+
+#: Deepest nesting the tree keeps. Past it a new element becomes a sibling of the
+#: innermost one, as browsers do, so unclosed tags cannot build an endless chain.
+_MAX_DEPTH = 512
+
+
 @dataclass
 class Node:
     """One element in a parsed page. `<script>`/`<style>` content lands here
@@ -165,10 +211,11 @@ class Node:
         return True
 
     def iter_descendants(self) -> Iterator[Node]:
-        for child in self.children:
-            if isinstance(child, Node):
-                yield child
-                yield from child.iter_descendants()
+        stack = [child for child in reversed(self.children) if isinstance(child, Node)]
+        while stack:
+            node = stack.pop()
+            yield node
+            stack.extend(child for child in reversed(node.children) if isinstance(child, Node))
 
     def text_content(self) -> str:
         pieces = [piece for piece in self._iter_text(skip=_NON_PROSE) if piece.strip()]
@@ -194,11 +241,13 @@ class Node:
         return "".join(self._iter_text())
 
     def _iter_text(self, skip: frozenset[str] = frozenset()) -> Iterator[str]:
-        for child in self.children:
+        stack = list(reversed(self.children))
+        while stack:
+            child = stack.pop()
             if isinstance(child, str):
                 yield child
             elif child.tag not in skip:
-                yield from child._iter_text(skip)
+                stack.extend(reversed(child.children))
 
 
 class _TreeBuilder(HTMLParser):
@@ -238,13 +287,37 @@ class _TreeBuilder(HTMLParser):
             end = self.rawdata.find(">", i)
             return len(self.rawdata) if end < 0 else end + 1
 
+    def _close_implied(self, closes: frozenset[str], boundary: frozenset[str]) -> None:
+        """Pop the outermost element in `closes` sitting above any `boundary` one."""
+        found = 0
+        for index in range(len(self._stack) - 1, 0, -1):
+            tag = self._stack[index].tag
+            if tag in closes:
+                found = index
+            elif tag in boundary:
+                break
+        if found:
+            del self._stack[found:]
+
+    def _imply_end_tags(self, tag: str) -> None:
+        """Close what `tag` ends without an end tag (HTML lets `</li>`, `</p>`,
+        `</td>` and the like be omitted), so rows stay siblings."""
+        if tag in _IMPLIED_END:
+            self._close_implied(*_IMPLIED_END[tag])
+        if tag in _CLOSES_P:
+            self._close_implied(frozenset({"p"}), _P_BOUNDARY)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._imply_end_tags(tag)
         node = Node(tag=tag, attrs=self._attrs_dict(attrs))
+        if tag not in _VOID_TAGS and len(self._stack) > _MAX_DEPTH:
+            self._stack.pop()
         self._stack[-1].children.append(node)
         if tag not in _VOID_TAGS:
             self._stack.append(node)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._imply_end_tags(tag)
         self._stack[-1].children.append(Node(tag=tag, attrs=self._attrs_dict(attrs)))
 
     def handle_endtag(self, tag: str) -> None:
@@ -527,16 +600,30 @@ def _neutralise_unterminated_tail(markup: str) -> str:
     tests prose), so this paragraph now says only what it can still stand
     behind: F4 itself is unresolved, on purpose, for the reason above.
     """
+    # Rewrites are collected as slices and joined once: rebuilding the string
+    # per rewrite is quadratic in a page full of comments.
+    pieces: list[str] = []
+    copied = 0
+
+    def rewrite(start: int, stop: int, replacement: str) -> None:
+        nonlocal copied
+        pieces.extend((markup[copied:start], replacement))
+        copied = stop
+
+    def upto(stop: int) -> str:
+        return "".join((*pieces, markup[copied:stop]))
+
     i = 0
+    no_more_gt = False
     while True:
         lt = markup.find("<", i)
         if lt == -1:
-            return markup
+            return upto(len(markup))
         if markup.startswith("<!--", lt):
             content_start = lt + 4
             close_end = _comment_close_end(markup, content_start)
             if close_end is None:
-                return markup[:lt]
+                return upto(lt)
             # Every terminated comment contributes no text either way, so
             # it is rewritten to the canonical empty form unconditionally
             # instead of being left verbatim for html.parser to close
@@ -545,8 +632,8 @@ def _neutralise_unterminated_tail(markup: str) -> str:
             # _CANONICAL_EMPTY_COMMENT), so leaving any spelling for the
             # real parser to re-read was never safe (R1, R5, R6,
             # second-reader round 5, S2).
-            markup = markup[:lt] + _CANONICAL_EMPTY_COMMENT + markup[close_end:]
-            i = lt + len(_CANONICAL_EMPTY_COMMENT)
+            rewrite(lt, close_end, _CANONICAL_EMPTY_COMMENT)
+            i = close_end
             continue
         if markup[lt : lt + 2] in ("<!", "<?"):
             if markup.startswith("<![CDATA[", lt):
@@ -569,14 +656,14 @@ def _neutralise_unterminated_tail(markup: str) -> str:
                     # everything from just past '<![' to EOF as one
                     # declaration - the same "contributes no text" outcome
                     # as any other unterminated token here.
-                    return markup[:lt]
+                    return upto(lt)
                 i = close + 3
                 continue
             gt = markup.find(">", lt)
             if gt == -1:
                 # Bogus comment or DOCTYPE, EOF-truncated: still a token that
                 # contributes no text, exactly like an unterminated comment.
-                return markup[:lt]
+                return upto(lt)
             i = gt + 1
             continue
         if (
@@ -596,7 +683,7 @@ def _neutralise_unterminated_tail(markup: str) -> str:
             # (second-reader round 5, S1).
             gt = markup.find(">", lt)
             if gt == -1:
-                return markup[:lt]
+                return upto(lt)
             i = gt + 1
             continue
         if not _TAG_OPEN_RE.match(markup, lt):
@@ -607,16 +694,17 @@ def _neutralise_unterminated_tail(markup: str) -> str:
             # scanning; a later, independent construct (another '<!--',
             # another '<', a real tag) must never be stepped over just
             # because this bare '<' happens to precede some unrelated '>'.
-            markup = markup[:lt] + "&lt;" + markup[lt + 1 :]
-            i = lt + 4
+            rewrite(lt, lt + 1, "&lt;")
+            i = lt + 1
             continue
-        gt = markup.find(">", lt)
+        gt = -1 if no_more_gt else markup.find(">", lt)
         if gt == -1:
+            no_more_gt = True
             # A genuine tag open with no '>' anywhere after it: EOF-truncated
             # start/end tag, F1's original bare-'<' rule applies the same way
             # here — neutralise the '<' alone and keep scanning.
-            markup = markup[:lt] + "&lt;" + markup[lt + 1 :]
-            i = lt + 4
+            rewrite(lt, lt + 1, "&lt;")
+            i = lt + 1
             continue
         tag_name = _opening_tag_name(markup, lt, gt)
         if tag_name in _OPAQUE_TEXT_ELEMENTS:
@@ -625,7 +713,7 @@ def _neutralise_unterminated_tail(markup: str) -> str:
                 # No end tag before EOF: everything left is this element's
                 # opaque content anyway: there's nothing here left to mistake
                 # for a tag or a comment.
-                return markup
+                return upto(len(markup))
             i = skip_to
             continue
         i = gt + 1

@@ -660,6 +660,17 @@ def _declares(connector: Connector, field: str) -> bool:
     return False
 
 
+def _currency_code(value: str) -> str | None:
+    """The ISO 4217 code a board's currency spelling names, or `None`."""
+    token = value.strip()
+    if token.upper() in _CURRENCIES:
+        return _CURRENCIES[token.upper()]
+    if token.upper() in _CURRENCIES.values():
+        return token.upper()
+    # A code the table has no row for (`HUF`, `CZK`), already written as one.
+    return token if re.fullmatch("[A-Z]{3}", token) else None
+
+
 def _outside_annual_bound(period: str | None, currency: str | None, *figures: float | None) -> bool:
     """A band with no period is bounded as annual — the rule `salary_recovery`
     already applies to a recovered band (`_band_defect`), now on the connector
@@ -762,7 +773,10 @@ def build_offer(
         # `nofluffjobs_en` maps one now and declares its currency, so neither
         # is in that position. `usajobs_en` is the only package in the library
         # that is.)
-        if not _present(currency) and _declares(connector, "salary_currency"):
+        # Stored as the ISO code, never the board's spelling (`€`, `eur`):
+        # floors and dominance compare currencies for equality.
+        code = _currency_code(currency) if currency and _present(currency) else None
+        if code is None and (_present(currency) or _declares(connector, "salary_currency")):
             pass  # a stated, unreadable currency — no salary at all
         elif (minimum is not None or maximum is not None) and not _outside_annual_bound(
             period, currency, minimum, maximum
@@ -770,7 +784,7 @@ def build_offer(
             salary = Salary(
                 min=minimum,
                 max=maximum,
-                currency=currency,
+                currency=code,
                 period=period,
                 stated=True,
             )

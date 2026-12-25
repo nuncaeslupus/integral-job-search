@@ -102,6 +102,8 @@ class Package:
     language: str | None
     usable: bool
     reason: str | None
+    #: A loadable board a human retired (`enabled: false`): never sourced.
+    disabled: bool = False
 
 
 def is_example_site(site: str | None) -> bool:
@@ -162,6 +164,9 @@ def read_package(path: Path) -> Package:
         load_connector(path)
     except ConnectorError as exc:
         return Package(path.name, site, country, language, False, str(exc))
+    if meta.get("enabled") is False:
+        reason = f"disabled in {META_FILENAME} (enabled: false)"
+        return Package(path.name, site, country, language, False, reason, disabled=True)
     return Package(path.name, site, country, language, True, None)
 
 
@@ -220,7 +225,11 @@ def assess_coverage(
         # Not market-scoped, and deliberately: a package nobody can read
         # declares no market anyone can check, so it is a hole in *every*
         # reading rather than an absence from all of them.
-        unreadable=tuple(p.name for p in packages if not p.usable and not is_example_site(p.site)),
+        unreadable=tuple(
+            p.name
+            for p in packages
+            if not p.usable and not p.disabled and not is_example_site(p.site)
+        ),
     )
 
 

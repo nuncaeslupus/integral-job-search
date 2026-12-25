@@ -602,8 +602,8 @@ def _live_readings(
     dropped: a library that shrank to nothing must read `unmeasured`, never
     as a clean run over an empty set.
     """
-    usable = [p for p in installed_packages(directory) if p.usable]
-    disabled = [p.name for p in usable if not is_enabled(directory / p.name)]
+    usable = [p for p in installed_packages(directory) if p.usable or p.disabled]
+    disabled = [p.name for p in usable if p.disabled]
     retired = set(disabled)
     readings: list[Reading] = []
     for package in usable:
@@ -785,7 +785,7 @@ def _ground_package(directory: Path) -> tuple[str, Connector, str, str] | None:
     can always tell which fixture the samples were judged against.
     """
     for package in installed_packages(directory):
-        if not package.usable or not is_enabled(directory / package.name):
+        if not package.usable:
             continue
         path = directory / package.name
         try:

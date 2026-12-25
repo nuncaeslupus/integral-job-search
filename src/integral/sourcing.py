@@ -495,6 +495,8 @@ class Run:
     #: "every installed board, since …". A run blocked by an unstated location
     #: asks nobody at all, and said nothing until round 3's R2.
     unreached_because: str = ""
+    #: Installed boards switched off by their own `enabled: false`: never asked.
+    disabled: tuple[str, ...] = ()
     #: T253. The per-board share this run applied (`board_share`); 0 until a
     #: pass has set it. Said beside every capped board.
     board_cap: int = 0
@@ -748,6 +750,8 @@ class Run:
             lines.append(f"  returned their whole list: {', '.join(self.unsteered)}")
         if self.unreached:
             lines.append(f"  NOT asked — {self.unreached_because}: {', '.join(self.unreached)}")
+        if self.disabled:
+            lines.append(f"  NOT asked — disabled (enabled: false): {', '.join(self.disabled)}")
         if self.employer_boards:
             lines.append(
                 f"  the employers' own boards, not a job board: {', '.join(self.employer_boards)}"
@@ -1230,7 +1234,9 @@ def source(
     # summary is the only place the candidate learns those boards exist. A
     # difference cannot be one bucket behind, whatever `packages_for` grows next.
     asked = {p.name for p in packages_for(constraints, directory)}
-    withheld = [p for p in installed_packages(directory) if p.usable and p.name not in asked]
+    installed = installed_packages(directory)
+    run.disabled = tuple(p.name for p in installed if p.disabled)
+    withheld = [p for p in installed if p.usable and p.name not in asked]
     run.unreached = tuple(p.name for p in withheld)
     if run.unreached:
         run.unreached_because = _why_unreached(constraints, withheld)
@@ -1359,6 +1365,7 @@ def source_every_phrase(
         if offset == 0:
             merged.unreached = run.unreached
             merged.unreached_because = run.unreached_because
+            merged.disabled = run.disabled
         merged.outcomes.extend(run.outcomes)
         if run.next_offset == offset:  # the ceiling cut this window short
             merged.unsearched = run.unsearched

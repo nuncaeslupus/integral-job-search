@@ -29,7 +29,7 @@ from integral.candidate import (
     Reach,
     ReachMode,
 )
-from integral.connector_coverage import Package, installed_packages
+from integral.connector_coverage import Package, assess_coverage, installed_packages
 from integral.connectors import (
     ListRequest,
     accepts_query,
@@ -3000,3 +3000,28 @@ def test_a_robots_case_refuses_every_fixture_advert_page(store: ProfileStore) ->
     assert outcome.detail_fetched == 0, outcome
     assert outcome.list_text_only == outcome.added == outcome.items > 0, outcome
     assert outcome.empty_detail == 0, outcome
+
+
+def test_a_disabled_package_is_not_sourced(tmp_path: Path) -> None:
+    """`enabled: false` in `meta.yaml` retires the board from sourcing and
+    coverage, not only from the health check."""
+    flood_board(tmp_path)
+    meta = tmp_path / "flood_en" / "meta.yaml"
+    meta.write_text(meta.read_text(encoding="utf-8") + "enabled: false\n", encoding="utf-8")
+
+    assert packages_for(_remote_spain(), tmp_path) == []
+    [package] = installed_packages(tmp_path)
+    assert package.disabled and not package.usable
+    create_profile(tmp_path / "profiles", "Test", language="en", handle="test")
+    run = source(
+        ProfileStore(tmp_path / "profiles", "test"),
+        _remote_spain(),
+        Aim(state="stated", terms=_TERMS),
+        fetch=lambda _: Response(200, ""),
+        at=AT,
+        directory=tmp_path,
+        robots=_robots(),
+    )
+    assert "disabled (enabled: false): flood_en" in run.summary()
+    coverage = assess_coverage("ES", [package])
+    assert coverage.usable == coverage.unreadable == ()

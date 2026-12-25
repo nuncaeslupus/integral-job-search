@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date
@@ -3734,3 +3735,157 @@ def test_first_text_node_cannot_combine_with_attr() -> None:
                 '    location_raw: {css: ".place", attr: title, take: first_text_node}',
             )
         )
+
+
+# ---------------------------------------------------------------------------
+# the HTML tree: implied end tags, bounded depth, linear tail scan
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<ul><li><b>A</b><i>a</i><li><i>b</i><li><b>C</b><i>c</i></ul>",
+        "<div><p><b>A</b><i>a</i><p><i>b</i><p><b>C</b><i>c</i></div>",
+        "<dl><dt><b>A</b><i>a</i><dd><i>b</i><dt><b>C</b><i>c</i></dl>",
+        "<table><tr><td><b>A</b><i>a</i><tr><td><i>b</i><tr><th><b>C</b><i>c</i></table>",
+        "<table><tr><td><b>A</b><i>a</i><td><i>b</i><th><b>C</b><i>c</i></tr></table>",
+        "<table><tbody><tr><td><b>A</b><i>a</i><tbody><tr><td><i>b</i>"
+        "<tfoot><tr><td><b>C</b><i>c</i></table>",
+        "<select><option><b>A</b><i>a</i><option><i>b</i><option><b>C</b><i>c</i></select>",
+    ],
+)
+def test_an_omitted_end_tag_does_not_nest_the_next_row_inside(markup: str) -> None:
+    rows = [
+        node
+        for node in parse_html(markup).iter_descendants()
+        if node.tag in {"li", "p", "dt", "dd", "tr", "td", "th", "option"}
+        and any(getattr(child, "tag", None) == "i" for child in node.children)
+    ]
+    assert [row.text_content() for row in rows] == ["A a", "b", "C c"]
+
+
+def test_a_nested_list_stays_nested() -> None:
+    root = parse_html("<ul><li>a<ul><li>b</li></ul>c</li><li>d</li></ul>")
+    items = [n for n in root.iter_descendants() if n.tag == "li"]
+    assert [n.text_content() for n in items] == ["a b c", "b", "d"]
+
+
+@pytest.mark.parametrize("opening", ["<li>job", "<p>para ", "<div>", "<span>", "<b>x"])
+def test_thousands_of_unclosed_elements_parse(opening: str) -> None:
+    root = parse_html(opening * 3000 + "end")
+    assert "end" in root.text_content()
+    assert "end" in root.raw_text()
+    assert len(list(root.iter_descendants())) == 3000
+
+
+def test_the_tail_scan_copies_the_page_once() -> None:
+    """A page full of comments and bare `<` was rebuilt once per rewrite."""
+    page = "<!-- c -->a < b " * 100_000
+    started = time.monotonic()
+    text = parse_html(page).text_content()
+    assert time.monotonic() - started < 20
+    assert text.count("a < b") == 100_000
+
+
+# ---------------------------------------------------------------------------
+# salary text and currency spellings
+
+
+@pytest.mark.parametrize(
+    ("text", "low", "high", "currency"),
+    [
+        ("£40-50k", "40000", "50000", "GBP"),
+        ("£40 - £50k", "40000", "50000", "GBP"),
+        ("40 to 50K EUR", "40000", "50000", "EUR"),
+        ("30k€ - 40k€", "30000", "40000", "EUR"),
+        ("30 k€ - 40 k€", "30000", "40000", "EUR"),
+        ("US$120k - US$150k", "120000", "150000", "USD"),
+        ("A$90,000 - A$110,000", "90000", "110000", "AUD"),
+        ("50000 - 60000 m/w/d", "50000", "60000", None),
+        ("50000 - 60000m/w/d", "50000", "60000", None),
+        ("£1.2M - £1.5M", "1200000", "1500000", "GBP"),
+        ("£1 M - £2 M", "1000000", "2000000", "GBP"),
+        ("1 m€ - 2 m€", "1000000", "2000000", "EUR"),
+        ("50000 - 60000 M/W/D", "50000", "60000", None),
+        ("50k - 60000", "50000", "60000", None),
+        ("50000 - 60000 M/H", "50000", "60000", None),
+        ("1 m PLN - 2 m PLN / month", "1000000", "2000000", "PLN"),
+        ("1.5 m EUR - 2 m EUR / year", "1500000", "2000000", "EUR"),
+        ("1 m zł - 2 m zł", "1000000", "2000000", "PLN"),
+        ("from 40-50k EUR", "40000", "50000", "EUR"),
+        ("€45 - 50K", "45000", "50000", "EUR"),
+        ("USD 120-150k", "120000", "150000", "USD"),
+        ("40-50k €", "40000", "50000", "EUR"),
+        # near misses that stay unread
+        ("40k-50", None, None, None),
+        ("£50k, 25 days", None, None, "GBP"),
+        ("25 days, £50k", None, None, "GBP"),
+        ("90-50k", None, None, None),
+        ("Band 6 - £40k", None, None, "GBP"),
+        ("Grade 7 - £50k", None, None, "GBP"),
+        ("Nivel 5 - 30k€", None, None, "EUR"),
+        ("Grupo 10 - 25k €", None, None, "EUR"),
+        ("Hours 37.5 - £40k", None, None, "GBP"),
+        ("Ingenieur 5 - 30k €", None, None, "EUR"),
+        ("Electron 5 - 50k €", None, None, "EUR"),
+        ("Nivel: 5 - 30k €", None, None, "EUR"),
+        ("Grupo: 10 - 25k €", None, None, "EUR"),
+        ("Grade #7 - 45k EUR", None, None, "EUR"),
+        ("Band 6 - 40k", None, None, None),
+        ("6 - £40k", None, None, "GBP"),
+        ("CA$5 - CA$6", "5", "6", None),
+        ("K€ 5 - 6", "5", "6", None),
+    ],
+)
+def test_salary_text_spellings(
+    text: str, low: str | None, high: str | None, currency: str | None
+) -> None:
+    assert connectors._take("range_low", text) == low
+    assert connectors._take("range_high", text) == high
+    assert connectors._take("currency", text) == currency
+
+
+def test_a_json_number_with_three_decimals_is_not_read_as_thousands() -> None:
+    assert _as_float(dig({"rate": 85.125}, ("rate",))) == 85.125
+    assert _as_float(dig({"rate": "85.125"}, ("rate",))) == 85125.0
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [("€", "EUR"), ("eur", "EUR"), (" Eur ", "EUR"), ("US$", "USD"), ("HUF", "HUF")],
+)
+def test_build_offer_stores_the_iso_currency_code(written: str, stored: str) -> None:
+    offer = build_offer(
+        parse_connector(VALID),
+        list_fields={
+            "text": "Backend role.",
+            "salary_min": "30000",
+            "salary_currency": written,
+            "salary_period": "year",
+        },
+    )
+    assert offer.salary is not None
+    assert offer.salary.currency == stored
+
+
+@pytest.mark.parametrize("written", ["doubloons", "kr", "huf", "¥"])
+def test_build_offer_drops_a_band_in_a_currency_nobody_can_name(written: str) -> None:
+    offer = build_offer(
+        parse_connector(VALID),
+        list_fields={
+            "text": "Backend role.",
+            "salary_min": "30000",
+            "salary_currency": written,
+            "salary_period": "year",
+        },
+    )
+    assert offer.salary is None
+
+
+@pytest.mark.parametrize("name", ["weworkremotely_en", "remotive_en"])
+def test_a_listing_with_no_company_element_leaves_the_company_unset(name: str) -> None:
+    connector = load_connector(_CONNECTOR_LIBRARY / name)
+    page = (_CONNECTOR_LIBRARY / name / "fixture" / "list.html").read_text(encoding="utf-8")
+    rows = parse_list_page(connector, page)
+    assert rows
+    assert all("company" not in row for row in rows)
