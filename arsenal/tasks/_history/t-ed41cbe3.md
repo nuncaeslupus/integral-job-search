@@ -48,7 +48,7 @@ Then check the remaining evidence modules for the same shape rather than fixing 
 
 `floors_that_do_not_fail_the_gate == 0`, over every evidence module that asserts a floor, with the count of modules examined as the denominator.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

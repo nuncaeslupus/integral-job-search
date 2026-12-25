@@ -48,7 +48,7 @@ Fixtures: a stored offer carrying each observed raw value loads and round-trips;
 a stored offer carrying a genuinely meaningless period is reported and skipped
 without aborting a directory walk.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

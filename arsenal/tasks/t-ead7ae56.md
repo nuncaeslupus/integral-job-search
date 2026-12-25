@@ -41,7 +41,7 @@ uv run python -m integral.reach_filter --evidence
 
 `offers_rejected_on_an_absent_field == 0`, over the stored offer set, with `unplaced` reported separately and a floor under the number of offers compared so a clean zero cannot rest on an empty scan.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 <!-- This task came from an issue, so its "gate" is prose. Write a real check
      below, then DELETE the `requires: [human:gate]` line in the front matter.

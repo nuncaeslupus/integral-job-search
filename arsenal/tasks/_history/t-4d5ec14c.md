@@ -30,7 +30,7 @@ The measurement that matters is the **relation**: `get_connectors_still_plain_ge
 
 So the count becomes `get_connectors_evaluated_at_least`, asserting a floor the way `naming.MINIMUM_SCANNED` does, with the equality kept as the real check. T89 itself already uses a floor for the ledger scan and #295 added `MINIMUM_CREDENTIAL_CASES` — this is the one place in that module still committing an exact census.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 ```bash
 uv run --extra dev pytest tests/test_connectors.py -q

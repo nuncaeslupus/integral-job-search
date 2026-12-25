@@ -61,7 +61,7 @@ be reverted file by file to keep the diff traceable.
 That is the same reviewability problem #343 is about, pointed inward: a
 contributor's one obvious tidy-up command was the one that destroyed their diff.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 ```bash
 set -euo pipefail

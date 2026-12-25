@@ -43,7 +43,7 @@ It behaves identically before and after a retraction, which is why it is not D-2
 
 Read `disclosed` from the generated documents rather than the manifest, or reconcile the two and treat a divergence as a finding. Whichever is chosen, the accepted cases go into T46's fixtures and its denominator rises.
 
-## Acceptance gate
+## Acceptance gate (superseded, not the gate)
 
 `src/integral/approval.py` writes `status/evidence/T114.json` beside the T46 and
 D-24 records it already writes, so each gate keeps reading its own file.
