@@ -37,16 +37,17 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from integral.connector_health import BLOCK_PAGE_MARKERS
 from integral.connectors import SEARCH_SOURCE
 from integral.gate_exit import worst
 from integral.offers import Offer, is_advert
+from integral.transport import sendable
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "D-18.json"
@@ -203,7 +204,42 @@ def visible_text(html: str) -> str:
 #: The elements that state what page this *is*, rather than what it links to.
 #: `<title>` and `<h1>` are the page's own claim about its identity; a nav item,
 #: a result card or a script payload is a claim about somewhere else.
-_IDENTITY_FIELD = re.compile(r"<(title|h1)\b[^>]*>(.*?)</\1>", re.IGNORECASE | re.DOTALL)
+_IDENTITY_OPEN = re.compile(r"<(title|h1)\b", re.IGNORECASE)
+
+
+def element_contents(
+    html: str, opener: re.Pattern[str], attributes: re.Pattern[str] | None = None
+) -> Iterator[str]:
+    """What sits inside each element `opener` starts, in one pass over `html`.
+
+    `opener` matches `<name` with the name as group 1; `attributes`, when given,
+    must be found inside the opening tag. A lazy `<name[^>]*>(.*?)</name>` rescans
+    to the end of the page for every unclosed opener, so here the next `>` and a
+    missing closing tag are each looked for once.
+    """
+    pos, gt = 0, -1
+    unclosed: set[str] = set()
+    closers: dict[str, re.Pattern[str]] = {}
+    while found := opener.search(html, pos):
+        pos = found.end()
+        name = found[1].lower()
+        if name in unclosed:
+            continue
+        if gt < pos:
+            gt = html.find(">", pos)
+            if gt == -1:
+                return
+        if attributes is not None and not attributes.search(html, pos, gt):
+            pos = gt + 1  # a later opener in this same tag has fewer attributes still
+            continue
+        if name not in closers:
+            closers[name] = re.compile(f"</{name}>", re.IGNORECASE)
+        closer = closers[name].search(html, gt + 1)
+        if closer is None:
+            unclosed.add(name)
+            continue
+        yield html[gt + 1 : closer.start()]
+        pos = closer.end()
 
 
 def identity_fields(html: str) -> list[str]:
@@ -220,7 +256,7 @@ def identity_fields(html: str) -> list[str]:
     fields: a `<title>` ending in one word and an `<h1>` starting with the
     next must not join up into a phrase neither of them contains.
     """
-    return [visible_text(match.group(2)) for match in _IDENTITY_FIELD.finditer(html)]
+    return [visible_text(inner) for inner in element_contents(html, _IDENTITY_OPEN)]
 
 
 def title_in_body(title: str, body: str) -> bool:
@@ -286,7 +322,9 @@ def same_page(a: str | None, b: str | None) -> bool:
     """Do two URLs name the same page, ignoring a fragment or trailing slash?"""
     if a is None or b is None:
         return True  # nothing to compare — `read_response` decides what that means
-    ua, ub = (u.split("#", 1)[0].rstrip("/") for u in (a, b))
+    # The transport percent-encodes what it sends, so the URL it reports back and the
+    # one stored may spell the same page two ways.
+    ua, ub = (sendable(u).split("#", 1)[0].rstrip("/") for u in (a, b))
     if ua == ub:
         return True
     # T271. A site that canonicalises its own URLs drops or adds a path segment
@@ -296,7 +334,7 @@ def same_page(a: str | None, b: str | None) -> bool:
     if pa.netloc.casefold() != pb.netloc.casefold() or pa.query != pb.query:
         return False
     sa, sb = [x for x in pa.path.split("/") if x], [x for x in pb.path.split("/") if x]
-    if not sa or not sb or sa[-1] != sb[-1] or not re.search(r"\d", sa[-1]):
+    if not sa or not sb or sa[-1] != sb[-1] or not re.search(r"\d", unquote(sa[-1])):
         return False
     short, long_ = sorted((sa, sb), key=len)
     rest = iter(long_)

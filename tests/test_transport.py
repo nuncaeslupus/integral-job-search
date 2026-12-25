@@ -8,8 +8,10 @@ or a disallowed path must never be requested at all.
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import io
+import ipaddress
 import socket
 import sys
 import urllib.error
@@ -495,3 +497,71 @@ def test_an_unrequested_gzip_body_is_decoded_and_an_unreadable_one_is_loud() -> 
         )
     plain = transport.Hop(200, {}, html, "https://x.example/")
     assert transport.decoded(plain, 10_000) is plain
+
+
+def test_a_public_ipv6_answer_is_not_read_as_carrying_an_ipv4(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Low 32 bits of 0.0.2.35 or 0.0.0.200 are an interface identifier, not an address.
+
+    The documentation range stands in for a public one, so only the IPv4 reading is measured.
+    """
+    documentation = ipaddress.IPv6Network("2001:db8::/32")
+    monkeypatch.setattr(
+        ipaddress.IPv6Address, "is_global", property(lambda self: self in documentation)
+    )
+    answers = ["2001:db8::223", "2001:db8::200", "2001:db8::8888"]
+    connected = _fake_dns(monkeypatch, answers)
+    transport._checked_create_connection(cast(Any, _Conn()))(("jobs.example.com", 443))
+    assert connected == [(answers[0], 443)]
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [0, 0xFFFF << 32, 0xFFFF << 48, 0x0064FF9B << 96],  # compatible, mapped, translated, NAT64
+)
+def test_an_embedding_prefix_still_has_its_ipv4_checked(prefix: int) -> None:
+    link_local = int(ipaddress.IPv4Address("169.254.169.254"))
+    assert not transport.is_public_address(ipaddress.IPv6Address(prefix | link_local))
+
+
+def test_spaces_and_non_ascii_are_percent_encoded_before_sending() -> None:
+    sent: list[tuple[str, dict[str, str]]] = []
+    transport.Transport(_AllowAll(), send=_recording_send(sent, {})).request(
+        "https://jobs.example.com/ofertas/diseñador gráfico?q=a b&r=%2F"
+    )
+    assert [url for url, _ in sent] == [
+        "https://jobs.example.com/ofertas/dise%C3%B1ador%20gr%C3%A1fico?q=a%20b&r=%2F"
+    ]
+
+
+def test_a_utf8_location_header_is_followed_byte_for_byte() -> None:
+    sent: list[tuple[str, dict[str, str]]] = []
+    wire = "/dise\u00f1o".encode().decode("iso-8859-1")  # as http.client hands it over
+    send = _recording_send(sent, {ALLOWED: wire})
+    transport.Transport(_AllowAll(), send=send).request(ALLOWED)
+    assert sent[-1][0] == "https://jobs.example.com/dise%C3%B1o"
+
+
+class _Raising:
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def open(self, *_a: object, **_k: object) -> Any:
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (http.client.InvalidURL("control characters"), transport.FetchRefused),
+        (http.client.BadStatusLine("junk"), OSError),
+        (http.client.IncompleteRead(b""), OSError),
+    ],
+)
+def test_http_client_errors_keep_the_transport_contract(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, expected: type[Exception]
+) -> None:
+    monkeypatch.setattr(transport, "_OPENER", _Raising(error))
+    with pytest.raises(expected):
+        transport.Transport(_AllowAll()).request(ALLOWED)

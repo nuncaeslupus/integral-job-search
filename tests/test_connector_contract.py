@@ -818,6 +818,14 @@ _NOT_ADDRESSES = {
             ":".join(("", "", "ffff", "192")),
         )
     },
+    # The transport's IPv4-embedding prefixes: ranges from RFC 2765 and RFC 6052, no host.
+    **{
+        ("src/integral/transport.py", literal): "an IPv6 prefix that embeds an IPv4 address"
+        for literal in (
+            ":".join(("", "", "ffff", "0", "0", "0")),
+            ":".join(("64", "ff9b", "", "")),
+        )
+    },
 }
 
 

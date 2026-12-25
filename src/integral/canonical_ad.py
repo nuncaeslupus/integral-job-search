@@ -42,7 +42,7 @@ from integral.lifecycle import (
     track_new_offer,
     transition,
 )
-from integral.liveness import read_response
+from integral.liveness import element_contents, read_response
 from integral.offers import Location, Offer, Salary, compute_offer_id, load_offer
 from integral.robots import Robots, RobotsError
 from integral.salary_period import normalize_period
@@ -71,12 +71,10 @@ Reason = Literal[
 
 DEFAULT_DELAY_FLOOR = 1.0
 _BREAK = re.compile(r"</(p|div|li|ul|ol|h[1-6]|tr)>|<br\s*/?>", re.IGNORECASE)
-_ITEM = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
+_ITEM = re.compile(r"<li\b[^<>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^<>]*>")
-_LD_JSON = re.compile(
-    r"<script\b[^>]*type\s*=\s*[\"']application/ld\+json[\"'][^>]*>(.*?)</script>",
-    re.IGNORECASE | re.DOTALL,
-)
+_SCRIPT_OPEN = re.compile(r"<(script)\b", re.IGNORECASE)
+_LD_JSON_TYPE = re.compile(r"type\s*=\s*[\"']application/ld\+json[\"']", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -140,7 +138,7 @@ def _postings(node: Any) -> list[dict[str, Any]]:
 
 def _job_postings(body: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
-    for block in _LD_JSON.findall(body):
+    for block in element_contents(body, _SCRIPT_OPEN, _LD_JSON_TYPE):
         try:
             found += _postings(json.loads(block))
         except ValueError:

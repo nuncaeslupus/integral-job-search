@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import py3langid
 from bs4 import BeautifulSoup
@@ -544,7 +544,9 @@ def from_feinaactiva(session: Transport, limit: int) -> Iterator[dict[str, Any]]
     refs: dict[str, str] = {}
     for keyword in FEINA_ACTIVA_KEYWORDS:
         for offset in range(0, 200, 20):
-            page = get(session, f"{base}/list?keywords={keyword}&limit=20&offset={offset}").json()
+            page = get(
+                session, f"{base}/list?keywords={quote(keyword)}&limit=20&offset={offset}"
+            ).json()
             hits = page.get("included", [])
             for offer in hits:
                 title = offer["content"]["title"]
@@ -660,7 +662,9 @@ def from_feinaactiva_family(
     seen: set[str] = set()
     for keyword in FAMILY_KEYWORDS[family]:
         for offset in range(0, 100, 20):
-            page = get(session, f"{base}/list?keywords={keyword}&limit=20&offset={offset}").json()
+            page = get(
+                session, f"{base}/list?keywords={quote(keyword)}&limit=20&offset={offset}"
+            ).json()
             hits = page.get("included", [])
             for offer in hits:
                 ref = offer["reference"]
