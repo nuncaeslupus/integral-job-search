@@ -250,7 +250,10 @@ def _is_a_label(text: str, first: re.Match[str], second: re.Match[str]) -> bool:
     """
     before = text[: first.start()].rstrip().upper()
     after = text[first.end(1) :].lstrip().upper()
-    if any(before.endswith(token) or after.startswith(token) for token in _CURRENCIES):
+    if any(
+        re.search(rf"(?<![^\W\d_]){re.escape(token)}$", before) or after.startswith(token)
+        for token in _CURRENCIES
+    ):
         return False
     word = re.search(r"[^\W\d_]+$", before)
     if word and word.group().casefold() not in _RANGE_OPENERS:
@@ -277,7 +280,9 @@ def _band_in(text: str) -> list[float]:
     (first, first_scale, left), (second, second_scale, right) = found
     if first_scale == 1 and second_scale != 1 and first < 1000:
         joined = _BAND_JOIN.fullmatch(text, left.end(1), right.start())
-        if joined is None or first * second_scale > second or _is_a_label(text, left, right):
+        top = second / second_scale
+        # A shared suffix only where the top is at most twice the bottom.
+        if joined is None or not first <= top <= 2 * first or _is_a_label(text, left, right):
             return []
         first *= second_scale
     elif second_scale == 1 and first_scale != 1 and second < 1000:
