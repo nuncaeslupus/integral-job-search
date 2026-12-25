@@ -345,3 +345,17 @@ def test_a_multi_line_description_is_still_traceable(store: ProfileStore) -> Non
     assert measured["cv_generation_traceability"] == 1.0
     cv = (store.path("cv", "generated", "o1", "v1") / "cv.md").read_text(encoding="utf-8")
     assert "Lead, Acme — Mentored interns; Built the pipeline. Ran releases" in cv
+
+
+@pytest.mark.parametrize("description", ["Mentored interns.\n", "Mentored interns.\r\n"])
+def test_a_trailing_line_break_is_still_traceable(store: ProfileStore, description: str) -> None:
+    role = Experience(title="Lead", organisation="Acme", description=description)
+    built = CVMaster(experience=(role,))
+    write_master(store, built)
+    generate(store, built, offer_id="o1", advert="Lead wanted.")
+
+    assert traceability(store, built, "o1", 1)["cv_generation_traceability"] == 1.0
+
+
+def test_a_based_compound_names_a_short_term() -> None:
+    assert _mentions("Go-based services", "Go")

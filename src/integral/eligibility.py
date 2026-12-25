@@ -238,11 +238,23 @@ _NEGATOR_BEFORE_RE = re.compile(
 # A bar denied after it is stated: "required for none of our roles",
 # "clearance required: no".
 _NEGATED_AFTER_RE = re.compile(
-    r"\s*(?:[:?]\s*no\b(?=\s*(?:[.;!,\n]|$))|"
+    r"\s*(?:[:?]\s*no\b(?=\s*(?:[.;!\n]|$))|"
     r"for\s+(?:none\s+of\s+(?:our|the|these)\s+(?:roles|positions|openings|vacancies|jobs)|"
     r"no\s+(?:role|position)s?)\b)",
     re.IGNORECASE,
 )
+
+# A denial with a condition, an exception or a limited group still leaves the
+# bar standing for someone ("... si eres ciudadano de la UE"): stated but
+# ambiguous. So does "required: no, ...", where the comma carries on.
+_CONDITION_RE = re.compile(
+    r"\b(?:si|salvo|excepto|excepte|llevat|tret\s+d|a\s+menos\s+que|a\s+no\s+ser\s+que|"
+    r"(?:para|per\s+a)\s+(?:los\s+|els\s+)?(?:ciudadan|ciutadan)\w*|"
+    r"if|unless|except|other\s+than|only\s+for)\b",
+    re.IGNORECASE,
+)
+_NO_THEN_COMMA_RE = re.compile(r"\s*[:?]\s*no\s*,", re.IGNORECASE)
+_CONDITION_END = re.compile(r"[.!?\n]")
 
 # Soft language turns an otherwise hard-looking bar into an ambiguous one:
 # "clearance is a plus" is not "clearance required". Stated but ambiguous per
@@ -823,6 +835,21 @@ def _sentence_around(text: str, start: int, end: int) -> tuple[str, str]:
     return text[left + 1 : start], text[left + 1 : right]
 
 
+def _is_negator_before(before: str, quote: str) -> bool:
+    """Is the Spanish or Catalan "no" before a trigger its negator?
+
+    Not when it closes an earlier field of a flattened advert ("Teletrabajo: No
+    Es necesario ..."): there the trigger starts with a capital and the "no"
+    does not start the sentence.
+    """
+    negator = _NEGATOR_BEFORE_RE.search(before)
+    if negator is None:
+        return False
+    words = (before[negator.start() :] + quote).split()
+    starts_sentence = not before[: negator.start()].strip(" \t-*•·#¿¡\"'(")
+    return starts_sentence or not words[1][0].isupper()
+
+
 def _scan(
     text: str, kind: RequirementKind, patterns: tuple[re.Pattern[str], ...]
 ) -> list[Requirement]:
@@ -834,19 +861,29 @@ def _scan(
     for pattern in patterns:
         for match in pattern.finditer(text):
             before, window = _sentence_around(text, match.start(), match.end())
+            conditional = False
             if (
                 _NEGATION_RE.search(before)
-                or _NEGATOR_BEFORE_RE.search(before)
+                or _is_negator_before(before, match.group(0))
                 or _NEGATED_AFTER_RE.match(text, match.end())
             ):
-                continue
+                # An exception may follow a ";", so only a full stop ends it.
+                tail = _CONDITION_END.search(text, match.end())
+                rest = text[match.start() : tail.start() if tail else len(text)]
+                if not _CONDITION_RE.search(before + rest):
+                    continue
+                conditional = True
             target: str | None = None
             if "target" in pattern.groupindex:
                 raw = match.group("target")
                 target = _normalize(raw) if raw else None
                 if raw and all(_normalize(word) in _NOT_A_TARGET for word in raw.split()):
                     target = None
-            ambiguous = bool(_SOFT_RE.search(window))
+            ambiguous = (
+                conditional
+                or bool(_SOFT_RE.search(window))
+                or _NO_THEN_COMMA_RE.match(text, match.end()) is not None
+            )
             found.append(
                 (
                     Requirement(

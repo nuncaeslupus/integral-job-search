@@ -1467,3 +1467,33 @@ def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
     held = CandidateEligibility(citizenships=("Argentina",), work_authorisations=("ES",))
     text = "Must have the right to work in Germany."
     assert eligibility.evaluate_text("o", text, held).verdict == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No es necesario tener permiso de trabajo en España si eres ciudadano de la UE.",
+        "No cal tenir permís de treball a Espanya si ets comunitari.",
+        "No se requiere permiso de trabajo en España para ciudadanos de la UE; "
+        "resto, imprescindible.",
+        "No se requiere nacionalidad española salvo para puestos de defensa.",
+        "Si eres ciudadano de la UE, no es necesario tener permiso de trabajo en España.",
+        "German citizenship is required for no positions other than the lead role.",
+        "A valid work permit is required: no, sponsorship is not possible.",
+    ],
+)
+def test_a_denial_with_a_condition_is_flagged(text: str) -> None:
+    held = CandidateEligibility(citizenships=("US",), work_authorisations=())
+    assert eligibility.evaluate_text("o", text, held).verdict == "FLAG"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Teletrabajo: No Es necesario tener permiso de trabajo en España",
+        "Incorporación inmediata: no Se requiere nacionalidad española",
+    ],
+)
+def test_a_no_closing_an_earlier_field_is_no_negator(text: str) -> None:
+    held = CandidateEligibility(citizenships=("US",), work_authorisations=())
+    assert eligibility.evaluate_text("o", text, held).verdict == "FAIL"

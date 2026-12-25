@@ -140,3 +140,12 @@ def test_one_corrupt_status_record_is_skipped_with_a_warning(
     captured = capsys.readouterr()
     assert f"({earlier})" in captured.out
     assert captured.err.startswith(f"WARN {broken}: skipped")
+
+
+def test_the_earlier_title_is_printed_on_one_line(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _save(root, INTERNAL.replace(" - ", " -\n"), applied_at="2026-10-01T17:05:00+00:00")
+    relisted = _save(root, RELISTED, applied_at=None)
+    assert _prior(root, relisted) == 1
+    assert len(capsys.readouterr().out.splitlines()) == 1

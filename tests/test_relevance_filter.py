@@ -432,3 +432,13 @@ def test_the_gender_ending_rule_still_joins_o_and_a() -> None:
 )
 def test_n1_rag_status_with_any_joiner_is_not_the_ai_term(title: str) -> None:
     assert not rel.RelevanceRule(0.5, ("LLM",)).judge(title).relevant
+
+
+def test_an_off_role_title_is_reported_on_one_line(
+    store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel.record(store, 0.5, rel.RELATED)
+    monkeypatch.setattr(rel, "OFF_ROLE", ("Account&#x202E; Executive",))
+    run, _ = _round(store, tmp_path, monkeypatch)
+    (outcome,) = run.outcomes
+    assert outcome.off_role_because and "\u202e" not in outcome.off_role_because[0]

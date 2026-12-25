@@ -184,7 +184,7 @@ def _one_line(text: str) -> str:
     in no punctuation of their own. A single-line value is returned as it is.
     """
     lines = text.splitlines()
-    if len(lines) < 2:
+    if lines == [text] or not text:
         return text
     parts = [part for line in lines if (part := _BULLET_MARK.sub("", line.strip()))]
     joined = ""
@@ -272,7 +272,7 @@ def _mentions(haystack: str, needle: str) -> bool:
     """
     short = len(needle) <= 2
     before = r"(?<![\w&])" + (r"(?<!\w-)" if short else "")
-    after = r"(?![\w#])(?!\+\+)(?!&\w)" + (r"(?!-\w)" if short else "")
+    after = r"(?![\w#])(?!\+\+)(?!&\w)" + (r"(?!-(?!based\b)\w)" if short else "")
     found = re.finditer(f"{before}{re.escape(needle)}{after}", haystack, re.IGNORECASE)
     if short and needle != needle.lower():
         return any(not match.group(0).islower() for match in found)

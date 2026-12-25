@@ -447,3 +447,14 @@ def test_a_card_with_only_bonuses_does_not_say_the_advert_names_nothing() -> Non
 
 def test_a_denial_in_the_candidates_own_prose_still_records_work_done() -> None:
     assert "php" in stack_fit.named("Moved away from PHP after five years.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do not apply if you have no experience in Python.",
+        "Don't bother applying with no experience in Python.",
+    ],
+)
+def test_a_turned_away_applicant_still_names_a_demand(text: str) -> None:
+    assert stack_fit.fit("", text, {})["missing"] == ["python"]

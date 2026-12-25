@@ -88,6 +88,7 @@ from integral.lifecycle import (
     track_new_offer,
 )
 from integral.offers import Offer, SourceKind, compute_offer_id, names_an_employer
+from integral.presentation import one_line
 from integral.recurring_adverts import record_sighting
 from integral.relevance import RelevanceRule, load_rule
 from integral.relevance import record as record_relevance
@@ -1953,12 +1954,13 @@ def _one_board(
                 # T203. Left out **and said**: the count and the reason ride
                 # on the outcome, so it is on the page the candidate reads.
                 excluded += 1
-                excluded_because.append(f"{offer.title or offer.id} ({', '.join(ruled_out)})")
+                name = one_line(offer.title or offer.id)
+                excluded_because.append(f"{name} ({', '.join(ruled_out)})")
                 continue
             if relevance is not None and not (verdict := relevance.judge(offer.title)).relevant:
                 # T202. Left out **and said**, with the score that decided it.
                 off_role += 1
-                off_role_because.append(f"{offer.title or offer.id} ({verdict.because})")
+                off_role_because.append(f"{one_line(offer.title or offer.id)} ({verdict.because})")
                 continue
             if not names_an_employer(offer.company):
                 # T236. Counted per board, at the one place an offer is built

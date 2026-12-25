@@ -46,6 +46,7 @@ from integral.lifecycle import (
     save_lifecycle_offer,
 )
 from integral.offers import Offer, OfferError, OfferStatus, load_offers
+from integral.presentation import one_line
 from integral.profile import ProfileError
 from integral.profile_capture import capture_offer_decision_reason
 from integral.same_vacancy import possibly_same_vacancy
@@ -117,7 +118,8 @@ def known(store: ProfileStore, urls: list[str]) -> tuple[list[str], list[str]]:
             out.append(f"NEW {url}")
         for o in copies:
             application = read_application_status(store, o.id) or "-"
-            out.append(f"{o.status} {application} | {o.title} | {o.company} | {url}")
+            title, company = one_line(o.title or ""), one_line(o.company or "")
+            out.append(f"{o.status} {application} | {title} | {company} | {url}")
     err = [f"UNREADABLE {s.offer_id}: {s.reason}" for s in scan.skipped]
     return out, err
 
@@ -182,7 +184,7 @@ def prior(
             ):
                 out.append(
                     f"PRIOR {offer.id}: posible duplicada: ya aplicado el {at[:10]} "
-                    f"a {earlier.title} ({earlier.id})"
+                    f"a {one_line(earlier.title or '')} ({earlier.id})"
                 )
     return out
 

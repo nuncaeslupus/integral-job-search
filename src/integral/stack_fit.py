@@ -161,6 +161,10 @@ _DENIED_BEFORE = re.compile(
     r"no\s+(?:se\s+requiere|es\s+necesari[oa]|hace\s+falta|cal)(?:\s+(?:saber|conocer))?)\s+$",
     re.IGNORECASE,
 )
+# "Do not apply if you have no experience in X" demands X.
+_TURNED_AWAY = re.compile(
+    r"\b(?:not|don't|no\s+need\s+to)\s+(?:bother\s+)?apply(?:ing)?\b[^.!?;\n]*$", re.IGNORECASE
+)
 # A bare "no X" denies X only when nothing else follows it in the clause: "no
 # Java experience needed", not "no Java beginners".
 _NO_BEFORE = re.compile(r"\bno\s+(?:(?:prior|previous)\s+)?$", re.IGNORECASE)
@@ -254,6 +258,8 @@ def _is_an_ordinary_word(text: str, match: re.Match[str], technology: str, *, la
 
 def _is_denied(text: str, match: re.Match[str]) -> bool:
     before = text[max(0, match.start() - 60) : match.start()]
+    if _TURNED_AWAY.search(before):
+        return False
     return (
         _DENIED_BEFORE.search(before) is not None
         or _DENIED_AFTER.match(text, match.end()) is not None
