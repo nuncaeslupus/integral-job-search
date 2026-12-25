@@ -57,6 +57,9 @@ version: "1.0.0"
 last_verified: "2026-08-30"
 # Both URLs are public; reading them needs no account, no key and no cookie.
 auth: none
+employer_unpublished: >-
+  The RSS listing carries no company element (the `<title>` bundles it as
+  "Company: Job title"); only the advert's own page names it.
 
 list:
   # One category per URL. `remote-programming-jobs` is the one this connector
@@ -112,29 +115,11 @@ list:
     # overlap in `build_offer`.
     title:
       css: "title"
-    # The same element again — the list page cannot do better, and this is the
-    # same pragmatic answer `remotive_en` documents.
-    #
-    # There is no company element in this feed. The complete element census of
-    # an item is `title`, `region`, `category`, `description`, `pubDate`,
-    # `guid`, `link`, and on some items a `media:content` logo (whose colon a
-    # tag token cannot express in any case). The `<description>` bodies do
-    # carry a `Headquarters:` line, but the description arrives HTML-*escaped*
-    # (`&lt;p&gt;`), so after `convert_charrefs` it is one flat text node with
-    # no inner elements left to select. Checked, not assumed.
-    #
-    # Two things make the duplicate the right call rather than a shrug. First,
-    # it is corrected downstream: the detail page's company panel carries the
-    # bare company name on its own element, and detail fields win on overlap —
-    # so `Offer.company` is always the accurate one and this value is never
-    # what a candidate reads. Second, omitting `company` here would not be a
-    # quiet abstention: `connector_health.free_signals` reports "company is
-    # null on every row" over the *list* rows, `measure()` would count this
-    # connector as a `silent_connector_failure` on every run, and the host gate
-    # would go red reporting parser rot on a feed that has never carried the
-    # field.
-    company:
-      css: "title"
+    # No `company` on the list: there is no company element in this feed. The
+    # complete element census of an item is `title`, `region`, `category`,
+    # `description`, `pubDate`, `guid`, `link`, and on some items a
+    # `media:content` logo. The detail page below names it; a row whose detail
+    # page was not read has no employer rather than a wrong one.
     # The feed's own audience field. Five distinct shapes in the 2026-08-30
     # capture: "Anywhere in the World", "North America Only", "Remote", and two
     # bare cities ("Buenos Aires", "Medellin"). Left raw, which is what

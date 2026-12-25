@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Iterator
 from datetime import date
 from html import unescape
 from typing import Any, Final, Literal
@@ -107,6 +108,8 @@ _CURRENCIES: dict[str, str] = {
     "€": "EUR",
     "EUR": "EUR",
     "$": "USD",
+    "US$": "USD",
+    "A$": "AUD",
     "USD": "USD",
     "£": "GBP",
     "GBP": "GBP",
@@ -144,9 +147,15 @@ _CURRENCIES: dict[str, str] = {
 #: `$` of `R$170K` the lookbehind sees an ASCII letter and refuses, so the bare
 #: symbol cannot claim a Brazilian figure as dollars. Longest token first, so
 #: `USD$` resolves once rather than twice and `R$` is tried before `$`.
+#:
+#: A bare symbol may also follow a thousands or million suffix (`30K€`): the
+#: letter there belongs to the figure, so it is not the letter boundary.
+_AFTER_LETTERS = r"(?<![A-Z])"
+_AFTER_LETTERS_OR_SUFFIX = r"(?:(?<![A-Z])|(?<=\d[KM])|(?<=\d[ \u00a0\u202f][KM]))"
 _CURRENCY_TOKEN = re.compile(
     "|".join(
-        rf"(?<![A-Z]){re.escape(token)}(?![A-Z])"
+        (_AFTER_LETTERS_OR_SUFFIX if token in ("€", "$", "£") else _AFTER_LETTERS)
+        + rf"{re.escape(token)}(?![A-Z])"
         for token in sorted(_CURRENCIES, key=len, reverse=True)
     )
 )
@@ -155,7 +164,21 @@ _CURRENCY_TOKEN = re.compile(
 #: optional magnitude suffix. Deliberately not anchored to a currency: boards
 #: write `€50.000`, `50.000€` and `50.000 EUR`, and the number is the same in
 #: all three.
-_NUMBER = re.compile(r"(\d[\d.,]*)\s*(?:([KkMm])(?!\w))?")
+#:
+#: `M` is a million, spaced or not; a lower-case `m` only when attached to its
+#: figure or closing the amount (`1 m€`), and neither when it opens a gender
+#: marker: `60000 m/w/d` is not sixty thousand million.
+_NUMBER = re.compile(
+    r"(\d[\d.,]*)(?:\s*([Kk])(?!\w)"
+    r"|(\s*M|m|\s+m(?=\s*(?:[€£$]|$)))(?!\w)(?!\s*[/|,]\s*[WwFfDdXx](?!\w)))?"
+)
+
+#: What may sit between the two halves of `40-50k`: a range word or dash, with
+#: a currency on either side of it.
+_BAND_CURRENCY = r"(?:US\$|A\$|R\$|[€£$]|EUR|GBP|USD|PLN|CHF)?"
+_BAND_JOIN = re.compile(
+    rf"\s*{_BAND_CURRENCY}\s*(?:-|\u2013|\u2014|\bto\b)\s*{_BAND_CURRENCY}\s*", re.IGNORECASE
+)
 
 #: `CAD 150K-190K` — foorilla.com's whole salary column is written this way, and
 #: reading it as 150 to 190 is the 1000x error `_as_float` exists to refuse,
@@ -184,18 +207,53 @@ def _numbers_in(text: str) -> list[float]:
     "exactly two" a real test: a band whose halves are written in different
     conventions resolves to fewer than two numbers and the field is left empty.
     """
-    text = _SPACE_GROUPED.sub(lambda m: _GROUP_SPACE.sub("", m.group()), text)
-    found = []
-    for run, magnitude in _NUMBER.findall(text):
+    return [number for number, _, _ in _scaled_numbers(_joined_groups(text))]
+
+
+def _joined_groups(text: str) -> str:
+    return _SPACE_GROUPED.sub(lambda m: _GROUP_SPACE.sub("", m.group()), text)
+
+
+def _scaled_numbers(text: str) -> Iterator[tuple[float, int, re.Match[str]]]:
+    """Each readable number with its suffix already applied, the scale used and
+    where it was found."""
+    for match in _NUMBER.finditer(text):
         # A trailing separator is the sentence's punctuation, not the number's:
         # `hasta €65.000, desde €50.000` matches `65.000,`, which `_as_float`
         # rightly refuses as an unresolvable convention — and a refusal here
         # silently costs the whole band, since "exactly two" then finds one.
-        number = _as_float(run.rstrip(".,"))
+        number = _as_float(match.group(1).rstrip(".,"))
         if number is None:
             continue
-        found.append(number * _MAGNITUDE[magnitude.lower()] if magnitude else number)
-    return found
+        suffix = match.group(2) or match.group(3)
+        scale = _MAGNITUDE[suffix.strip().lower()] if suffix else 1
+        yield number * scale, scale, match
+
+
+def _band_in(text: str) -> list[float]:
+    """The two ends of the band `text` states, or `[]` when it does not state one.
+
+    Exactly two numbers. One number is a single figure and not a band; three or
+    more is a string this vocabulary does not understand — an hourly rate beside
+    an annual band, a date, a headcount.
+
+    `£40-50k`: the one suffix covers both halves. When only one figure carries a
+    suffix and the other is under a thousand, that shared reading is the only
+    one accepted; `40k-50` or `25 days, £50k` yield nothing.
+    """
+    text = _joined_groups(text)
+    found = list(_scaled_numbers(text))
+    if len(found) != 2:
+        return []
+    (first, first_scale, left), (second, second_scale, right) = found
+    if first_scale == 1 and second_scale != 1 and first < 1000:
+        joined = _BAND_JOIN.fullmatch(text, left.end(1), right.start())
+        if joined is None or first * second_scale > second:
+            return []
+        first *= second_scale
+    elif second_scale == 1 and first_scale != 1 and second < 1000:
+        return []
+    return [first, second]
 
 
 def _take(take: Take, value: str) -> str | None:
@@ -205,12 +263,10 @@ def _take(take: Take, value: str) -> str | None:
     look like a `take` that was not asked for.
     """
     if take in ("range_low", "range_high"):
-        numbers = _numbers_in(value)
-        # Exactly two. One number is a single figure and not a band; three or
-        # more is a string this vocabulary does not understand — an hourly rate
-        # beside an annual band, a date, a headcount. Guessing which two were
-        # meant is how a wrong salary reaches a ranking.
-        if len(numbers) != 2:
+        numbers = _band_in(value)
+        # Guessing which figures were meant is how a wrong salary reaches a
+        # ranking.
+        if not numbers:
             return None
         low, high = min(numbers), max(numbers)
         return _number_text(low if take == "range_low" else high)
@@ -555,7 +611,12 @@ def dig(document: Any, path: tuple[str, ...]) -> str | None:
     node = _resolve(document, path)
     if node is _MISSING or isinstance(node, bool) or not isinstance(node, (str, int, float)):
         return None
-    return str(node)
+    text = str(node)
+    # A JSON number has no thousands separator, but `_as_float` reads three
+    # digits after a lone dot as one: `85.125` needs a fourth to stay itself.
+    if isinstance(node, float) and re.fullmatch(r"-?\d+\.\d{3}", text):
+        text += "0"
+    return text
 
 
 def dig_container(document: Any, path: tuple[str, ...]) -> list[Any]:
