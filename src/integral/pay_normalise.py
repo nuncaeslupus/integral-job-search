@@ -205,7 +205,7 @@ def read_pay(offer: Offer, table: RateTable) -> PayReading:
             f"{offer.id} states pay per {salary.period!r}, which has no calendar factor to a month"
         )
     # A monthly figure paid 14 times a year is 14/12 of it per month.
-    payments = payments_per_year(offer.text) if salary.period == "month" else None
+    payments = payments_per_year(offer.text, salary) if salary.period == "month" else None
     if payments is not None:
         months *= payments / 12
     rate = table.rate_for(salary.currency)

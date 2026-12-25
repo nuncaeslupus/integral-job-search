@@ -472,3 +472,24 @@ def test_one_advert_in_another_currency_does_not_stop_the_batch() -> None:
 
     assert report.recovered[good.id].salary.min == 30000
     assert all(offer.id in report.dropped for offer in odd)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Salario: 900 € x 15 días",
+        "Salario: 600 € x 15 guardias",
+        "Salary: $3,000 x 12 weeks",
+        "Salary: €2,000 x 12 sessions",
+        "Salario: $25,000 Pesos mensuales",
+        "Salario: $25,000 mxn al mes",
+        "Salario: MX$40,000 al mes",
+        "Salario: $40,000 al mes, moneda nacional",
+        "Moneda: MXN. Salario: $40,000 al mes",
+        "Salario: 24.000 € en 14 pagas al mes",
+        "Salario: 24.000 € en 12 pagas (mensuales)",
+        "Salario: 24.000 € (abono mensual en 14 pagas)",
+    ],
+)
+def test_a_multiplied_foreign_or_yearly_sized_figure_is_not_stated(text: str) -> None:
+    assert band_in_text(text) is None

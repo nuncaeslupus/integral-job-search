@@ -463,20 +463,34 @@ _WORKING_TIME = re.compile(
 _PAYMENT_NOUN = r"(?:pag(?:a|as|os|ues|es)|mensualidades|mensualitats)"
 _PAYMENT_WORDS = {"doce": 12, "dotze": 12, "catorce": 14, "catorze": 14}
 _TIMES = r"(?:€|\$|£|\beur(?:os?)?\b|\bbrut[oa]?s?\b|\bmes\b|\bmensual(?:es)?\b)\s*[x\u00d7*]\s*"
+#: What may follow a bare "x 14" and leave it a payment count. Any other word
+#: ("x 15 días", "x 12 weeks") says it multiplies something else.
+_AFTER_TIMES = (
+    r"(?![\s\-]*(?!(?:" + _PAYMENT_NOUN + r"|payments|extra(?:s|ordinarias)?|iguales|brut[oa]?s?"
+    r"|mensual(?:es|s)?|anual(?:es|s)?|al\s+a[nñ]o|per\s+(?:year|annum)|a\s+year)\b)[^\W\d_])"
+)
 _PAYMENTS = re.compile(
     r"(?:\b(?:\d{1,2}|" + "|".join(_PAYMENT_WORDS) + r")\s*" + _PAYMENT_NOUN + r"\b"
-    r"|(?<=[€$£os ])\s*[x\u00d7*]\s*1[2-6]\b(?![.,]?\d)(?:\s*" + _PAYMENT_NOUN + r"\b)?)"
-    r"(?:\s+(?:extra(?:s|ordinarias)?|iguales|mensual(?:es|s)?|anual(?:es|s)?|al\s+a[nñ]o))*",
+    r"|(?<=[€$£os ])\s*[x\u00d7*]\s*1[2-6]\b(?![.,]?\d)" + _AFTER_TIMES + r")"
+    r"(?:\s*(?:" + _PAYMENT_NOUN + r"|payments|extra(?:s|ordinarias)?|iguales"
+    r"|mensual(?:es|s)?|anual(?:es|s)?|al\s+a[nñ]o)\b)*",
     re.IGNORECASE,
 )
+_EXPLICIT_COUNT = r"\b(1[2-6]|" + "|".join(_PAYMENT_WORDS) + r")\s*" + _PAYMENT_NOUN + r"\b"
+_NAMED_COUNT = re.compile(_EXPLICIT_COUNT, re.IGNORECASE)
 _PAYMENT_COUNT = re.compile(
-    r"(?:\b(1[2-6]|" + "|".join(_PAYMENT_WORDS) + r")\s*" + _PAYMENT_NOUN + r"\b"
-    r"|" + _TIMES + r"(1[2-6])\b(?![.,]?\d))",
+    _EXPLICIT_COUNT + r"|" + _TIMES + r"(1[2-6])\b(?![.,]?\d)" + _AFTER_TIMES,
     re.IGNORECASE,
 )
-#: "12 o 14 pagas" offers a choice, and "pagas prorrateadas" says the monthly
-#: figure already holds the extra ones: neither gives a count to multiply by.
-_NO_COUNT = re.compile(r"prorrat|\b1[2-6]\s*(?:o|u|/|-)\s*1[2-6]\s*pag", re.IGNORECASE)
+#: "12 o 14 pagas" offers a choice, and "pagas prorrateadas" or "pagas incluidas"
+#: says the monthly figure already holds the extra ones: neither gives a count to
+#: multiply by.
+_NO_COUNT = re.compile(
+    r"prorrat|\b1[2-6]\s*(?:o|u|/|-)\s*1[2-6]\s*pag"
+    r"|\bpag(?:as|ues)\b[^.;\n]{0,30}\b(?:inclu[ií]d[oa]s?|inclos(?:es)?)\b"
+    r"|\b(?:inclu\w+|inclos\w*)\b[^.;\n]{0,25}\bpag(?:as|ues)\s+extr",
+    re.IGNORECASE,
+)
 
 #: A figure with no period word is read as annual only from here up (euros,
 #: scaled by currency): below it, it may as well be a month's pay.
@@ -485,7 +499,13 @@ _INFERRED_ANNUAL_FLOOR = 12_000.0
 #: Currencies written with `$` that this module holds no rate for. Named beside a
 #: bare `$`, they make the figure something other than US dollars.
 _OTHER_DOLLAR = re.compile(
-    r"(?<![A-Za-z])(?:MXN|ARS|CLP|COP|UYU|DOP|CUP|NZD|SGD|HKD)(?![A-Za-z])|\bpesos?\b"
+    r"(?<![A-Za-z])(?:(?i:MXN)|ARS|CLP|COP|UYU|DOP|CUP|NZD|SGD|HKD)(?![A-Za-z])"
+    r"|(?<![A-Za-z])(?i:MX\$|pesos?\b|moneda\s+nacional\b)"
+)
+#: A currency declared on its own line applies to the figures on every other one.
+_DECLARED_OTHER = re.compile(
+    r"\b(?:moneda|divisa|currency)\s*:\s*(?:MXN|ARS|CLP|COP|UYU|DOP|CUP|NZD|SGD|HKD|pesos?)\b",
+    re.IGNORECASE,
 )
 
 #: Any mention of money at all — the honest denominator for "how much did the
@@ -559,14 +579,26 @@ def _value_of(match: re.Match[str]) -> float | None:
     return value * 1000 if match.group("k") else value
 
 
-def payments_per_year(text: str) -> int | None:
-    """The one payment count (12 to 16) this advert states, or `None`."""
+def payments_per_year(text: str, salary: Salary) -> int | None:
+    """The one payment count (12 to 16) stated for `salary`, or `None`.
+
+    Read from the segments that state this figure. A structured salary the text
+    never repeats takes only a named count ("14 pagas"), outside any line about
+    a bonus or an allowance.
+    """
     if _NO_COUNT.search(text):
         return None
+    segments = _SEGMENT_SPLIT.split(text)
+    pattern = _PAYMENT_COUNT
+    own = [segment for segment in segments if _band_in_segment(segment) == salary]
+    if not own:
+        pattern = _NAMED_COUNT
+        own = [segment for segment in segments if not _NOT_A_WAGE.search(segment)]
     counts = set()
-    for match in _PAYMENT_COUNT.finditer(text):
-        token = (match.group(1) or match.group(2)).lower()
-        counts.add(_PAYMENT_WORDS.get(token) or int(token))
+    for segment in own:
+        for match in pattern.finditer(segment):
+            token = next(group for group in match.groups() if group).lower()
+            counts.add(_PAYMENT_WORDS.get(token) or int(token))
     return counts.pop() if len(counts) == 1 else None
 
 
@@ -707,6 +739,14 @@ def _band_in_segment(segment: str) -> Salary | None:
         else:
             return None
 
+    # An annual-sized "monthly" figure beside a payment count is the year's.
+    if (
+        period == "month"
+        and _PAYMENTS.search(timeless)
+        and figures[0] >= _INFERRED_ANNUAL_FLOOR * _UNITS_PER_EUR[currency]
+    ):
+        return None
+
     bounds = bounds_for(period, currency)
     if bounds is None:
         return None
@@ -733,7 +773,9 @@ def band_in_text(text: str) -> Salary | None:
         band = _band_in_segment(segment)
         if band is not None and band not in found:
             found.append(band)
-    return found[0] if len(found) == 1 else None
+    if len(found) != 1 or (found[0].currency == "USD" and _DECLARED_OTHER.search(text)):
+        return None
+    return found[0]
 
 
 # ---------------------------------------------------------------------------

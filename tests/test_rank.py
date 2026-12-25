@@ -419,3 +419,12 @@ def test_a_band_dominates_a_point_only_from_its_floor(low: float, collapses: boo
     point = _candidate("sha256:bb", 4900.0, **weaker)
 
     assert dominates(wide, point, DIMENSIONS) is collapses
+
+
+def test_a_point_does_not_dominate_a_band_that_reaches_higher() -> None:
+    scores = {"remote": 1.0, "commute": 0.5, "mentoring": 0.5}
+    point = _candidate("sha256:aa", 5000.0, **scores)
+    weaker = dict(scores, remote=0.2)
+    wide = replace(_candidate("sha256:bb", 4500.0, **weaker), pay=PayBand(1000.0, 8000.0, "EUR"))
+
+    assert not dominates(point, wide, DIMENSIONS)
