@@ -324,9 +324,7 @@ def test_a_ceiling_is_not_ranked_as_a_guaranteed_figure() -> None:
     assert read_pay(offer("from", floor), RateTable("USD")).per_month is not None
 
 
-@pytest.mark.parametrize(
-    "text", ["Salario: 1.800 € x 14 pagas", "Salario 1.800 € brutos/mes x 14"]
-)
+@pytest.mark.parametrize("text", ["Salario: 1.800 € x 14 pagas", "Salario 1.800 € brutos/mes x 14"])
 def test_a_monthly_figure_paid_14_times_a_year_is_ranked_as_14_twelfths(text: str) -> None:
     reading = read_pay(offer("p14", None, text), TABLE)
     assert reading.per_month == pytest.approx(2100.0)
