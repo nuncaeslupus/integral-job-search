@@ -364,9 +364,16 @@ def test_forgetting_a_single_common_word_keeps_the_other_derived_files(tmp_path:
     identity = create_profile(tmp_path / "profiles", "Ada", language="en")
     store = ProfileStore(tmp_path / "profiles", identity.handle)
     log = EvidenceLog(store)
-    said = {"step": "history", "kind": "episode", "source": "conversation"}
-    word = log.append(recorded_at="2026-01-01T00:00:00Z", text="remote", **said)
-    log.append(recorded_at="2026-01-01T00:00:01Z", text="I led the remote migration.", **said)
+    word, _ = (
+        log.append(
+            recorded_at="2026-01-01T00:00:00Z",
+            step="history",
+            kind="episode",
+            text=text,
+            source="conversation",
+        )
+        for text in ("remote", "I led the remote migration.")
+    )
     store.write_json({"reason": "a remote team"}, "rankings", "r.json")
 
     retract(log, word.id, at="2026-01-02T00:00:00Z")
