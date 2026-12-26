@@ -1006,11 +1006,8 @@ def test_a_connector_not_verified_recently_is_reported_stale() -> None:
 
 
 def test_an_old_connector_returning_nothing_carries_a_warning() -> None:
-    """The requirement in the payload's own words: "a connector that has not
-    been verified since the site last changed is stale, and the tool should
-    say so rather than quietly returning nothing." An empty page from a
-    fresh connector says nothing is wrong; the same empty page from a stale
-    one must carry a message."""
+    """An empty page from a recently verified connector says nothing is wrong;
+    the same empty page from an old one carries a warning naming the connector."""
     connector = parse_connector(VALID)
     empty_html = "<html><body></body></html>"
 

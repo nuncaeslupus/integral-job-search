@@ -27,8 +27,9 @@ it goes through `fetch_policy`, which keeps 1, 2 and 6 and follows at most
 web through an HTTPS proxy that does the DNS: `CONNECT` then names the host and
 nothing is resolved locally. What this gives up: the address the proxy connects to
 is not checked here, so a public-looking name that the proxy resolves to a private
-address is not refused by this tool. Scheme, userinfo, `localhost` names and literal
-IP addresses are still checked. Without an HTTPS proxy the setting does nothing.
+address is not refused by this tool. Scheme, userinfo, `localhost` names, literal
+IP addresses, single-label names and private-use suffixes are still checked. Without an
+HTTPS proxy the setting does nothing.
 
     Transport().request("https://example.com/jobs")   # -> Hop, or FetchRefused
 """
@@ -70,6 +71,8 @@ MAX_POLICY_BYTES = 512 * 1024
 #: no `Crawl-delay`. A starting value rather than a rule of the web: a longer stated
 #: Crawl-delay still wins, and a host that asks for less is not given less.
 REQUEST_FLOOR_SECONDS = 1.0
+#: Suffixes no public name carries (RFC 6762, RFC 8375, ICANN private use).
+_NEVER_PUBLIC = (".internal", ".local", ".localdomain", ".home.arpa")
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 #: Set to `1` to let an HTTPS proxy resolve host names (see the module docstring).
 PROXY_RESOLVES_ENV = "INTEGRAL_PROXY_RESOLVES"
@@ -263,6 +266,9 @@ def _check_unresolved_host(host: str) -> None:
     for name in (host.strip("[]"), sent.strip("[]")):
         if not is_public_web_url(f"https://[{name}]/" if ":" in name else f"https://{name}/"):
             raise FetchRefused(f"{host} is not a public web address")
+        bare = name.lower().rstrip(".")
+        if ":" not in bare and ("." not in bare or bare.endswith(_NEVER_PUBLIC)):
+            raise FetchRefused(f"{host} is not a public host name")
 
 
 def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[..., socket.socket]:

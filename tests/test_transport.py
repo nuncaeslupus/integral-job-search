@@ -19,6 +19,7 @@ from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -470,6 +471,12 @@ def test_with_the_opt_in_a_proxy_is_sent_the_host_name_and_nothing_is_resolved(
         "[::1]",
         "\uff11\uff12\uff17.0.0.1",  # full-width digits: IDNA sends 127.0.0.1
         "127%2e0.0.1",
+        "intranet",
+        "INTRANET.",
+        "db.internal",
+        "Printer.LOCAL",
+        "host.localdomain.",
+        "nas.home.arpa",
     ],
 )
 def test_with_the_opt_in_private_and_blocked_hosts_are_still_refused(
@@ -482,6 +489,25 @@ def test_with_the_opt_in_private_and_blocked_hosts_are_still_refused(
     with pytest.raises(transport.FetchRefused):
         transport._checked_create_connection(cast(Any, conn))(("proxy.local", 3128))
     assert connected == []
+
+
+@pytest.mark.parametrize("target", ["intranet", "DB.Internal.", "nas.home.arpa"])
+def test_with_the_opt_in_a_redirect_to_a_non_public_name_is_refused(
+    target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, "1")
+    connected: list[str] = []
+
+    def send(method: str, url: str, *_a: object) -> transport.Hop:
+        conn = _Conn()
+        conn._tunnel_host, conn._tunnel_port = urlsplit(url).hostname, 443
+        monkeypatch.setattr(socket, "create_connection", lambda *_a: connected.append(url))
+        transport._checked_create_connection(cast(Any, conn))(("proxy.local", 3128))
+        return transport.Hop(302, {"Location": f"https://{target}/"}, b"", url)
+
+    with pytest.raises(transport.FetchRefused):
+        transport.Transport(_AllowAll(), send=send).request(ALLOWED)
+    assert connected == [ALLOWED]
 
 
 def test_the_opt_in_changes_nothing_without_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
