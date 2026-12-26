@@ -747,3 +747,165 @@ def test_a_lock_left_by_a_killed_run_is_taken_over(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert "new.txt" in _git(state, "ls-files")
     assert not stale.exists()
+
+
+def _with_key(state: Path) -> Path:
+    key = state / "profiles" / "alice" / "secrets" / "serpapi.env"
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text("SERPAPI_KEY=local\n")
+    return key
+
+
+def test_backup_leaves_secrets_folders_out(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    key = _with_key(state)
+    (state / "secrets").mkdir()
+    (state / "secrets" / "other.env").write_text("X=1\n")
+    (state / "profiles" / "alice" / "cv.json").write_text("{}")
+
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+
+    tracked = _git(state, "ls-files")
+    assert "profiles/alice/cv.json" in tracked
+    assert "secrets" not in tracked
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+
+
+@pytest.mark.parametrize("rival_pushed", [False, True])
+def test_backup_drops_an_already_tracked_secret_and_keeps_the_file(
+    tmp_path: Path, rival_pushed: bool
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    key = _with_key(state)
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    _git(state, "add", "-A")
+    _git(state, *ident, "commit", "-q", "-m", "old backup")
+    _git(state, "push", "-q", "origin", "main")
+    if rival_pushed:
+        rival = tmp_path / "rival"
+        subprocess.run(["git", "clone", "-q", str(origin), str(rival)], check=True)
+        (rival / "rival.txt").write_text("r")
+        _git(rival, "add", "-A")
+        _git(rival, *ident, "commit", "-q", "-m", "rival")
+        _git(rival, "push", "-q", "origin", "main")
+
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+
+    assert "secrets" not in _git(origin, "ls-tree", "-r", "--name-only", "main")
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+    assert "replace any key" in done.stderr
+    if rival_pushed:
+        assert (state / "rival.txt").is_file()
+
+
+_IDENT = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+
+def _commit_all(repo: Path, message: str) -> None:
+    _git(repo, "add", "-A")
+    _git(repo, *_IDENT, "commit", "-q", "-m", message)
+
+
+def _run_printed_fix(stderr: str) -> None:
+    command = stderr.split("run: ", 1)[1].split("  -- ", 1)[0]
+    subprocess.run(["bash", "-c", command], check=True)
+
+
+@pytest.mark.parametrize("ignored_by", ["nothing", "global", "remote"])
+def test_an_unsent_commit_with_a_secret_is_not_pushed_and_the_file_stays(
+    tmp_path: Path, ignored_by: str
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    (state / "base.txt").write_text("b")
+    _commit_all(state, "base")
+    _git(state, "push", "-q", "origin", "main")
+    key = _with_key(state)
+    _commit_all(state, "old backup")
+    rival = tmp_path / "rival"
+    subprocess.run(["git", "clone", "-q", str(origin), str(rival)], check=True)
+    (rival / "rival.txt").write_text("r")
+    if ignored_by == "remote":
+        (rival / ".gitignore").write_text("secrets/\n*.env\n")
+    _commit_all(rival, "rival")
+    _git(rival, "push", "-q", "origin", "main")
+    if ignored_by == "global":
+        (home / "ignore").write_text("secrets/\n*.env\n")
+        (home / ".gitconfig").write_text(f"[core]\n\texcludesFile = {home / 'ignore'}\n")
+
+    done = _backup(state, home)
+    assert done.returncode == 5, done.stderr
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+    assert "secrets" not in _git(origin, "log", "--name-only", "--format=", "main")
+
+    _run_printed_fix(done.stderr)
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+    assert "secrets" not in _git(origin, "log", "--name-only", "--format=", "main")
+
+
+def test_an_origin_added_after_a_commit_with_a_secret_receives_nothing(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, _ = _repo_with_origin(tmp_path, "state")
+    _git(state, "remote", "remove", "origin")
+    origin = tmp_path / "empty.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    key = _with_key(state)
+    (state / "profiles" / "alice" / "cv.json").write_text("{}")
+    _commit_all(state, "old backup")
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    _git(state, "remote", "add", "origin", str(origin))
+
+    done = _backup(state, home)
+    assert done.returncode == 5, done.stderr
+    assert _git(origin, "for-each-ref") == ""
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+
+    _run_printed_fix(done.stderr)
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    pushed = _git(origin, "log", "--name-only", "--format=", "main")
+    assert "profiles/alice/cv.json" in pushed
+    assert "secrets" not in pushed
+
+
+def test_a_set_aside_key_does_not_replace_a_newer_one(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    key = _with_key(state)
+    assert _backup(state, home).returncode == 0
+    # A killed run left a copy set aside; the key was rewritten since.
+    left = state / ".git" / "integral-secrets-aside" / key.relative_to(state)
+    left.parent.mkdir(parents=True)
+    left.write_text("SERPAPI_KEY=older\n")
+
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+    (older,) = key.parent.glob("serpapi.env.older-*")
+    assert older.read_text() == "SERPAPI_KEY=older\n"
+
+
+def test_an_empty_backup_is_refused_under_a_folder_named_secrets(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "secrets" / "state"
+    (state / "profiles" / "alice").mkdir(parents=True)
+    (state / "profiles" / "alice" / "cv.json").write_text("{}")
+    subprocess.run(["git", "init", "-q", str(state)], check=True)
+    (state / ".integral-store").write_text("x\n")
+    (state / ".gitignore").write_text("profiles/\n")
+
+    done = _backup(state, home)
+    assert done.returncode == 2, done.stderr

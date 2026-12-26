@@ -9,6 +9,22 @@ bundle, when adding a skill, when parking a task — so it is a file to open, ne
 an import. This is the same split `claude-arsenal/AGENTS.md` makes with its
 `references/` directory, and for the same reason.
 
+## Maintainer permissions
+
+The committed `.claude/settings.json` is what every clone loads, a candidate's
+included, so it pre-approves no tools. The permissions for maintainer work
+(GitHub and remote-session tools) are in
+`.claude/settings.maintainer.example.json`. To use them, copy it to
+`.claude/settings.local.json`, which git ignores:
+
+```bash
+cp -n .claude/settings.maintainer.example.json .claude/settings.local.json
+```
+
+`cp -n` leaves an existing file alone; in that case add the `permissions.allow`
+entries to it by hand. A cloud session starts from a fresh clone, so it has them
+only after this step.
+
 ## Installing and updating claude-arsenal
 
 **The skills live in this repo, committed.** That is what makes them work

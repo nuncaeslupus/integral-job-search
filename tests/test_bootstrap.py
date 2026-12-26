@@ -458,6 +458,15 @@ def test_the_session_start_hook_is_registered() -> None:
     assert (_REPO_ROOT / "tools" / "bootstrap_hook.sh").is_file()
 
 
+def test_the_shared_settings_pre_approve_no_connector_tools() -> None:
+    """A candidate's clone loads this file; maintainer grants live in the example file."""
+    claude = _REPO_ROOT / ".claude"
+    shared = json.loads((claude / "settings.json").read_text(encoding="utf-8"))
+    assert not [r for r in shared["permissions"].get("allow", []) if r.startswith("mcp__")]
+    example = json.loads((claude / "settings.maintainer.example.json").read_text(encoding="utf-8"))
+    assert "mcp__github" in example["permissions"]["allow"]
+
+
 def test_the_hook_does_not_use_uv_run_to_ask_whether_uv_is_needed() -> None:
     """`uv run` would install as a side effect, and the announcement would never be made."""
     hook = (_REPO_ROOT / "tools" / "bootstrap_hook.sh").read_text(encoding="utf-8")
