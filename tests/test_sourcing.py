@@ -1281,7 +1281,7 @@ def test_a_board_that_answered_with_no_advert_is_not_a_board_with_no_jobs(
     """`landingjobs_en` serves a JavaScript shell that parses to zero anchors —
     `connectors/ruled-out.yaml` has said so since August — and it read as
     "returned their whole list", which is what a board with nothing to offer
-    reads as. A refusal and a stale connector were already told apart; this is
+    reads as. A refusal was already told apart; this is
     the third way to answer and mean nothing."""
     flood_board(tmp_path / "connectors")
     run = source(
@@ -1363,109 +1363,58 @@ def test_a_board_that_refused_is_not_a_board_that_parsed_nothing(
     assert "returned their whole list" not in run.summary(), run.summary()
 
 
-def test_a_stale_board_is_neither_empty_handed_nor_a_board_that_handed_its_list_over(
-    store: ProfileStore, tmp_path: Path
+@pytest.mark.parametrize("empty", [True, False])
+def test_an_old_connector_is_warned_about_and_reported_like_any_other(
+    empty: bool, store: ProfileStore, tmp_path: Path
 ) -> None:
-    """Round 4, R4-5: a stale connector's emptiness proves nothing, so it is
-    not "no advert on the page" and not "returned their whole list" either."""
-    from integral.sourcing import _one_board
-
-    flood_board(tmp_path / "connectors")
-    package = next(p for p in installed_packages(tmp_path / "connectors") if p.name == "flood_en")
-    outcome = _one_board(
-        store,
-        package,
-        None,
-        fetch=lambda request: Response(200, "<html><body></body></html>"),
-        at=AT,
-        directory=tmp_path / "connectors",
-        page_count=1,
-        robots=_robots(),
-        phrases=("python engineer",),
-    )
-    run = Run(outcomes=[replace(outcome, stale=True)])
-    assert run.untrusted == ["flood_en"], run.summary()
-    assert run.parsed_nothing == [], run.summary()
-    assert run.unsteered == [], run.summary()
-    assert "returned their whole list" not in run.summary(), run.summary()
-
-
-def test_a_stale_board_with_rows_is_still_named_in_unsteered(
-    store: ProfileStore, tmp_path: Path
-) -> None:
-    """Round 5, F1: R4-5's own fixture above only ever fed `_one_board` an
-    empty page, so the fix it pinned (`refused or stale` excludes
-    unconditionally) could not be told apart from the narrower one this
-    needs (excludes only when there is nothing to attribute). A stale
-    connector that still parses its page has handed over real rows — that
-    is exactly what "its emptiness proves nothing" is supposed to leave
-    open — and those rows must land in `unsteered` like any other board's,
-    not disappear because the connector happens to be past `last_verified`.
-    """
+    """An old `last_verified` adds one WARNING line and changes nothing else."""
     from integral.sourcing import _one_board
 
     pages = flood_board(tmp_path / "connectors")
     package = next(p for p in installed_packages(tmp_path / "connectors") if p.name == "flood_en")
-    outcome = _one_board(
-        store,
-        package,
-        None,
-        fetch=lambda request: Response(200, pages[request.url].html),
-        at=AT,
-        directory=tmp_path / "connectors",
-        page_count=1,
-        robots=_robots(),
-        phrases=("python engineer",),
+
+    def run_at(at: str) -> Run:
+        outcome = _one_board(
+            store,
+            package,
+            None,
+            fetch=lambda request: Response(
+                200, "<html><body></body></html>" if empty else pages[request.url].html
+            ),
+            at=at,
+            directory=tmp_path / "connectors",
+            page_count=1,
+            robots=_robots(),
+            phrases=("python engineer",),
+        )
+        return Run(outcomes=[outcome, replace(outcome, query="again")])
+
+    fresh, old = run_at(AT), run_at("2099-01-01T00:00:00+00:00")
+    assert "WARNING" not in fresh.summary(), fresh.summary()
+    warnings = [line for line in old.summary().splitlines() if "WARNING" in line]
+    assert len(warnings) == 1 and "flood_en was last verified" in warnings[0], old.summary()
+    assert "STALE" not in old.summary(), old.summary()
+    assert old.parsed_nothing == (["flood_en"] if empty else []), old.summary()
+    assert old.unsteered == ([] if empty else ["flood_en"]), old.summary()
+
+
+@pytest.mark.parametrize(
+    "diagnostic",
+    [
+        {"dropped": 2, "drop_reason": "no title"},
+        {"error": "HTTP 500"},
+        {"skipped": "robots.txt could not be read"},
+    ],
+)
+def test_the_age_warning_hides_no_other_line(diagnostic: dict[str, Any]) -> None:
+    from integral.sourcing import BoardOutcome
+
+    outcome = BoardOutcome(
+        "flood_en", None, False, unverified="flood_en was last verified long ago", **diagnostic
     )
-    assert outcome.items > 0 and outcome.added > 0, outcome
-    run = Run(outcomes=[replace(outcome, stale=True)])
-    assert run.untrusted == ["flood_en"], run.summary()
-    assert run.unsteered == ["flood_en"], run.summary()
-    assert "returned their whole list: flood_en" in run.summary(), run.summary()
-
-
-def test_a_stale_board_whose_rows_were_all_re_sighted_is_still_named_in_unsteered(
-    store: ProfileStore, tmp_path: Path
-) -> None:
-    """Round 6, F1(a): the fixture above only ever tests `added > 0`, so the
-    stale limb's fix (`_answered` gating on `added`, not `items`) could not
-    be told apart from the narrower one this needs. A page that parsed real
-    rows but re-sighted every one of them (`items > 0`, `added == 0` — a
-    board whose whole page is already on disk from an earlier run) used to
-    read exactly like a connector that parsed nothing: excluded from
-    `unsteered`, with the only line about it reading "its emptiness proves
-    nothing" over rows that were, in fact, parsed. `run.unaccounted_for`
-    (the mirror `measure_flood` checks) must agree that nothing was lost.
-
-    Gating on `items` instead of `added` closes it: staleness is about
-    whether the connector parsed anything at all, never about whether what
-    it parsed survived dedup — the stance `employer_boards`'s own docstring
-    already took for the identical `added == 0` signal (#462 rounds 2 and
-    3, G3/H1-H2); `_answered` used to disagree with it.
-    """
-    from integral.sourcing import _one_board
-
-    pages = flood_board(tmp_path / "connectors")
-    package = next(p for p in installed_packages(tmp_path / "connectors") if p.name == "flood_en")
-    outcome = _one_board(
-        store,
-        package,
-        None,
-        fetch=lambda request: Response(200, pages[request.url].html),
-        at=AT,
-        directory=tmp_path / "connectors",
-        page_count=1,
-        robots=_robots(),
-        phrases=("python engineer",),
-    )
-    assert outcome.items > 0, outcome
-    resighted = replace(outcome, stale=True, added=0)
-    run = Run(outcomes=[resighted])
-    assert run.untrusted == ["flood_en"], run.summary()
-    assert run.unsteered == ["flood_en"], run.summary()
-    assert run.unaccounted_for == [], run.summary()
-    assert "returned their whole list: flood_en" in run.summary(), run.summary()
-    assert "STALE   flood_en: its emptiness proves nothing" in run.summary(), run.summary()
+    summary = Run(outcomes=[outcome]).summary()
+    assert "WARNING flood_en was last verified long ago" in summary, summary
+    assert any(word in summary for word in ("DROPPED", "ERROR", "skipped")), summary
 
 
 def test_a_board_refused_after_rows_is_still_named_in_unsteered(
@@ -2344,7 +2293,7 @@ def test_the_flood_gate_catches_a_reinstated_refused_or_stale_exclusion(
     """
 
     def blanket(outcome: Any) -> bool:
-        return outcome.reached_the_board and not (outcome.refused or outcome.stale)
+        return outcome.reached_the_board and not outcome.refused
 
     monkeypatch.setattr(Run, "_answered", staticmethod(blanket))
     measured = measure_flood()

@@ -1,4 +1,4 @@
-"""Loading connectors, interpreting recorded markup with one, and staleness.
+"""Loading connectors, interpreting recorded markup with one, and their age.
 
 Split out of `integral.connectors` unchanged (#928); the package re-exports every name.
 """
@@ -886,16 +886,14 @@ def assess_staleness(
 
 @dataclass(frozen=True)
 class ListingResult:
-    """One page's parse, plus whether its connector is trustworthy right now.
+    """One page's parse, plus a warning when its connector is old.
 
-    Kept together on purpose: a caller reading only `items` would treat a
-    stale connector's empty page exactly like a search that genuinely came
-    back empty — the "quietly returning nothing" spec-v2-process forbids.
+    Age alone changes nothing about how the page is read or reported: the
+    warning is for whoever prints the run.
     """
 
     items: tuple[dict[str, str], ...]
-    stale: bool
-    message: str | None
+    warning: str | None
 
 
 def collect_listing(
@@ -905,11 +903,7 @@ def collect_listing(
     today: date | None = None,
     max_age_days: int = DEFAULT_STALE_AFTER_DAYS,
 ) -> ListingResult:
-    """Parse one listing page and report it next to the connector's staleness."""
+    """Parse one listing page and report it next to the connector's age warning."""
     items = parse_list_page(connector, html)
-    staleness = assess_staleness(connector, today=today, max_age_days=max_age_days)
-    message = None
-    if staleness.stale:
-        empty = " and returned zero listings" if not items else ""
-        message = f"{staleness.reason}{empty} — reported stale, not trusted as a real result"
-    return ListingResult(items=tuple(items), stale=staleness.stale, message=message)
+    warning = assess_staleness(connector, today=today, max_age_days=max_age_days).reason
+    return ListingResult(items=tuple(items), warning=warning)

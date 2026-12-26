@@ -19,6 +19,7 @@ from collections.abc import Callable
 from email.message import Message
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -426,6 +427,95 @@ def test_through_a_proxy_connect_names_the_checked_ip_not_the_host(
     assert sock.sent.startswith(b"CONNECT 93.184.215.14:443 HTTP/1.1\r\n")
     assert b"jobs.example.com" not in sock.sent.split(b"\r\n", 1)[0]
     assert connected[0] == ("proxy.local", 3128)
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "true"])
+def test_without_the_opt_in_a_proxy_is_sent_the_checked_ip(
+    value: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if value is None:
+        monkeypatch.delenv(transport.PROXY_RESOLVES_ENV, raising=False)
+    else:
+        monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, value)
+    sock, _, _ = _tunnelled(monkeypatch, ["93.184.215.14"])
+    assert sock.sent.startswith(b"CONNECT 93.184.215.14:443 HTTP/1.1\r\n")
+
+
+def test_with_the_opt_in_a_proxy_is_sent_the_host_name_and_nothing_is_resolved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, "1")
+    sock = _TunnelSocket()
+
+    def no_dns(*_a: object, **_k: object) -> Any:
+        raise socket.gaierror("no local DNS")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_dns)
+    monkeypatch.setattr(socket, "create_connection", lambda *_a, **_k: sock)
+    context = _Context()
+    conn = transport._CheckedHTTPSConnection("proxy.local", 3128, context=cast(Any, context))
+    conn.set_tunnel("jobs.example.com", 443)
+    conn.connect()
+    assert sock.sent.startswith(b"CONNECT jobs.example.com:443 HTTP/1.1\r\n")
+    assert context.server_hostname == "jobs.example.com"
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "localhost",
+        "db.localhost",
+        "127.0.0.1",
+        "127.1",
+        "10.0.0.7",
+        "[::1]",
+        "\uff11\uff12\uff17.0.0.1",  # full-width digits: IDNA sends 127.0.0.1
+        "127%2e0.0.1",
+        "intranet",
+        "INTRANET.",
+        "db.internal",
+        "Printer.LOCAL",
+        "host.localdomain.",
+        "nas.home.arpa",
+    ],
+)
+def test_with_the_opt_in_private_and_blocked_hosts_are_still_refused(
+    host: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, "1")
+    connected = _fake_dns(monkeypatch, ["93.184.215.14"])
+    conn = _Conn()
+    conn._tunnel_host, conn._tunnel_port = host, 443
+    with pytest.raises(transport.FetchRefused):
+        transport._checked_create_connection(cast(Any, conn))(("proxy.local", 3128))
+    assert connected == []
+
+
+@pytest.mark.parametrize("target", ["intranet", "DB.Internal.", "nas.home.arpa"])
+def test_with_the_opt_in_a_redirect_to_a_non_public_name_is_refused(
+    target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, "1")
+    connected: list[str] = []
+
+    def send(method: str, url: str, *_a: object) -> transport.Hop:
+        conn = _Conn()
+        conn._tunnel_host, conn._tunnel_port = urlsplit(url).hostname, 443
+        monkeypatch.setattr(socket, "create_connection", lambda *_a: connected.append(url))
+        transport._checked_create_connection(cast(Any, conn))(("proxy.local", 3128))
+        return transport.Hop(302, {"Location": f"https://{target}/"}, b"", url)
+
+    with pytest.raises(transport.FetchRefused):
+        transport.Transport(_AllowAll(), send=send).request(ALLOWED)
+    assert connected == [ALLOWED]
+
+
+def test_the_opt_in_changes_nothing_without_a_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(transport.PROXY_RESOLVES_ENV, "1")
+    connected = _fake_dns(monkeypatch, ["10.1.2.3"])
+    with pytest.raises(transport.FetchRefused):
+        transport._checked_create_connection(cast(Any, _Conn()))(("jobs.example.com", 443))
+    assert connected == []
 
 
 def test_through_a_proxy_an_ipv6_target_is_bracketed(monkeypatch: pytest.MonkeyPatch) -> None:

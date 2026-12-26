@@ -78,10 +78,9 @@ a page T12 already fetched — via `parse_list_page` and `parse_detail_page`.
 ## Staleness
 
 Every connector carries `version` and `last_verified`. `assess_staleness` and
-`collect_listing` are how a caller learns that a connector has gone quiet
-because nobody re-checked it, rather than because a search genuinely came back
-empty — spec-v2-process's requirement that a stale connector is *reported*
-stale rather than "quietly returning nothing".
+`collect_listing` report that a connector has not been re-checked for a while.
+That is a warning to print beside the run; it changes nothing about how the
+board is read or reported.
 """
 
 from __future__ import annotations

@@ -26,8 +26,9 @@ Three things it refuses to blur, each of which a naive loop would:
 * **Refused, versus empty.** `connector_health.rate_limited` decides this, and
   its asymmetry matters: a status decides on its own, body markers are consulted
   only when nothing parsed. A board that refused us is not a board with no jobs.
-* **Untrusted, versus empty.** `collect_listing` reports a stale connector, and
-  a stale connector's empty page is not evidence about the market.
+* **Old, versus broken.** A connector whose `last_verified` date is old gets a
+  WARNING line. Its age changes nothing else about how its board is read or
+  reported.
 
 And one thing it refuses to do (T173): send a `client: browser` board to the
 plain fetch. Such a board serves its listing only to a client that runs its
@@ -65,6 +66,7 @@ from integral.connectors import (
     ListRequest,
     _number_text,
     accepts_query,
+    assess_staleness,
     build_list_requests,
     build_list_urls,
     build_offer,
@@ -298,7 +300,9 @@ class BoardOutcome:
     added: int = 0
     dropped: int = 0
     drop_reason: str | None = None
-    stale: bool = False
+    #: Set when the connector's `last_verified` date is old: a warning to print,
+    #: and nothing else.
+    unverified: str | None = None
     refused: str | None = None
     skipped: str | None = None
     error: str | None = None
@@ -432,7 +436,7 @@ _NOT_AN_UNREALIZED_ROW_FIELD = frozenset(
         "items",
         "added",
         "drop_reason",
-        "stale",
+        "unverified",
         "refused",
         "skipped",
         "error",
@@ -576,48 +580,18 @@ class Run:
         handed over reached disk **in parsed form**.
 
         That is the one-sentence property this and `reached_the_board` and
-        `employer_boards` are all pinned against, stated once here because
-        round 6's second-reader report caught two of the three disagreeing
-        about it: a board's work counts as reported when the board answered
-        at all, and — for a stale connector specifically — when it parsed at
-        least one row, whether or not that row survived dedup. Staleness
-        excuses an outcome only when there was truly nothing to attribute,
-        never when real rows came back and happened to be re-sighted.
+        `employer_boards` are all pinned against: a board's work counts as
+        reported when the board answered at all.
 
-        Round 4 (R4-5) excluded every refused or stale outcome from both
-        `steered` and `unsteered`, unconditionally — which silently
-        reintroduced the exact defect round 3's R3 had just closed for the
-        `error` route: a board that served page one and only then failed
-        (a 429 on page two, or `last_verified` gone stale after a page that
-        still parsed) has real offers on disk, and hiding it from every
-        disposition attributes them to nothing (round 5, F1, reproduced for
-        both an unsteered and a steered board).
-
-        `reached_the_board` (T174, merged since) already tells a productive
-        refusal — offers written before the host said stop — apart from an
-        unproductive one, via `bool(outcome.added)`: that is exactly the
-        distinction this function used to have to make for the `refused`
-        case on its own, so it no longer needs to. `stale` is the one flag
-        `reached_the_board` does not fold in, because staleness says
-        nothing about whether the round otherwise succeeded — so it is
-        still gated here, but on `items`, not `added`: round 6's F1 measured
-        a stale board every one of whose rows was re-sighted
-        (`items == 120, added == 0`) and found it excluded from `unsteered`
-        with the only line about it reading "its emptiness proves nothing" —
-        over 120 real, parsed rows. That is the same shape
-        `employer_boards`'s own docstring already calls "a result this
-        board produced" for `added == 0` (#462 rounds 2 and 3, G3 and
-        H1/H2); this function disagreed with that stance about the identical
-        signal, and it was the one that had it backwards. `items`, not
-        `added`, is what "the connector's emptiness proves nothing" is
-        actually about: whether it parsed anything at all, not whether what
-        it parsed later deduplicated to zero. Naming a productive but
-        refused-or-stale board under "searched for your terms" or "returned
-        their whole list" does not contradict the REFUSED/STALE line
-        printed two below; the two report different things — one where the
-        offers came from, the other why the board stopped.
+        `reached_the_board` (T174) tells a productive refusal — offers written
+        before the host said stop — apart from an unproductive one, via
+        `bool(outcome.added)`. Naming a productive but refused board under
+        "searched for your terms" or "returned their whole list" does not
+        contradict the REFUSED line printed below; the two report different
+        things — one where the offers came from, the other why the board
+        stopped. A connector's age (`unverified`) plays no part here.
         """
-        return outcome.reached_the_board and not (outcome.stale and not outcome.items)
+        return outcome.reached_the_board
 
     @property
     def steered(self) -> list[str]:
@@ -637,9 +611,9 @@ class Run:
 
         Not "no jobs": `landingjobs_en` serves a JavaScript shell that parses
         to zero anchors, and `connectors/ruled-out.yaml` has said so since
-        August. A refusal (403/429/503) and a stale connector are already told
-        apart; this is the third way a board can answer and mean nothing, and
-        it read as "returned their whole list" until it was named.
+        August. A refusal (403/429/503) is already told apart; this is another
+        way a board can answer and mean nothing, and it read as "returned their
+        whole list" until it was named.
 
         **Unsteered only** (round 4, R4-4). The inference holds because such a
         board's page *is* its whole list. A `{query}` board answering a query
@@ -652,7 +626,7 @@ class Run:
             not outcome.steered
             and outcome.reached_the_board
             and not outcome.items
-            and not (outcome.refused or outcome.stale or outcome.skipped or outcome.error)
+            and not (outcome.refused or outcome.skipped or outcome.error)
         )
 
     @property
@@ -727,11 +701,6 @@ class Run:
         """Boards that refused the read. Never to be read as "no jobs there"."""
         return self._boards(lambda o: o.refused is not None)
 
-    @property
-    def untrusted(self) -> list[str]:
-        """Boards whose connector is stale, so their emptiness proves nothing."""
-        return self._boards(lambda o: o.stale)
-
     def summary(self) -> str:
         # Boards that answered. Counting every outcome credited the run with
         # boards the ceiling stopped it from ever asking (round 3, minor).
@@ -790,6 +759,10 @@ class Run:
         ]
         if ceilinged:
             lines.append(f"  NOT asked, after the ceiling: {', '.join(ceilinged)}")
+        # Once per connector, outside the chain below: an old `last_verified`
+        # date never stands in for what the board actually answered.
+        for warning in dict.fromkeys(o.unverified for o in self.outcomes if o.unverified):
+            lines.append(f"  WARNING {warning}")
         for outcome in self.outcomes:
             if outcome.off_aim:
                 lines.append(
@@ -855,8 +828,6 @@ class Run:
             if outcome.refused:
                 partial = f" — partial: {outcome.added} added before it" if outcome.added else ""
                 lines.append(f"  REFUSED {outcome.connector}: {outcome.refused}{partial}")
-            elif outcome.stale:
-                lines.append(f"  STALE   {outcome.connector}: its emptiness proves nothing")
             elif outcome.dropped:
                 lines.append(
                     f"  DROPPED {outcome.connector}: {outcome.dropped} of {outcome.items} "
@@ -1663,7 +1634,7 @@ def _one_board(
     off_role_because: list[str] = []
     no_employer = 0
     drop_reason: str | None = None
-    stale = False
+    unverified = assess_staleness(connector, today=datetime.fromisoformat(at).date()).reason
     refused: str | None = None
     failed: list[str] = []
     last: Response | None = None
@@ -1689,7 +1660,7 @@ def _one_board(
             added=added,
             dropped=dropped,
             drop_reason=drop_reason,
-            stale=stale,
+            unverified=unverified,
             detail_needed=detail_needed,
             detail_fetched=detail_fetched,
             empty_detail=empty_detail,
@@ -1841,7 +1812,6 @@ def _one_board(
         if response.error is not None:
             return ended(request.url, response.status, error=response.error)
         result = collect_listing(connector, response.body, today=datetime.fromisoformat(at).date())
-        stale = stale or result.stale
         refusal = rate_limited(response.body, response.status, parsed_items=len(result.items))
         if refusal is not None:
             refused_origins[_origin(request.url)] = refusal

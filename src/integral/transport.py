@@ -8,7 +8,9 @@ every request, redirects included, is put through the same checks, in this order
 
 1. **https only.** A redirect off https is refused like a first URL off it.
 2. **A public address.** `is_public_web_url`: never localhost, a private range, or a
-   legacy spelling of one (`2130706433`). Links come from scraped adverts.
+   legacy spelling of one (`2130706433`). Links come from scraped adverts. A name is
+   also resolved here and every address checked, through a proxy too (the proxy is
+   asked for the checked IP), unless `PROXY_RESOLVES_ENV` is set (below).
 3. **The caller's own refusal hook**, when it has one (the corpus collector's ledger).
 4. **robots.txt**, through `integral.robots`, under this tool's own `USER_AGENT`.
    Unreadable is refused, never permitted.
@@ -21,6 +23,14 @@ The robots.txt fetch itself is the one request that cannot ask robots.txt first;
 it goes through `fetch_policy`, which keeps 1, 2 and 6 and follows at most
 `MAX_REDIRECTS` hops (RFC 9309 §2.3.1.2).
 
+`INTEGRAL_PROXY_RESOLVES=1` (off by default) is for a machine that can only reach the
+web through an HTTPS proxy that does the DNS: `CONNECT` then names the host and
+nothing is resolved locally. What this gives up: the address the proxy connects to
+is not checked here, so a public-looking name that the proxy resolves to a private
+address is not refused by this tool. Scheme, userinfo, `localhost` names, literal
+IP addresses, single-label names and private-use suffixes are still checked. Without an
+HTTPS proxy the setting does nothing.
+
     Transport().request("https://example.com/jobs")   # -> Hop, or FetchRefused
 """
 
@@ -29,6 +39,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import ipaddress
+import os
 import re
 import socket
 import time
@@ -60,7 +71,11 @@ MAX_POLICY_BYTES = 512 * 1024
 #: no `Crawl-delay`. A starting value rather than a rule of the web: a longer stated
 #: Crawl-delay still wins, and a host that asks for less is not given less.
 REQUEST_FLOOR_SECONDS = 1.0
+#: Suffixes no public name carries (RFC 6762, RFC 8375, ICANN private use).
+_NEVER_PUBLIC = (".internal", ".local", ".localdomain", ".home.arpa")
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+#: Set to `1` to let an HTTPS proxy resolve host names (see the module docstring).
+PROXY_RESOLVES_ENV = "INTEGRAL_PROXY_RESOLVES"
 #: What survives a redirect to another origin: ours, and nothing the caller added.
 _CROSS_ORIGIN_HEADERS = frozenset({"user-agent", "accept", "accept-encoding"})
 
@@ -239,6 +254,23 @@ def _checked_addresses(host: str, port: int) -> list[tuple[str, int]]:
     return checked
 
 
+def _check_unresolved_host(host: str) -> None:
+    """Refuse what can be refused about a `CONNECT` target without resolving it.
+
+    The IDNA form is checked too, because that is what `http.client` sends.
+    """
+    try:
+        sent = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise FetchRefused(f"{host} is not a host name that can be sent") from exc
+    for name in (host.strip("[]"), sent.strip("[]")):
+        if not is_public_web_url(f"https://[{name}]/" if ":" in name else f"https://{name}/"):
+            raise FetchRefused(f"{host} is not a public web address")
+        bare = name.lower().rstrip(".")
+        if ":" not in bare and ("." not in bare or bare.endswith(_NEVER_PUBLIC)):
+            raise FetchRefused(f"{host} is not a public host name")
+
+
 def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[..., socket.socket]:
     """`socket.create_connection` that connects only to the addresses it checked.
 
@@ -248,7 +280,9 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
     with `server_hostname=self.host`. Through a proxy (`CONNECT`), the target is
     resolved and checked here too (#996), and the checked address is recorded on
     the connection so `_tunnel_to_checked_address` asks the proxy for that IP
-    rather than for a name the proxy would resolve on its own.
+    rather than for a name the proxy would resolve on its own. With
+    `PROXY_RESOLVES_ENV` set to `1`, nothing is resolved or recorded for a proxied
+    target: the `CONNECT` names the host.
     """
 
     def create(
@@ -256,6 +290,9 @@ def _checked_create_connection(conn: http.client.HTTPConnection) -> Callable[...
     ) -> socket.socket:
         tunnel = getattr(conn, "_tunnel_host", None)
         if tunnel:
+            if os.environ.get(PROXY_RESOLVES_ENV) == "1":
+                _check_unresolved_host(tunnel)
+                return socket.create_connection(address, timeout, source_address)
             checked_target = _checked_addresses(tunnel, getattr(conn, "_tunnel_port", None) or 443)
             setattr(conn, "_checked_tunnel_ip", checked_target[0][0])  # noqa: B010
             return socket.create_connection(address, timeout, source_address)
@@ -277,7 +314,8 @@ def _tunnel_to_checked_address(conn: http.client.HTTPConnection) -> None:
     `http.client` builds the CONNECT line from `_tunnel_host`, and `HTTPSConnection`
     reads the same attribute afterwards for SNI and certificate verification, so
     it is swapped only for the duration of the CONNECT. Sending the proxy a name
-    would let it resolve the target itself (split-horizon DNS, rebinding).
+    would let it resolve the target itself (split-horizon DNS, rebinding), which
+    happens only when `PROXY_RESOLVES_ENV` asks for it: no address is then recorded.
     """
     tunnel: Any = getattr(http.client.HTTPConnection, "_tunnel")  # noqa: B009
     host = getattr(conn, "_tunnel_host", None)

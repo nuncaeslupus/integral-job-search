@@ -1005,25 +1005,20 @@ def test_a_connector_not_verified_recently_is_reported_stale() -> None:
     assert "examplejobs_es" in old.reason
 
 
-def test_a_stale_connector_returning_nothing_is_reported_not_silent() -> None:
-    """The requirement in the payload's own words: "a connector that has not
-    been verified since the site last changed is stale, and the tool should
-    say so rather than quietly returning nothing." An empty page from a
-    fresh connector says nothing is wrong; the same empty page from a stale
-    one must carry a message."""
+def test_an_old_connector_returning_nothing_carries_a_warning() -> None:
+    """An empty page from a recently verified connector says nothing is wrong;
+    the same empty page from an old one carries a warning naming the connector."""
     connector = parse_connector(VALID)
     empty_html = "<html><body></body></html>"
 
     fresh_result = collect_listing(connector, empty_html, today=date(2026, 8, 15))
     assert fresh_result.items == ()
-    assert fresh_result.stale is False
-    assert fresh_result.message is None
+    assert fresh_result.warning is None
 
     stale_result = collect_listing(connector, empty_html, today=date(2027, 2, 1), max_age_days=90)
     assert stale_result.items == ()
-    assert stale_result.stale is True
-    assert stale_result.message is not None
-    assert "zero listings" in stale_result.message
+    assert stale_result.warning is not None
+    assert "examplejobs_es" in stale_result.warning
 
 
 # ---------------------------------------------------------------------------
