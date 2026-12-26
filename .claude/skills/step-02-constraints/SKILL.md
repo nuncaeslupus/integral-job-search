@@ -72,6 +72,39 @@ takes the skip for them.
 "I'd recommend we go through your history next, now your limits are set — stories from past roles are what let me tell what you're good at. We can stop here and look at real jobs with what I have, but I'd be matching on the CV alone. Shall we?"
 ```
 
+## Storing what they say
+
+One `resolve` call stores the answers: it appends the evidence rows, records the declines and
+rewrites `profile/constraints.json` with all ten fields. Never edit that file, and call it as
+answers arrive; a field with no turn keeps what it had.
+
+```python
+from datetime import UTC, datetime
+
+from integral.constraints_step import CandidateTurn, read_claims, resolve
+from integral.identity import ProfileStore
+from integral.profile import EvidenceLog
+from integral.state_home import profiles_root
+
+store = ProfileStore(profiles_root(), "<handle>")
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+read_claims(EvidenceLog(store))   # what Intake inferred, by field: show it before asking
+result = resolve(store, [
+    CandidateTurn("salary", "state", {"floor": 45000, "currency": "EUR"}, "nothing under 45k"),
+    CandidateTurn("location", "state", {
+        "country": "ES", "accepts_onsite_in_country": True,
+        "commutable_regions": ["Barcelona", "Girona"],
+    }, "Barcelona, or at most Girona"),
+    CandidateTurn("availability", "decline"),
+], now=now)
+[r.field for r in result.resolutions if r.state == "unknown"]   # still owed
+```
+
+`action` is `state`, `confirm` (corrects a claim, with its value; refused when there is no claim)
+or `decline`. The fourth argument is their own words. The ten fields and the values each takes are
+`integral.candidate.FIELD_MODELS`; a value that does not fit raises and writes nothing.
+
 ## Stop rule
 
 Every constraint field is `stated`, `declined` or `unknown` — never blank. **Hard cap: 14 questions**, after which whatever is unresolved stays `unknown` and the step ends.

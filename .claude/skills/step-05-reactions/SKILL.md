@@ -76,6 +76,39 @@ second. The tool never takes the skip for them.
 "I'd recommend you react to a few more adverts — what you say about real ones moves the list more than anything else. We can stop here and look at real jobs with what I have, but the order will be a guess. Shall we?"
 ```
 
+## Storing what they say
+
+Store the stimuli before showing them, then each reaction as it is said, against the advert it was
+about.
+
+```python
+from datetime import UTC, datetime
+
+from integral.decline import DeclineLedger
+from integral.identity import ProfileStore
+from integral.profile import EvidenceLog, EvidenceSubject
+from integral.profile_capture import capture
+from integral.reaction_elicit import collect_stimuli, corpus_stimuli
+from integral.scoring import score_if_due
+from integral.state_home import profiles_root
+
+store = ProfileStore(profiles_root(), "<handle>")
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+# Live adverts by preference; `corpus_stimuli` is the fallback when nothing can be fetched.
+stored_ids = collect_stimuli(store, corpus_stimuli(5), at=now)
+capture(
+    EvidenceLog(store), DeclineLedger(store),
+    step="reactions", kind="reaction", source="offer_reaction", recorded_at=now,
+    text="Fast-paced again. The last place that said that meant no lunch.",
+    about=EvidenceSubject(kind="offer", id=stored_ids[0]),
+)
+score_if_due(store, "step_boundary", at=now)   # once, when the step ends
+```
+
+Add `dimensions=[...]` (`dimensions/*.yaml` ids) once you have worked out what the reaction bears
+on. `collect_stimuli` refuses a whole batch if one advert cannot show where it came from.
+
 ## Stop rule
 
 Fifteen stimuli reacted to, or the candidate stops. **Hard cap: 25 stimuli** — past that, reactions get shorter and less useful, which is worse than fewer of them.

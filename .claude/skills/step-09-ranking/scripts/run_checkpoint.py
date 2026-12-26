@@ -2,9 +2,9 @@
 """run_checkpoint.py — step 9 (Ranking) coverage checkpoint (S7).
 
 Reads one candidate's session state (T35) and profile tree (T34) and reports whether
-step `ranking`'s *machine-visible* half of its stop rule is met: every artefact it
-produces is present, and the session's recorded position for this step carries nothing
-outstanding. See `status/spec-v2-steps.md`, step 9, for the full stop rule —
+step `ranking`'s *machine-visible* half of its stop rule is met: it did its work in this
+cycle (`integral.step_runtime.cycle_gaps`), and the session's recorded position for this
+step carries nothing outstanding. See `status/spec-v2-steps.md`, step 9, for the full stop rule —
 most of it is conversational and cannot be read from a file; this checks only the half
 a file can answer.
 
@@ -58,6 +58,7 @@ from integral.step_gates import (  # noqa: E402
 )
 from integral.step_runtime import (  # noqa: E402
     ProfileView,
+    cycle_gaps,
     is_finished,
     missing_inputs,
     present_artefacts,
@@ -91,7 +92,7 @@ def checkpoint(profiles_root: Path, handle: str) -> dict[str, Any]:
     view = ProfileView(store)
     present = present_artefacts(view, steps)
     missing = missing_inputs(step, present)
-    finished = is_finished(step, present)
+    finished = is_finished(step, present, view)
 
     session = SessionStore(store).read()
     on_this_step = bool(session and session.current_step == STEP_ID)
@@ -113,6 +114,8 @@ def checkpoint(profiles_root: Path, handle: str) -> dict[str, Any]:
         "missing_inputs": list(missing),
         "produces": list(step.produces),
         "artefacts_present": finished,
+        # What this cycle still owes: a file left by an earlier one does not count.
+        "cycle_gaps": cycle_gaps(step, view),
         "position_outstanding": outstanding,
         "started": started,
         "coverage_met": coverage_met,
@@ -130,8 +133,9 @@ def checkpoint(profiles_root: Path, handle: str) -> dict[str, Any]:
         "gate_owner": step.gate.task,
         "gate_state": step.gate.state,
         "note": (
-            "coverage_met is the machine-visible half of the stop rule — every produced "
-            "artefact present and nothing left outstanding in the recorded position. "
+            "coverage_met is the machine-visible half of the stop rule — this cycle's "
+            "work on record (cycle_gaps empty) and nothing left outstanding in the recorded "
+            "position. "
             f"It is not the {step.gate.metric} gate, which {step.gate.task} owns and "
             "measures separately."
         ),

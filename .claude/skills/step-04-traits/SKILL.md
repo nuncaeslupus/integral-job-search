@@ -58,6 +58,40 @@ In this step that sounds like:
 - Never voice a judgement about whether an inference sounds like a stereotype — make it silently and act on it by asking a better question.
 - Never assume an average score for a declined or unscored trait — that is an invented person.
 
+## Storing what they say
+
+`profile/traits.json` is rebuilt from the evidence log by `score_if_due`: never write it, or a
+score, by hand. The verdict to present per trait is `trait_sufficiency_readings`: `sufficient` with
+the episodes behind it, or `insufficient` with the count.
+
+```python
+from datetime import UTC, datetime
+
+from integral.decline import DeclineLedger
+from integral.dimensions import load_dimensions
+from integral.identity import ProfileStore
+from integral.profile import EvidenceLog
+from integral.profile_capture import capture
+from integral.scoring import score_if_due
+from integral.state_home import profiles_root
+from integral.trait_sufficiency import trait_sufficiency_readings
+
+store = ProfileStore(profiles_root(), "<handle>")
+log, ledger = EvidenceLog(store), DeclineLedger(store)
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+# A further situation is an `episode`; a disagreement with a score is a `statement`.
+capture(
+    log, ledger, step="traits", kind="statement", source="conversation", recorded_at=now,
+    text="That job had no room for new ideas; at home I build my own tools.", dimensions=["creativity"],
+)
+score_if_due(store, "step_boundary", at=now)   # rescore after what they said
+for reading in trait_sufficiency_readings(log, ledger, load_dimensions()):
+    print(reading.dimension_id, reading.status, reading.episodes, reading.evidence)
+```
+
+A trait they do not want assessed is `ledger.decline("<dimension>", step="traits", at=now)`.
+
 ## Stop rule
 
 Every trait is either scored or explicitly `insufficient` with its count, and the candidate has seen the profile. **Hard cap: 10 questions.**

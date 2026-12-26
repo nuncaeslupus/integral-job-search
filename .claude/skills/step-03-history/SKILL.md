@@ -70,6 +70,38 @@ second. The tool never takes the skip for them.
 "I'd recommend one or two more stories from your past roles — they're what lets me tell what you're good at beyond the CV. We can stop here and look at real jobs with what I have, but I'd be matching on the CV alone. Shall we carry on?"
 ```
 
+## Storing what they say
+
+Each episode is one `capture` call; `profile/stories.jsonl` is rebuilt from those rows by
+`score_if_due`, never written by hand.
+
+```python
+from datetime import UTC, datetime
+
+from integral.decline import DeclineLedger
+from integral.identity import ProfileStore
+from integral.profile import EvidenceLog
+from integral.profile_capture import capture
+from integral.scoring import score_if_due
+from integral.state_home import profiles_root
+
+store = ProfileStore(profiles_root(), "<handle>")
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+row = capture(
+    EvidenceLog(store), DeclineLedger(store),
+    step="history", kind="episode", source="conversation", recorded_at=now,
+    text="The migration failed twice; I wrote the rollback plan we should have had.",
+    dimensions=["learning_orientation"],
+    occurred_at="2022", occurred_precision="year",   # leave both out when they gave no date
+)
+score_if_due(store, "step_boundary", at=now)          # once, when the step ends
+```
+
+`text` is what they said, in their words. `dimensions` are the traits the episode is evidence for,
+by their `dimensions/*.yaml` id. `None` back means nothing was stored: the text was blank, or they
+declined every dimension named.
+
 ## Stop rule
 
 The current or last role plus two earlier ones have an episode each, or the candidate says that is enough. **Hard cap: 8 episodes or 18 questions, whichever first.** Halfway to the cap, check in rather than pressing on.

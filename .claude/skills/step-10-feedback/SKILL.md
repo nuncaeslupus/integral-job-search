@@ -132,9 +132,14 @@ What this skill checks, mechanically, before ending the step: run
 `${CLAUDE_SKILL_DIR}/scripts/run_checkpoint.py --id <handle> [--input-dir <profiles-root>]`,
 this skill's own checkpoint script. It reads the candidate's
 `session/state.json` (T35) and profile tree (T34) and reports whether this step's *machine-visible*
-half of the stop rule is met — every artefact `feedback` produces is present, and nothing is
+half of the stop rule is met — this cycle's work is on record (`cycle_gaps` is empty), and nothing is
 left outstanding in the recorded position — never by asking the model to eyeball the transcript
 and decide.
+
+What this step must have done in this cycle: at least one thing the candidate said about the list now in front of
+them, recorded after it was shown: a `choose` or `rule_out`, or a remark kept as evidence with `step="feedback"`.
+What they said about an earlier list, in step 5 or in an interview does not count. When they said nothing the script
+exits 1, which is what a declined step looks like; never record a reaction to clear it.
 
 Exit 0 means that half is satisfied *and* this step's acceptance gate is built, so the run
 may be read as the step having passed. Exit 1 means coverage is not met (still open, or

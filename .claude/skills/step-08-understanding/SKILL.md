@@ -101,9 +101,13 @@ What this skill checks, mechanically, before ending the step: run
 `${CLAUDE_SKILL_DIR}/scripts/run_checkpoint.py --id <handle> [--input-dir <profiles-root>]`,
 this skill's own checkpoint script. It reads the candidate's
 `session/state.json` (T35) and profile tree (T34) and reports whether this step's *machine-visible*
-half of the stop rule is met — every artefact `understanding` produces is present, and nothing is
+half of the stop rule is met — this cycle's work is on record (`cycle_gaps` is empty), and nothing is
 left outstanding in the recorded position — never by asking the model to eyeball the transcript
 and decide.
+
+What this step must have done in this cycle: a dimension reading for **every** stored advert that is `new` or
+`shortlisted`. `cycle_gaps` names each advert still without one. A file that holds only `skills` is not a dimension
+reading.
 
 Exit 0 means that half is satisfied *and* this step's acceptance gate is built, so the run
 may be read as the step having passed. Exit 1 means coverage is not met (still open, or
