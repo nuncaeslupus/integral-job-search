@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from integral.claim_trace import entry_defects
 from integral.cv_store import (
+    OPEN_END_WORDS,
     SCALAR_FIELDS,
     Certification,
     ConversationTurn,
@@ -164,6 +165,8 @@ class Manifest(Strict):
     # candidate can decide — apply anyway and address it in the letter, or leave
     # this one — and never written into the document itself.
     gaps: tuple[str, ...] = ()
+    # Fields the documents needed and the store does not hold, to ask the candidate.
+    missing_fields: tuple[str, ...] = ()
     # T147: every stored voice preference this generation applied, so the
     # candidate can see what governed the document and retract a wrong one.
     voice_applied: tuple[VoiceApplied, ...] = ()
@@ -207,7 +210,11 @@ def render_entry(section: str, entry: SourcedEntry) -> str:
 
 def _render(entry: SourcedEntry) -> str:
     if isinstance(entry, Experience):
-        span = " to ".join(part for part in (entry.start, entry.end) if part)
+        if entry.start and entry.end and entry.end.strip().lower() in OPEN_END_WORDS:
+            # Only a stated marker: an empty end may just be an unknown date.
+            span = f"{entry.start} \u2013 present"
+        else:
+            span = " to ".join(part for part in (entry.start, entry.end) if part)
         head = f"{entry.title}, {entry.organisation}"
         if span:
             head = f"{head} ({span})"
@@ -524,6 +531,15 @@ def _letter_lines(master: CVMaster, chosen: list[tuple[str, int]]) -> tuple[list
     return lines, claims
 
 
+def _missing_fields(master: CVMaster, chosen: list[tuple[str, int]]) -> tuple[str, ...]:
+    """The end dates the chosen jobs lack: unknown, or still held and not marked so."""
+    return tuple(
+        f"end date of {job.title}, {job.organisation}"
+        for index, job in enumerate(master.experience)
+        if ("experience", index) in chosen and not (job.end or "").strip()
+    )
+
+
 def next_version(store: ProfileStore, offer_id: str) -> int:
     """One past the highest `v<N>` already written for this offer."""
     root = store.path("cv", "generated", offer_id)
@@ -664,6 +680,7 @@ def generate(
         claims=tuple(cv_claims + letter_claims),
         omissions=tuple(omissions),
         gaps=tuple(sorted({ask for ask in asks if not _holds(master, ask, withdrawn)})),
+        missing_fields=_missing_fields(master, chosen),
         voice_applied=applied(preferences),
         voice_unreadable=unreadable,
         voice_notice=notice(applied(preferences), unreadable),

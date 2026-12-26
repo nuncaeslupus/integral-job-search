@@ -403,6 +403,13 @@ class RawBlock(SourcedEntry):
     text: str = Field(min_length=1)
 
 
+# What `Experience.end` holds for a job the candidate still has. An empty end is
+# not one of these: it may only mean the date is unknown.
+OPEN_END_WORDS = frozenset(
+    {"present", "current", "now", "ongoing", "actual", "actualidad", "hoy", "avui", "actualitat"}
+)
+
+
 class Experience(SourcedEntry):
     title: str = Field(min_length=1)
     organisation: str = Field(min_length=1)

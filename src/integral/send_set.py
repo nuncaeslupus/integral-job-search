@@ -44,6 +44,10 @@ FALLBACK_STEM = "Candidate"
 
 CV_MD = "cv.md"
 LETTER_MD = "letter.md"
+# The candidate's own letter (step 11). Where a payload holds it, it is the letter.
+CARTA_MD = "carta.md"
+# The contact details a CV header carries, in order. `date_of_birth` is not contact.
+CONTACT_FIELDS: tuple[str, ...] = ("email", "phone", "postal_address")
 LETTER_TXT = "Cover-Letter.txt"
 
 _HEADING = re.compile(r"^#{1,3}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
@@ -87,6 +91,50 @@ def name_stem(display_name: str, family_name: str | None = None) -> str:
     return words[0] if len(words) == 1 else f"{words[0]}-{words[-1]}"
 
 
+def letter_name(documents: Sequence[str] | Mapping[str, str]) -> str | None:
+    """Which document is the letter: the candidate's own, else the generated one."""
+    return next((name for name in (CARTA_MD, LETTER_MD) if name in documents), None)
+
+
+def left_out_contact_fields(contact: Mapping[str, str]) -> list[str]:
+    """The contact fields this application does not state, so the header omits them."""
+    fields = ("full_name", *CONTACT_FIELDS)
+    return [field for field in fields if not " ".join(contact.get(field, "").split())]
+
+
+def _detail(value: str) -> str:
+    """A stored detail as one Markdown line that is never read as a list or heading."""
+    return re.sub(r"^([-*+#]+)\s+", r"\1", " ".join(value.split()))
+
+
+def with_contact(texts: Mapping[str, str], contact: Mapping[str, str] | None) -> dict[str, str]:
+    """`texts` as they are sent: a name and contact header on the CV, a signed letter.
+
+    `contact` is the payload's `contact_details`, so every added word is a stored
+    detail the candidate confirmed. A field it does not hold is left out: with no
+    `full_name` the CV still carries the contact lines and the letter is unsigned.
+    With no `contact` the texts are returned unchanged.
+    """
+    sent = dict(texts)
+    name = _detail((contact or {}).get("full_name", ""))
+    if contact is None:
+        return sent
+    if CV_MD in sent:
+        details = [_detail(contact.get(field, "")) for field in CONTACT_FIELDS]
+        lines = [f"# {name}", ""] if name else []
+        header = "\n".join([*lines, *(value for value in details if value)]).rstrip()
+        if header:
+            sent[CV_MD] = f"{header}\n\n{sent[CV_MD]}"
+    letter = letter_name(sent)
+    if letter is not None and name:
+        body = sent[letter].rstrip()
+        last = body.rsplit("\n", 1)[-1]
+        if not text_stream(last).endswith(text_stream(name)):
+            gap = "\n" if body.endswith(",") else "\n\n"
+            sent[letter] = f"{body}{gap}{name}\n"
+    return sent
+
+
 def derived_names(
     display_name: str, documents: Sequence[str], family_name: str | None = None
 ) -> tuple[str, ...]:
@@ -95,9 +143,10 @@ def derived_names(
     names: list[str] = []
     if CV_MD in documents:
         names.append(f"{stem}-CV.pdf")
-    if LETTER_MD in documents:
+    letter = letter_name(documents)
+    if letter:
         names += [f"{stem}-Cover-Letter.pdf", LETTER_TXT]
-    if CV_MD in documents and LETTER_MD in documents:
+    if CV_MD in documents and letter:
         names.append(f"{stem}-Application.pdf")
     return tuple(sorted(names))
 
@@ -125,27 +174,31 @@ def derive(
     render: Renderer | None = None,
     palette: BrandPalette | None = None,
     family_name: str | None = None,
+    contact: Mapping[str, str] | None = None,
 ) -> dict[str, bytes]:
     """Every derived file's bytes, from the approved Markdown in `texts` (name -> text).
 
     `palette` (T342) is the employer's measured palette, rendered into every page.
+    `contact` is the header and signature added to what is sent (`with_contact`).
     """
     render = render or render_pdf_pages
     stem = name_stem(display_name, family_name)
     made: dict[str, bytes] = {}
     letter = cv = ""
-    if LETTER_MD in texts:
+    texts = with_contact(texts, contact)
+    source = letter_name(texts)
+    if source:
         letter = render_document(
-            texts[LETTER_MD], title=display_name, kind="letter", lang=lang, palette=palette
+            texts[source], title=display_name, kind="letter", lang=lang, palette=palette
         )
         made[f"{stem}-Cover-Letter.pdf"] = render([letter])
-        made[LETTER_TXT] = letter_text(texts[LETTER_MD]).encode("utf-8")
+        made[LETTER_TXT] = letter_text(texts[source]).encode("utf-8")
     if CV_MD in texts:
         cv = render_document(
             texts[CV_MD], title=display_name, kind="cv", lang=lang, palette=palette
         )
         made[f"{stem}-CV.pdf"] = render([cv])
-    if LETTER_MD in texts and CV_MD in texts:
+    if source and CV_MD in texts:
         made[f"{stem}-Application.pdf"] = render([letter, cv])
     return made
 
@@ -237,6 +290,7 @@ def pdf_references(
     lang: str,
     texts: Mapping[str, str],
     family_name: str | None = None,
+    contact: Mapping[str, str] | None = None,
 ) -> dict[str, tuple[str, ...]]:
     """Each derived PDF's name -> the ordered text streams its text layer must hold.
 
@@ -246,15 +300,17 @@ def pdf_references(
     stem = name_stem(display_name, family_name)
     letter = cv = ""
     refs: dict[str, tuple[str, ...]] = {}
-    if LETTER_MD in texts:
+    texts = with_contact(texts, contact)
+    source = letter_name(texts)
+    if source:
         letter = page_stream(
-            render_document(texts[LETTER_MD], title=display_name, kind="letter", lang=lang)
+            render_document(texts[source], title=display_name, kind="letter", lang=lang)
         )
         refs[f"{stem}-Cover-Letter.pdf"] = (letter,)
     if CV_MD in texts:
         cv = page_stream(render_document(texts[CV_MD], title=display_name, kind="cv", lang=lang))
         refs[f"{stem}-CV.pdf"] = (cv,)
-    if LETTER_MD in texts and CV_MD in texts:
+    if source and CV_MD in texts:
         refs[f"{stem}-Application.pdf"] = (letter, cv)
     return refs
 

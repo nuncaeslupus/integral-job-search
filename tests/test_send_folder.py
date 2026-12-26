@@ -31,9 +31,11 @@ from integral.send_set import (
     SendSetError,
     fixture_renderer,
     fixture_text_reader,
+    left_out_contact_fields,
     letter_text,
     name_stem,
     read_pdf_text,
+    with_contact,
 )
 
 
@@ -359,7 +361,7 @@ def test_the_plain_text_letter_is_the_letter_without_markup(
     version = _staged(store, master)
     text = (_send(store, version) / "Cover-Letter.txt").read_text(encoding="utf-8")
     source = (_version_dir(store, version) / "letter.md").read_text(encoding="utf-8")
-    assert text == letter_text(source)
+    assert text == letter_text(source) + "Ada Lovelace\n"
     assert text.strip()
     assert "**" not in text and not any(line.startswith("#") for line in text.splitlines())
 
@@ -727,3 +729,76 @@ def test_a_family_name_reaches_the_staged_and_verified_file_names(
     data = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**data, "family_name": None}), encoding="utf-8")
     assert verify_send(store, OFFER, version) != []
+
+
+# ---------------------------------------------------------------------------
+# #1163 — the name and contact details on what is sent
+
+
+def _stage_text(store: ProfileStore, version: int, name: str) -> str:
+    return fixture_text_reader((_send(store, version) / name).read_bytes())
+
+
+def test_the_sent_cv_carries_name_and_contact_and_the_letter_is_signed(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    version = _staged(store, master)
+    cv = _stage_text(store, version, "Ada-Lovelace-CV.pdf")
+    assert cv.startswith("adalovelaceadaexampleinvalid346001112223carrernou17001girona")
+    assert "1815" not in cv, "date of birth is not a contact detail"
+    letter = (_send(store, version) / "Cover-Letter.txt").read_text(encoding="utf-8")
+    assert letter.endswith("Kind regards,\nAda Lovelace\n")
+    assert _stage_text(store, version, "Ada-Lovelace-Cover-Letter.pdf").endswith("adalovelace")
+    assert verify_send(store, OFFER, version) == []
+    record = json.loads((_send(store, version).parent / "send.json").read_text(encoding="utf-8"))
+    assert record["left_out_contact_fields"] == []
+
+
+def test_a_contact_detail_not_stated_is_left_out_and_named(
+    store: ProfileStore, master: CVMaster, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = prepare(
+        store,
+        master,
+        offer_id=OFFER,
+        advert=ADVERT,
+        recipient="hiring team",
+        details=PersonalDetails(full_name="Ada Lovelace", phone="+ 34 600 111 222"),
+    )
+    brand_measure.record(store, ("cv", "generated", OFFER, "v1"), "fixture://unreadable", {})
+    stage_send(store, master, OFFER, 1, confirms=payload_digest(payload), renderer=fixture_renderer)
+    assert _stage_text(store, 1, "Ada-Lovelace-CV.pdf").startswith("adalovelace34600111222")
+    # a spaced international prefix is text, never a list bullet that drops the "+"
+    assert b"+ 34 600" not in (_send(store, 1) / "Ada-Lovelace-CV.pdf").read_bytes()
+    assert b"+34 600 111 222" in (_send(store, 1) / "Ada-Lovelace-CV.pdf").read_bytes()
+    record = json.loads((_version_dir(store, 1) / "send.json").read_text(encoding="utf-8"))
+    assert record["left_out_contact_fields"] == ["email", "postal_address"]
+    assert "email, postal_address" in capsys.readouterr().err
+
+
+def test_a_folder_staged_before_the_header_existed_still_verifies(
+    store: ProfileStore, master: CVMaster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patch:
+        patch.setattr("integral.send_set.with_contact", lambda texts, contact: dict(texts))
+        version = _staged(store, master)
+    path = _version_dir(store, version) / "send.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["contact_block"]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert verify_send(store, OFFER, version) == []
+
+
+@pytest.mark.parametrize("closing", ["Best,\nAda Lovelace", "Yours, **Ada Lovelace**"])
+def test_a_letter_already_signed_is_not_signed_twice(closing: str) -> None:
+    signed = with_contact({"letter.md": closing}, {"full_name": "Ada Lovelace"})["letter.md"]
+    assert signed == closing
+
+
+def test_a_blank_name_keeps_the_contact_lines_and_is_named_as_missing() -> None:
+    contact = {"full_name": " ", "email": "ada@example.org"}
+    sent = with_contact({"cv.md": "## Skills\n", "letter.md": "Hello,\n"}, contact)
+
+    assert sent["cv.md"] == "ada@example.org\n\n## Skills\n"
+    assert sent["letter.md"] == "Hello,\n"
+    assert "full_name" in left_out_contact_fields(contact)

@@ -435,6 +435,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from integral.application_authorship import (
+    TRACE_FILE,
+    check_authorship,
+    edited_rows,
+    letter_paragraphs,
+    paragraph_authors,
+)
 from integral.brand_measure import MeasureError, palette_for
 from integral.claim_trace import FIXTURE_SOURCE, seed_fixture_source
 from integral.cv_store import (
@@ -456,6 +463,9 @@ from integral.form_answers import (
     backed_lines,
     write_answers,
 )
+from integral.form_answers import (
+    _words as _related_words,
+)
 from integral.generate import (
     DEFAULT_FIXTURE_MASTER,
     Claim,
@@ -474,6 +484,7 @@ from integral.generated_index import refresh_index
 from integral.identity import IdentityError, ProfileStore, create_profile
 from integral.profile import EVIDENCE_PARTS, EvidenceLog, Kind, ProfileError
 from integral.send_set import (
+    CARTA_MD,
     LETTER_MD,
     LETTER_TXT,
     Renderer,
@@ -481,9 +492,12 @@ from integral.send_set import (
     TextReader,
     derive,
     derived_names,
+    left_out_contact_fields,
+    letter_name,
     letter_text,
     pdf_defects,
     pdf_references,
+    with_contact,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -560,6 +574,9 @@ class Approvals(Strict):
     offer_id: str = Field(min_length=1)
     version: int = Field(ge=1)
     episodes: tuple[EpisodeApproval, ...] = ()
+    # Paragraphs of the candidate's letter (`carta.md`) they did not write word
+    # for word, approved for this version with their exact text.
+    paragraphs: tuple[EpisodeApproval, ...] = ()
 
 
 class Payload(Strict):
@@ -822,7 +839,9 @@ def prepare(
         offer_id=offer_id,
         version=manifest.version,
         recipient=recipient,
-        documents=tuple(sorted(path.name for path in store.path(*where).glob("*.md"))),
+        documents=tuple(
+            sorted(p.name for p in store.path(*where).glob("*.md") if p.name != TRACE_FILE)
+        ),
         claims=tuple(f"{claim.document}: {claim.text}" for claim in manifest.claims)
         + tuple(
             f"{FORM_ANSWERS_DOC}: {a.question.strip()} — {a.text.strip()}" for a in form_answers
@@ -849,6 +868,104 @@ def read_approvals(store: ProfileStore, offer_id: str, version: int) -> Approval
     return Approvals.model_validate_json(path.read_text(encoding="utf-8"))
 
 
+def _letter_claims(store: ProfileStore, offer_id: str, version: int) -> tuple[str, ...]:
+    """The candidate's letter, paragraph by paragraph, as `payload.claims` lists it.
+
+    A paragraph the candidate did not write word for word is marked with the
+    author `trazabilidad.md` records, so the digest the candidate confirms covers
+    the words of `carta.md` and who wrote them.
+    """
+    where = _version_parts(offer_id, version)
+    carta = store.path(*where, CARTA_MD)
+    if not carta.is_file():
+        return ()
+    trace = store.path(*where, TRACE_FILE)
+    authors = paragraph_authors(trace.read_text("utf-8")) if trace.is_file() else {}
+    return tuple(
+        f"{CARTA_MD}: {paragraph}"
+        + ("" if authors.get(n) == "candidate" else f" [{authors.get(n, 'unrecorded')}]")
+        for n, paragraph in enumerate(letter_paragraphs(carta.read_text("utf-8")), 1)
+    )
+
+
+def adopt_letter(
+    store: ProfileStore,
+    master: CVMaster,
+    offer_id: str,
+    version: int,
+    *,
+    approved_paragraphs: tuple[str, ...] = (),
+) -> Payload:
+    """Make the candidate's own `carta.md` the letter of a prepared version.
+
+    Step 11 writes `carta.md` and `trazabilidad.md` into the version directory
+    after `prepare`. This measures them (`check_authorship`, plus the episode and
+    retraction sweeps) and rewrites `payload.json`: `carta.md` in place of the
+    generated `letter.md`. The digest changes, so the candidate confirms again.
+    A version already staged or recorded is not rewritten.
+
+    `approved_paragraphs` is the exact text of every `edited` or `assistant`
+    paragraph the candidate approved for this version. It replaces what an
+    earlier call recorded in `approvals.json`, and a paragraph without one is
+    refused.
+    """
+    where = _version_parts(offer_id, version)
+    payload = read_payload(store, offer_id, version)
+    if (
+        store.path(*where, SEND_DIR).exists()
+        or store.path(*where, SEND_RECORD).exists()
+        or store.path("applications", offer_id, f"v{version}.json").exists()
+    ):
+        raise ApprovalError(
+            f"{offer_id} v{version} is already staged or sent — prepare a new version instead"
+        )
+    if not store.path(*where, CARTA_MD).is_file():
+        raise ApprovalError(f"there is no {CARTA_MD} in {offer_id} v{version}")
+    written = letter_paragraphs(store.path(*where, CARTA_MD).read_text("utf-8"))
+    texts = tuple(dict.fromkeys(text.strip() for text in approved_paragraphs))
+    if unwritten := [text for text in texts if text not in written]:
+        raise ApprovalError(
+            f"approved text that is not a paragraph of {CARTA_MD}: " + "; ".join(unwritten)
+        )
+    approvals = read_approvals(store, offer_id, version) or Approvals(
+        offer_id=offer_id, version=version
+    )
+    approvals = approvals.model_copy(
+        update={
+            "paragraphs": tuple(
+                EpisodeApproval(offer_id=offer_id, version=version, text=text) for text in texts
+            )
+        }
+    )
+    _atomic_write_json(store, approvals.model_dump(mode="json"), *where, "approvals.json")
+    measured = measure_prepared(store, master, offer_id, version)
+    if measured["unapproved_episode_disclosures"]:
+        raise ApprovalError(
+            "the letter cannot be added to the payload: "
+            + "; ".join(measured["unapproved_episodes"])
+            + _undecidable_suffix(measured)
+        )
+    _refuse_unbacked_disclosures(measured, "so the letter was not added to the payload")
+    replaced = (f"{LETTER_MD}: ", f"{CARTA_MD}: ")
+    adopted = payload.model_copy(
+        update={
+            "documents": tuple(
+                sorted(
+                    p.name
+                    for p in store.path(*where).glob("*.md")
+                    if p.name not in (TRACE_FILE, LETTER_MD)
+                )
+            ),
+            "claims": tuple(c for c in payload.claims if not c.startswith(replaced))
+            + _letter_claims(store, offer_id, version),
+            "undecidable_episodes": tuple(measured["undecidable_episodes"]),
+        }
+    )
+    _atomic_write_json(store, adopted.model_dump(mode="json"), *where, "payload.json")
+    refresh_index(store)
+    return adopted
+
+
 def _confirmed_payload(
     store: ProfileStore, master: CVMaster, offer_id: str, version: int, confirms: str
 ) -> tuple[Payload, str]:
@@ -867,6 +984,16 @@ def _confirmed_payload(
         )
     _refuse_unbacked_disclosures(measured, "so nothing here is sendable")
     payload = read_payload(store, offer_id, version)
+    if TRACE_FILE in payload.documents:
+        raise ApprovalError(
+            f"{TRACE_FILE} traces the documents and is never sent, so nothing here is sendable"
+        )
+    recorded_letter = tuple(c for c in payload.claims if c.startswith(f"{CARTA_MD}: "))
+    if recorded_letter != _letter_claims(store, offer_id, version):
+        raise ApprovalError(
+            f"{CARTA_MD} is not the letter this payload names, so nothing here is sendable: "
+            "run adopt_letter and have the candidate confirm the new payload"
+        )
     digest = payload_digest(payload)
     if confirms != digest:
         raise ApprovalError(
@@ -936,6 +1063,7 @@ def stage_send(
                 renderer,
                 palette=palette,
                 family_name=identity.family_name,
+                contact=payload.contact_details,
             )
         )
     except (SendSetError, RenderError, IdentityError, MeasureError) as exc:
@@ -946,9 +1074,22 @@ def stage_send(
     for name, content in contents.items():
         _atomic_write(store, content, *where, SEND_DIR, name)
         files[name] = _sha256(content)
+    left_out = left_out_contact_fields(payload.contact_details)
+    if left_out:
+        print(
+            f"not stated for {offer_id} v{version}, so left out of the CV header: "
+            + ", ".join(left_out),
+            file=sys.stderr,
+        )
     _atomic_write_json(
         store,
-        {"schema_version": SCHEMA_VERSION, "confirmed_digest": digest, "files": files},
+        {
+            "schema_version": SCHEMA_VERSION,
+            "confirmed_digest": digest,
+            "files": files,
+            "contact_block": True,
+            "left_out_contact_fields": left_out,
+        },
         *where,
         SEND_RECORD,
     )
@@ -992,6 +1133,8 @@ def verify_send(
         record = json.loads(record_path.read_text(encoding="utf-8"))
         recorded: dict[str, str] = dict(record["files"])
         confirmed = str(record["confirmed_digest"])
+        # A folder staged before the header and signature existed carries neither.
+        signed = bool(record.get("contact_block"))
     except (OSError, ValueError, KeyError, TypeError):
         return ["send.json is unreadable, so send/ cannot be shown to be what was approved"]
     if payload is None:
@@ -1005,8 +1148,13 @@ def verify_send(
         approved = {
             name: store.path(*where, name).read_text(encoding="utf-8") for name in payload.documents
         }
+        contact = payload.contact_details if signed else None
         pdf_expected = pdf_references(
-            identity.display_name, identity.language, approved, identity.family_name
+            identity.display_name,
+            identity.language,
+            approved,
+            identity.family_name,
+            contact=contact,
         )
     except (SendSetError, IdentityError, OSError, ValueError) as exc:
         return [*defects, f"the sendable set cannot be derived: {exc}"]
@@ -1029,8 +1177,10 @@ def verify_send(
             if name in payload.documents:
                 reference: bytes | None = store.path(*where, name).read_bytes()
             elif name == LETTER_TXT:
-                letter = store.path(*where, LETTER_MD).read_text(encoding="utf-8")
-                reference = letter_text(letter).encode("utf-8")
+                source = letter_name(payload.documents) or LETTER_MD
+                reference = letter_text(with_contact(approved, contact).get(source, "")).encode(
+                    "utf-8"
+                )
             else:
                 # A PDF is not reproducible (the engine stamps a time), so its
                 # reference is its text layer: it must hold the approved document(s),
@@ -1090,14 +1240,19 @@ def record_sent(
 # the measurement — reads the files, never the objects that wrote them
 
 
-def _approved_texts(store: ProfileStore, offer_id: str, version: int) -> set[str]:
-    """The episode texts an approval on disk backs for *this* document."""
+def _approved_texts(
+    store: ProfileStore,
+    offer_id: str,
+    version: int,
+    kind: Literal["episodes", "paragraphs"] = "episodes",
+) -> set[str]:
+    """The episode (or letter paragraph) texts an approval on disk backs for *this* document."""
     approvals = read_approvals(store, offer_id, version)
     if approvals is None or approvals.offer_id != offer_id or approvals.version != version:
         return set()
     return {
         approval.text
-        for approval in approvals.episodes
+        for approval in getattr(approvals, kind)
         if approval.offer_id == offer_id and approval.version == version
     }
 
@@ -1261,8 +1416,52 @@ def measure_prepared(
     for line, count in backed_lines(store, offer_id, version, approved).items():
         backed[(FORM_ANSWERS_DOC, line)] += count
 
-    documents = {path.name: path.read_text(encoding="utf-8") for path in sorted(where.glob("*.md"))}
+    # `trazabilidad.md` is the trace of the documents and is never sent.
+    documents = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in sorted(where.glob("*.md"))
+        if path.name != TRACE_FILE
+    }
     findings: list[str] = []
+    # The candidate's own letter is backed by its authorship table, not the manifest:
+    # its lines count as backed only when every paragraph passes, and it may not
+    # carry anything the candidate has retracted. A paragraph they did not write
+    # word for word also needs a per-use approval of its exact text, and a letter
+    # with none of their words is not theirs. The episode sweep below reads it.
+    if CARTA_MD in documents:
+        trace = where / TRACE_FILE
+        table = trace.read_text(encoding="utf-8") if trace.is_file() else ""
+        report = check_authorship(documents[CARTA_MD], table, EvidenceLog(store))
+        defects = list(report.defects)
+        authors = paragraph_authors(table)
+        cleared = _approved_texts(store, offer_id, version, "paragraphs")
+        paragraphs = letter_paragraphs(documents[CARTA_MD])
+        defects += [
+            f"paragraph {n}: {authors[n]} text with no per-use approval: {paragraph}"
+            for n, paragraph in enumerate(paragraphs, 1)
+            if authors.get(n) in ("edited", "assistant") and paragraph not in cleared
+        ]
+        # The rule a form answer is held to: an edit shares a word with each row it cites.
+        rows = {row.id: row.text for row in EvidenceLog(store).rows()}
+        defects += [
+            f"paragraph {n}: edited, but it shares no word with {ev}"
+            for n, ids in edited_rows(table).items()
+            for ev in ids
+            if n <= len(paragraphs)
+            and ev in rows
+            and not _related_words(rows[ev]) & _related_words(paragraphs[n - 1])
+        ]
+        theirs = {"candidate", "edited"}
+        if not theirs & {authors.get(n) for n in range(1, len(paragraphs) + 1)}:
+            defects.append("no paragraph is in the candidate's words, so this is not their letter")
+        defects += [
+            f"retracted by the candidate: {line}"
+            for line in _claim_lines(documents[CARTA_MD])
+            if _withdrawn_by(line, retracted)
+        ]
+        findings += [f"{offer_id}/v{version} {CARTA_MD}: {defect}" for defect in defects]
+        if not defects:
+            backed.update((CARTA_MD, line) for line in _claim_lines(documents[CARTA_MD]))
     surviving: list[str] = []
     # F-1 (second reader, #486 round 2): the unit the carried-check below
     # searches is a maximal run of *consecutive* claim lines within one
