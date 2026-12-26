@@ -286,5 +286,7 @@ tmp/.arsenal-sessions/
 demo/demo.gif
 demo/demo.mp4
 demo/build/
+# Per-machine Claude Code settings (see docs/repo-playbook.md)
+.claude/settings.local.json
 # mutmut working copy and results
 mutants/
