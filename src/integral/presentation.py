@@ -443,8 +443,12 @@ def render(
     language: str | None = None,
     stack_fit: Mapping[str, Mapping[str, Any]] | None = None,
     recurring: Mapping[str, str] | None = None,
+    show: Sequence[str] | None = None,
 ) -> str:
     """The page: the provisional line when it is true, then a handful of cards.
+
+    `show` is what `presentation_log.partition` left of this page's offers: only
+    those get a card. `None` shows the whole page.
 
     `language` is the candidate's, defaulting to the catalogue's source. A
     language with no fresh translation for a string falls back to the source
@@ -468,7 +472,7 @@ def render(
     missing = [offer_id for offer_id in frontier if offer_id not in by_id]
     if missing:
         raise KeyError(f"{len(missing)} ranked offer(s) were not supplied: {', '.join(missing)}")
-    shown = page_ids(ranking, limit, offset)
+    shown = [i for i in page_ids(ranking, limit, offset) if show is None or i in show]
     remaining = len(frontier) - (offset + 1) * limit if limit else 0
     flagged = set(ranking.get("flagged", ()))
     # T222: the fits ride on the ranking (`rank(..., stack=...)`), so the page

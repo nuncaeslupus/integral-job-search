@@ -329,15 +329,14 @@ turn — never ask whether they want it ranked.** A question there is a round tr
 that is always yes. Say this in the candidate's own language: the first two sentences, then the
 ranked list, and only after the list the recommendation and its "Want to?" — the question
 comes last, so nothing waits on an answer before the ranking is on screen. Right after the
-ranking, run `integral.rank.missing_inputs(ranking, candidates)` and say at most the one or
-two entries with the most `offers`, never the whole list. An entry whose `asked_of` is
+ranking, say at most the one or two entries with the most `offers`, never the whole list: step 9's
+command (`integral.ranking_run`) prints them as `missing input`. An entry whose `asked_of` is
 `candidate` (`weights`, `preference:<dimension>`, `weight:<dimension>`) is a question for them:
 "These 6 are not separated yet because I have no weights from you; one choice between two
 jobs could change that." An entry whose `asked_of` is `employer` (`salary`,
 `unknown:<dimension>`) is not theirs to answer: say the advert does not publish it and that
-those offers are ranked apart until it does. An empty list while
-`integral.rank.unseparated_units(ranking)` is not empty means the offers are level on
-everything you hold: say they are level on the data. Both empty: say nothing.
+those offers are ranked apart until it does. When the command says some offers are level on
+everything held, say they are level on the data. Neither printed: say nothing.
 
 Writes `last_activity`.
 
