@@ -779,12 +779,21 @@ def _follow_storage_instruction(
     monkeypatch.setenv(HOME_ENV, str(tmp_path / "home"))
     store = ProfileStore(profiles_root(), create_profile(profiles_root(), "Ada").handle)
     document = tmp_path / "cv.docx"
-    document.write_bytes(_build_minimal_docx(["Ada", "Data engineer, Acme, 2019-2023"]))
+    document.write_bytes(_build_minimal_docx(["Ada", "Data engineer, Acme, 2022-2022"]))
     step = next(step for step in load_steps().steps if step.id == step_id)
     text = (DEFAULT_SKILLS_DIR / skill_dir_name(step) / "SKILL.md").read_text(encoding="utf-8")
     section = text.split("\n## Storing what they say\n", 1)[1].split("\n## ", 1)[0]
     (code,) = re.findall(r"^```python\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
-    code = code.replace("<handle>", store.handle).replace("<their file>", str(document))
+    for blank, value in {
+        "<handle>": store.handle,
+        "<their file>": str(document),
+        "<the line for one role>": "Data engineer, Acme, 2022-2022",
+        "<title>": "Data engineer",
+        "<employer>": "Acme",
+        "<year>": "2022",
+        "<what they said>": "I asked for the harder project.",
+    }.items():
+        code = code.replace(blank, value)
     exec(compile(code, f"{step_id}/SKILL.md", "exec"), {})  # noqa: S102 - our own skill text
     return store
 
@@ -817,7 +826,7 @@ def test_step_3s_instruction_stores_a_story(
 ) -> None:
     store = _follow_storage_instruction("history", tmp_path, monkeypatch)
     (story,) = store.read_jsonl("profile", "stories.jsonl")
-    assert story["dimensions"] == ["learning_orientation"] and story["occurred_at"] == "2022"
+    assert story["dimensions"] == ["ambition"] and story["occurred_at"] == "2022"
 
 
 def test_step_4s_instruction_rescores_the_traits(
@@ -825,8 +834,8 @@ def test_step_4s_instruction_rescores_the_traits(
 ) -> None:
     store = _follow_storage_instruction("traits", tmp_path, monkeypatch)
     traits = store.read_json("profile", "traits.json")["dimensions"]
-    assert traits["creativity"]["evidence_count"] == 1
-    assert "creativity insufficient" in capsys.readouterr().out
+    assert traits["ambition"]["evidence_count"] == 1
+    assert "ambition insufficient" in capsys.readouterr().out
 
 
 def test_step_5s_instruction_ties_the_reaction_to_its_advert(
@@ -849,4 +858,4 @@ def test_step_6s_instruction_stores_a_choice_the_fit_reads(
 
 def test_the_dimensions_the_instructions_name_exist() -> None:
     names = {path.stem for path in (DEFAULT_SKILLS_DIR.parents[1] / "dimensions").glob("*.yaml")}
-    assert {"learning_orientation", "creativity", "commute_burden", "on_call_load"} <= names
+    assert {"ambition", "commute_burden", "on_call_load"} <= names

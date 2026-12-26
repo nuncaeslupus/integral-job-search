@@ -78,8 +78,8 @@ store = ProfileStore(profiles_root(), "<handle>")
 now = datetime.now(UTC).isoformat(timespec="seconds")
 
 choice = Choice(
-    a=Package(salary_per_month=3200, dimensions={"commute_burden": 0.0, "on_call_load": 0.5}),
-    b=Package(salary_per_month=3600, dimensions={"commute_burden": 0.9, "on_call_load": 0.0}),
+    a=Package(salary_per_month=48000 / 12, dimensions={"commute_burden": 0.0, "on_call_load": 0.5}),
+    b=Package(salary_per_month=55000 / 12, dimensions={"commute_burden": 0.9, "on_call_load": 0.0}),
     chosen="a",
 )
 EvidenceLog(store).append(
@@ -92,7 +92,7 @@ fit["part_worths"], fit.get("unfitted")
 ```
 
 Every choice names the same dimensions (`dimensions/*.yaml` ids, on the -1 to 1 scale of their
-`levels`), pay varies between the two sides, and all are in one currency, the one in
+`levels`), pay differs between the two offers, and all are in one currency, the one in
 `profile/constraints.json`. While `part_worths` is empty, `unfitted` says what the choices still
 lack; that is the reason to ask for another pair.
 

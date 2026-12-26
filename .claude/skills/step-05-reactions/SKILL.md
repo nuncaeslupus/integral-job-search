@@ -100,7 +100,7 @@ stored_ids = collect_stimuli(store, corpus_stimuli(5), at=now)
 capture(
     EvidenceLog(store), DeclineLedger(store),
     step="reactions", kind="reaction", source="offer_reaction", recorded_at=now,
-    text="Fast-paced again. The last place that said that meant no lunch.",
+    text="<what they said>",
     about=EvidenceSubject(kind="offer", id=stored_ids[0]),
 )
 score_if_due(store, "step_boundary", at=now)   # once, when the step ends

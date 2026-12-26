@@ -152,16 +152,16 @@ result = import_document(store, Path("<their file>"))   # skip when there is no 
 master = load_master(store)                             # empty when nothing is stored yet
 if result.doc_id:
     text = store.path("cv", "source", f"{result.doc_id}.txt").read_text(encoding="utf-8")
-    line = "Data engineer, Acme, 2019-2023"             # the document's own words, exactly
+    line = "<the line for one role>"                    # the document's own words, exactly
     start = text.index(line)
     master = add_document_entry(
         master, "experience",
-        {"title": "Data engineer", "organisation": "Acme", "start": "2019", "end": "2023"},
+        {"title": "<title>", "organisation": "<employer>", "start": "<year>", "end": "<year>"},
         doc_id=result.doc_id, start=start, end=start + len(line),
     )
 master = add_conversation_entry(
     store, master, "skills", {"name": "Rust", "level": "basic"},
-    said="I used Rust once, for a side project.", recorded_at=now,
+    said="I used Rust once.", recorded_at=now,
 )
 master = set_conversation_scalar(store, master, "residence_claim", said="I live in Girona.", recorded_at=now)
 write_master(store, master)

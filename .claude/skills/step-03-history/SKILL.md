@@ -91,9 +91,9 @@ now = datetime.now(UTC).isoformat(timespec="seconds")
 row = capture(
     EvidenceLog(store), DeclineLedger(store),
     step="history", kind="episode", source="conversation", recorded_at=now,
-    text="The migration failed twice; I wrote the rollback plan we should have had.",
-    dimensions=["learning_orientation"],
-    occurred_at="2022", occurred_precision="year",   # leave both out when they gave no date
+    text="<what they said>",
+    dimensions=["ambition"],
+    occurred_at="<year>", occurred_precision="year",   # leave both out when they gave no date
 )
 score_if_due(store, "step_boundary", at=now)          # once, when the step ends
 ```

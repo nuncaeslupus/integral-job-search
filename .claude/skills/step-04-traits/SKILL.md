@@ -83,7 +83,7 @@ now = datetime.now(UTC).isoformat(timespec="seconds")
 # A further situation is an `episode`; a disagreement with a score is a `statement`.
 capture(
     log, ledger, step="traits", kind="statement", source="conversation", recorded_at=now,
-    text="That job had no room for new ideas; at home I build my own tools.", dimensions=["creativity"],
+    text="<what they said>", dimensions=["ambition"],
 )
 score_if_due(store, "step_boundary", at=now)   # rescore after what they said
 for reading in trait_sufficiency_readings(log, ledger, load_dimensions()):
