@@ -27,14 +27,23 @@ def root(tmp_path: Path) -> Path:
     return r
 
 
-def _store(root: Path, url: str, text: str, *, applied: bool, source: str = "b") -> None:
+def _store(
+    root: Path,
+    url: str,
+    text: str,
+    *,
+    applied: bool,
+    source: str = "b",
+    title: str = "AI Engineer",
+    company: str = "C",
+) -> None:
     store = ProfileStore(root, "fixture")
     offer = Offer(
         id=compute_offer_id(text),
         source=source,
         url=url,
-        title="AI Engineer",
-        company="C",
+        title=title,
+        company=company,
         text=text,
     )
     record = track_new_offer(offer, at=T0)
@@ -94,3 +103,12 @@ def test_an_unreadable_offer_file_is_named_and_exits_1(
     out = capsys.readouterr()
     assert out.out.splitlines() == ["NEW https://b.example/jobs/9"]
     assert "UNREADABLE broken" in out.err
+
+
+def test_titles_and_companies_are_printed_on_one_line(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "https://b.example/jobs/1"
+    _store(root, url, "ad", applied=False, title="AI\nEngineer", company="C\r\nCo")
+    assert _known(root, url) == 0
+    assert capsys.readouterr().out.splitlines() == [f"new - | AI Engineer | C Co | {url}"]

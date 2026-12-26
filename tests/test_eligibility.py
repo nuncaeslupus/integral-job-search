@@ -14,13 +14,20 @@ import ast
 import inspect
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from integral import eligibility, rank
 from integral.eligibility import UNKNOWN_CANDIDATE, CandidateEligibility
 from integral.eligibility import CandidateEligibility as C
-from integral.offers import LanguageRequirement, Offer, compute_offer_id, connect_manual
+from integral.offers import (
+    LanguageRequirement,
+    Location,
+    Offer,
+    compute_offer_id,
+    connect_manual,
+)
 
 
 def test_a_stated_citizenship_requirement_excludes_the_offer() -> None:
@@ -1353,3 +1360,176 @@ def test_the_language_parity_gate_does_not_pass_on_an_empty_input_set() -> None:
     unmeasured = eligibility._unmeasured_language_parity([])
     assert unmeasured["cross_language_verdict_disagreements"] == -1
     assert unmeasured["gate_status"] == "unmeasured"
+
+
+def _verdict(
+    text: str, *, country: str | None = None, remote: str | None = None, **held: Any
+) -> str:
+    offer = Offer(
+        id=compute_offer_id(text),
+        source="manual",
+        url="https://example.com/job",
+        company="Acme",
+        title="Engineer",
+        text=text,
+        location=Location(country=country, remote=remote) if country or remote else None,
+    )
+    return eligibility.evaluate_offer(offer, CandidateEligibility(**held)).verdict
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "remote", "citizenships", "expected"),
+    [
+        # A citizen needs no permit: an unnamed bar flags, it does not hide.
+        ("We are unable to offer sponsorship.", None, None, ("ES",), "FLAG"),
+        ("A valid work permit is required.", "ES", None, ("ES",), "FLAG"),
+        ("No visa sponsorship is available.", "DE", None, ("ES",), "FLAG"),
+        ("Will not sponsor.", "DE", None, ("CH",), "FLAG"),
+        ("Will not sponsor.", "US", "fully remote", ("ES",), "FLAG"),
+        (
+            "If you are not based in Spain, a valid work permit is required.",
+            None,
+            None,
+            ("ES",),
+            "FLAG",
+        ),
+        # Still hidden: nothing held can satisfy it.
+        ("Will not sponsor.", "US", None, ("ES",), "FAIL"),
+        ("Will not sponsor.", "DE", None, ("AR",), "FLAG"),
+        ("Will not sponsor.", "DE", None, ("US",), "FAIL"),
+        ("Will not sponsor.", None, None, (), "FAIL"),
+        ("Will not sponsor.", None, None, None, "FAIL"),
+        # Named bar: EU passport clears it, EEA/Swiss is flagged, others fail.
+        ("Must have the right to work in Spain.", None, None, ("DE",), "PASS"),
+        ("Must have the right to work in the EU.", None, None, ("CH",), "FLAG"),
+        ("Must have the right to work in the EU.", None, None, ("NO",), "FLAG"),
+        ("Must have the right to work in the EU.", None, None, ("LI",), "FLAG"),
+        ("Must have the right to work in the EU.", None, None, ("US",), "FAIL"),
+        ("Must have the right to work in Germany.", None, None, ("US",), "FAIL"),
+        ("Must have the right to work in the UK.", None, None, ("CH",), "FAIL"),
+    ],
+)
+def test_a_citizen_who_needs_no_permit_is_not_excluded(
+    text: str,
+    country: str | None,
+    remote: str | None,
+    citizenships: tuple[str, ...] | None,
+    expected: str,
+) -> None:
+    got = _verdict(
+        text,
+        country=country,
+        remote=remote,
+        citizenships=citizenships,
+        work_authorisations=(),
+    )
+    assert got == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No es necesario tener permiso de trabajo en Alemania.",
+        "No se requiere nacionalidad española.",
+        "Tampoco se requiere nacionalidad española.",
+        "No cal tenir la nacionalitat espanyola.",
+        "No cal tenir el permís de treball a Alemanya.",
+        "No es imprescindible ser ciudadano español.",
+        "A security clearance is required for none of our roles. Security clearance required: no.",
+        "German citizenship is required for none of our roles.",
+        "Citizenship is required for none of our roles.",
+        "No se requiere permiso de trabajo en España.",
+        "- No es necesario tener permiso de trabajo en España para este puesto.",
+        "Visado: No se requiere permiso de trabajo en España.",
+        "A valid work permit is required: no.",
+    ],
+)
+def test_a_denied_bar_is_not_a_bar(text: str) -> None:
+    assert eligibility.find_requirements(text) == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Si no, es necesario tener permiso de trabajo en Alemania.",
+        "No buscamos becarios. Se requiere nacionalidad española.",
+        "Cal tenir la nacionalitat espanyola.",
+        "German citizenship is required for none of the interns but for all staff.",
+        "Security clearance required: no exceptions.",
+    ],
+)
+def test_a_nearby_no_does_not_cancel_a_bar(text: str) -> None:
+    assert eligibility.find_requirements(text) != ()
+
+
+def test_a_multi_word_requirement_noun_is_not_a_clearance_level() -> None:
+    text = "Must hold a valid security clearance."
+    held = CandidateEligibility(clearances=("TS/SCI",))
+    assert eligibility.evaluate_text("o", text, held).verdict == "FLAG"
+
+
+def test_an_unrecognised_passport_does_not_lift_a_named_bar() -> None:
+    held = CandidateEligibility(citizenships=("Argentina",), work_authorisations=("ES",))
+    text = "Must have the right to work in Germany."
+    assert eligibility.evaluate_text("o", text, held).verdict == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No es necesario tener permiso de trabajo en España si eres ciudadano de la UE.",
+        "No cal tenir permís de treball a Espanya si ets comunitari.",
+        "No se requiere permiso de trabajo en España para ciudadanos de la UE; "
+        "resto, imprescindible.",
+        "No se requiere nacionalidad española salvo para puestos de defensa.",
+        "Si eres ciudadano de la UE, no es necesario tener permiso de trabajo en España.",
+        "German citizenship is required for no positions other than the lead role.",
+        "A valid work permit is required: no, sponsorship is not possible.",
+        "No se requiere permiso de trabajo en España para nacionales de la UE; "
+        "resto, imprescindible.",
+        "No se requiere permiso de trabajo en España para comunitarios.",
+        "No se requiere permiso de trabajo en España en caso de ser ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España cuando eres ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España siempre que seas ciudadano de la UE.",
+        "No se requiere permiso de trabajo en España, pero sí para extracomunitarios.",
+        "Ciudadanos de la UE: no se requiere permiso de trabajo en España.",
+        "A los ciudadanos de la UE: no se requiere permiso de trabajo en España.",
+        "Para nacionales de la UE: no se requiere permiso de trabajo en España.",
+        "No cal tenir permís de treball a Espanya per als ciutadans de la UE.",
+        "Per als ciutadans de la UE no cal tenir permís de treball a Espanya.",
+        "No cal tenir permís de treball a Espanya tret de no comunitaris.",
+        "No cal tenir permís de treball a Espanya quan ets comunitari.",
+        "Except for managers German citizenship is required for none of our roles.",
+        "Except managers German citizenship is required for none of our roles.",
+        "Unless stated German citizenship is required for none of our roles.",
+        "If EU citizen German citizenship required: no.",
+        "For most roles German citizenship is required: no.",
+        "For EU citizens German citizenship is required: no.",
+        "Ciudadanos de la UE:\nNo se requiere permiso de trabajo en España.",
+        "EU citizens:\nA valid work permit is required: no.",
+        "No se requiere permiso de trabajo en principio.",
+        "No se requiere permiso de trabajo en general.",
+        "No es necesario tener permiso de trabajo en remoto.",
+        "No cal tenir permís de treball a distància.",
+        "Usually citizenship is required: no.",
+        "**EU citizens:**\nA valid work permit is required: no.",
+        "No se requiere permiso de trabajo en España\npara comunitarios.",
+        "EU citizens\nA valid work permit is required: no.",
+        "EU citizens:\n- A valid work permit is required: no.",
+    ],
+)
+def test_a_denial_with_a_condition_is_flagged(text: str) -> None:
+    held = CandidateEligibility(citizenships=("US",), work_authorisations=())
+    assert eligibility.evaluate_text("o", text, held).verdict == "FLAG"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Teletrabajo: No Es necesario tener permiso de trabajo en España",
+        "Incorporación inmediata: no Se requiere nacionalidad española",
+    ],
+)
+def test_a_no_closing_an_earlier_field_is_no_negator(text: str) -> None:
+    held = CandidateEligibility(citizenships=("US",), work_authorisations=())
+    assert eligibility.evaluate_text("o", text, held).verdict == "FAIL"

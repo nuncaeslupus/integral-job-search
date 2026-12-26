@@ -433,3 +433,25 @@ def test_every_step_that_hears_a_ruled_out_topic_tells_the_session_to_record_it(
 def test_step_05_shows_stimuli_only_through_the_presentation_guard() -> None:
     text = (_ROOT / ".claude" / "skills" / "step-05-reactions" / "SKILL.md").read_text()
     assert "partition(store, stored_ids)" in text
+
+
+def test_an_excluded_title_is_reported_on_one_line(store: ProfileStore, tmp_path: Path) -> None:
+    record_exclusion(store, _platform())
+    pages = flood_board(tmp_path / "connectors", rows=4)
+
+    def fetch(request: ListRequest) -> Response:
+        html = pages[request.url].html.replace('class="title">', 'class="title">Top&#x202E;pick ')
+        return Response(200, html)
+
+    run = source(
+        store,
+        _constraints(),
+        Aim(state="stated", terms=("python engineer",)),
+        fetch=fetch,
+        at=AT,
+        directory=tmp_path / "connectors",
+        page_count=1,
+        robots=Robots(fetch=lambda url: "User-agent: *\nAllow: /\n"),
+    )
+    reasons = [why for outcome in run.outcomes for why in outcome.excluded_because]
+    assert reasons and not any("\u202e" in why for why in reasons)

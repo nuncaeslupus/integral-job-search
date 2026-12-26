@@ -13,10 +13,18 @@ from pathlib import Path
 
 import pytest
 
-from integral.cv_store import CVMaster, Experience, Skill, SourcedText, write_master
+from integral.cv_store import (
+    Certification,
+    CVMaster,
+    Experience,
+    Skill,
+    SourcedText,
+    write_master,
+)
 from integral.generate import (
     EmployerLinkError,
     GenerationError,
+    _mentions,
     generate,
     is_employer_alias,
     link_employer,
@@ -270,3 +278,84 @@ def test_a_link_out_of_the_tree_or_through_a_link_is_not_an_alias(
     (root / "chain").symlink_to("up", target_is_directory=True)
     (root / "gone").symlink_to("offer-z", target_is_directory=True)
     assert not any(is_employer_alias(root / n) for n in ("out", "up", "chain", "gone", "offer-a"))
+
+
+@pytest.mark.parametrize(
+    ("haystack", "needle"),
+    [
+        ("C++ (advanced)", "C"),
+        ("C# (strong)", "C"),
+        ("R&D lead", "R"),
+        ("my go-to tool", "Go"),
+        ("happy to go further", "Go"),
+        ("Objective-C", "C"),
+        ("AT&T", "T"),
+    ],
+)
+def test_a_term_is_not_held_by_a_longer_one(haystack: str, needle: str) -> None:
+    assert not _mentions(haystack, needle)
+
+
+@pytest.mark.parametrize(
+    ("haystack", "needle"),
+    [
+        ("C, C++ and more", "C"),
+        ("C/C++", "C"),
+        ("We write Go.", "Go"),
+        ("Go (expert)", "go"),
+        ("Python-based services", "Python"),
+        ("We need Python.", "Python"),
+        ("C++ and C#", "C++"),
+        ("Java+Spring", "Java"),
+        ("#Python", "Python"),
+        ("statistics in R.", "R"),
+    ],
+)
+def test_a_term_is_still_found(haystack: str, needle: str) -> None:
+    assert _mentions(haystack, needle)
+
+
+def test_a_skill_with_a_level_is_selected_from_the_advert(store: ProfileStore) -> None:
+    built = CVMaster(
+        skills=(Skill(name="Python", level="expert"), Skill(name="Cobol", level="basic")),
+        certifications=(Certification(name="CKA", issuer="CNCF", obtained="2023"),),
+    )
+    write_master(store, built)
+    generate(store, built, offer_id="o1", advert="We need a Python engineer with CKA.")
+
+    claims = {claim.text for claim in read_manifest(store, "o1", version=1).claims}
+    assert {"Python (expert)", "CKA, CNCF (2023)"} <= claims
+    assert "Cobol (basic)" not in claims
+
+
+def test_a_multi_line_description_is_still_traceable(store: ProfileStore) -> None:
+    built = CVMaster(
+        experience=(
+            Experience(
+                title="Lead",
+                organisation="Acme",
+                description="- Mentored interns\n- Built the pipeline.\n\nRan releases",
+            ),
+        )
+    )
+    write_master(store, built)
+    generate(store, built, offer_id="o1", advert="Lead wanted.")
+
+    measured = traceability(store, built, "o1", 1)
+    assert measured["cv_generation_traceability"] == 1.0
+    cv = (store.path("cv", "generated", "o1", "v1") / "cv.md").read_text(encoding="utf-8")
+    assert "Lead, Acme — Mentored interns; Built the pipeline. Ran releases" in cv
+
+
+@pytest.mark.parametrize("description", ["Mentored interns.\n", "Mentored interns.\r\n"])
+def test_a_trailing_line_break_is_still_traceable(store: ProfileStore, description: str) -> None:
+    role = Experience(title="Lead", organisation="Acme", description=description)
+    built = CVMaster(experience=(role,))
+    write_master(store, built)
+    generate(store, built, offer_id="o1", advert="Lead wanted.")
+
+    assert traceability(store, built, "o1", 1)["cv_generation_traceability"] == 1.0
+
+
+def test_a_based_compound_names_a_short_term() -> None:
+    assert _mentions("Go-based services", "Go")

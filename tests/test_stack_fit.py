@@ -392,3 +392,69 @@ def test_an_aversion_only_row_is_not_credited_as_a_mention(tmp_path: Path) -> No
     fit = stack_fit.fits_for_store(store, ["k"])["k"]
     assert fit["averse"] == ["kubernetes"]
     assert fit["sources"]["kubernetes"] == row.id
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- React quickly to production incidents\n- Spark new ideas\n- Swift resolution of tickets",
+        "Our builds are Rust-free. Bring a Flask of coffee.",
+        "We are migrating away from PHP. No Java experience needed. Kubernetes is a plus.",
+        "Docker is not required. No PHP here. No se requiere Kafka.",
+        "Nice to have: Docker, Kubernetes, Terraform",
+    ],
+)
+def test_ordinary_words_denials_and_bonuses_are_not_missing(text: str) -> None:
+    assert stack_fit.fit("", text, {})["missing"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "missing"),
+    [
+        (
+            "- React and TypeScript\n- Spark pipelines\n- Swift apps",
+            ["react", "spark", "swift", "typescript"],
+        ),
+        ("We use React to build the product.", ["react"]),
+        ("- Flask APIs", ["flask"]),
+        ("Python is required, Kubernetes is a plus.", ["python"]),
+        ("Kubernetes is a must and a plus point for the team.", ["kubernetes"]),
+        ("Java is not optional here.", ["java"]),
+        ("Not only Java, but Kotlin.", ["java", "kotlin"]),
+        ("Java is not required for juniors, but Kotlin is required.", ["kotlin"]),
+        ("No Java? We need Java seniors.", ["java"]),
+        ("Docker is a plus. Docker is required on call.", ["docker"]),
+        ("We take no Java beginners.", ["java"]),
+        ("Nobody survives here without Java.", ["java"]),
+        ("- React only", ["react"]),
+        ("Optional remote work with Kubernetes.", ["kubernetes"]),
+    ],
+)
+def test_near_misses_still_count_as_demanded(text: str, missing: list[str]) -> None:
+    assert stack_fit.fit("", text, {})["missing"] == missing
+
+
+def test_a_bonus_the_candidate_holds_still_matches() -> None:
+    held = {"docker": stack_fit.Held(level="strong", averse=False, source="cv:skills[0]")}
+    result = stack_fit.fit("", "Docker is a plus.", held)
+    assert result["match"] == ["docker"]
+
+
+def test_a_card_with_only_bonuses_does_not_say_the_advert_names_nothing() -> None:
+    line = stack_fit.summary_line(stack_fit.fit("", "Kubernetes is a plus.", {}), language="en")
+    assert "only as a bonus" in line
+
+
+def test_a_denial_in_the_candidates_own_prose_still_records_work_done() -> None:
+    assert "php" in stack_fit.named("Moved away from PHP after five years.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Do not apply if you have no experience in Python.",
+        "Don't bother applying with no experience in Python.",
+    ],
+)
+def test_a_turned_away_applicant_still_names_a_demand(text: str) -> None:
+    assert stack_fit.fit("", text, {})["missing"] == ["python"]
