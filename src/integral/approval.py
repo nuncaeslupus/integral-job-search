@@ -926,6 +926,7 @@ def adopt_letter(store: ProfileStore, master: CVMaster, offer_id: str, version: 
         }
     )
     _atomic_write_json(store, adopted.model_dump(mode="json"), *where, "payload.json")
+    refresh_index(store)
     return adopted
 
 
