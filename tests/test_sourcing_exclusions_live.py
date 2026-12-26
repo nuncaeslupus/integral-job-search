@@ -294,10 +294,10 @@ def test_the_whole_term_phrase_or_its_plain_plural_is_the_topic(value: str, text
 
 
 def test_a_term_carries_the_other_languages_the_recording_session_supplies() -> None:
-    terms = ("ciberseguretat", "cybersecurity")
-    assert not _says("ciberseguridad", "cybersecurity team")
-    assert _says("ciberseguridad", "cybersecurity team", terms=terms)
-    assert _says("ciberseguridad", "ciberseguretat i xarxes", terms=terms)
+    terms = ("hostaleria", "hospitality")
+    assert not _says("hosteleria", "hospitality team")
+    assert _says("hosteleria", "hospitality team", terms=terms)
+    assert _says("hosteleria", "hostaleria i turisme", terms=terms)
     assert _says("banca", "a leading bank", terms=("bank",))
     assert not _says(
         "banca", "a leading bankruptcy firm", terms=("bank",)

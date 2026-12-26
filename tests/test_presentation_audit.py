@@ -327,8 +327,8 @@ def test_the_feedback_checkpoint_refuses_coverage_while_a_reaction_has_no_rule_o
 ) -> None:
     module = _script("step-10-feedback")
     gap, ok = _store(tmp_path, "gap"), _store(tmp_path, "ok")
-    _say_about(gap, _offer(gap), "no me interesa la banca")
-    rule_out(ok, _offer(ok), "no me interesa la banca", at=_SHOWN)
+    _say_about(gap, _offer(gap), "no me interesa la hostelería")
+    rule_out(ok, _offer(ok), "no me interesa la hostelería", at=_SHOWN)
 
     opened = _checkpoint(module, monkeypatch, tmp_path, "gap")
     closed = _checkpoint(module, monkeypatch, tmp_path, "ok")

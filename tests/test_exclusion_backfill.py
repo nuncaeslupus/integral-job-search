@@ -141,7 +141,7 @@ def test_the_cue_hears_a_refusal_in_es_en_ca(text: str) -> None:
         "detesto la publicidad",
         "me niego a trabajar en defensa",
         "ning\u00fan inter\u00e9s en defensa",
-        "cero inter\u00e9s en la ciberseguridad",
+        "cero inter\u00e9s en la hosteler\u00eda",
         "Tabaco: jam\u00e1s",
         "estoy quemado de las agritechs",
         "cap interès en la banca",

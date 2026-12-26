@@ -81,7 +81,7 @@ LIVE_ROUND_EXCLUSIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 MINIMUM_EXCLUDED_SERVED = 20
 
 #: Served adverts that trip none — 25 today, the controls that must arrive, among
-#: them adverts holding a topic's letters without its word (`healthy`).
+#: them adverts holding a topic's letters without its word (`saludable`).
 #: arsenal-floor-margin: MINIMUM_UNEXCLUDED_SERVED value=20
 MINIMUM_UNEXCLUDED_SERVED = 20
 
