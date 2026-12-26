@@ -156,6 +156,9 @@ warning about it ([docs/distribution.md](docs/distribution.md) §2).
   adding one.
 - It has been run end to end by its author, to a sent application. Expect to be
   an early user.
+- Behind an HTTPS proxy that does the DNS itself, set `INTEGRAL_PROXY_RESOLVES=1`
+  (off by default). The proxy is then given host names, so the address it connects
+  to is no longer checked by this tool.
 
 ## Documentation
 
