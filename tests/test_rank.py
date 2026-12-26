@@ -22,6 +22,7 @@ from integral.rank import (
     Candidate,
     PayBand,
     RankingError,
+    dimension_signs,
     dominance_violations,
     dominates,
     frontier,
@@ -61,18 +62,64 @@ def _candidate(offer_id: str, salary: float | None = 3000.0, **scores: float) ->
     )
 
 
+#: The direction of each axis, for the calls that compare without weights.
+UP = dict.fromkeys(DIMENSIONS, 1.0)
+
+
+def test_an_unpriced_dimension_never_lets_one_offer_collapse_another() -> None:
+    """More on-call and a longer commute must not win: their direction is unknown."""
+    dims = ("on_call_load", "commute_burden")
+    heavy = Candidate(
+        "sha256:aa",
+        3000.0,
+        {"on_call_load": 0.8, "commute_burden": 1.0},
+        pay=point_band(3000.0, "EUR"),
+    )
+    light = replace(
+        heavy, offer_id="sha256:bb", scores={"on_call_load": 0.0, "commute_burden": 0.0}
+    )
+    better_paid = replace(heavy, salary_per_month=4000.0, pay=point_band(4000.0, "EUR"))
+    for offers in ([heavy, light], [better_paid, light]):
+        ranking = rank(offers, dimensions=dims, revision=REVISION, weights=None, at="t")
+        assert set(ranking["pareto"]) == {"sha256:aa", "sha256:bb"}
+        assert ranking["dominated"] == {}
+
+
+def test_priced_and_level_dimensions_still_collapse_a_worse_offer() -> None:
+    best = _candidate("sha256:aa", 3500.0, remote=1.0, commute=0.5, mentoring=0.5)
+    worse = _candidate("sha256:bb", 3000.0, remote=0.2, commute=0.5, mentoring=0.5)
+    assert dominates(best, worse, DIMENSIONS, {"remote": 1.0})
+    # Unpriced but level on every axis: pay alone decides, weights or none.
+    level = replace(best, offer_id="sha256:bb", salary_per_month=3000.0, pay=worse.pay)
+    assert dominates(best, level, DIMENSIONS)
+    # A fit component's direction is declared: higher is better without a price.
+    fit = ("fit_stack",)
+    strong = replace(best, scores={"fit_stack": 0.9})
+    weak = replace(level, scores={"fit_stack": 0.1})
+    assert dominates(strong, weak, fit)
+    assert not dominates(weak, strong, fit)
+
+
+def test_a_zero_price_gives_a_dimension_no_direction() -> None:
+    weights = {
+        "currency": "EUR",
+        "part_worths": {"remote": {"salary_equivalent_per_month": 0.0}},
+    }
+    assert dimension_signs(weights) == {}
+
+
 def test_dominated_offer_never_appears_in_frontier() -> None:
     """An offer worse on every axis is collapsed, and says who collapsed it."""
     best = _candidate("sha256:aa", 3500.0, remote=1.0, commute=0.5, mentoring=0.5)
     worse = _candidate("sha256:bb", 3000.0, remote=0.2, commute=-0.5, mentoring=0.0)
     other = _candidate("sha256:cc", 2500.0, remote=-1.0, commute=1.0, mentoring=0.8)
 
-    kept, dominated = frontier([best, worse, other], DIMENSIONS)
+    kept, dominated = frontier([best, worse, other], DIMENSIONS, UP)
     assert "sha256:bb" not in kept
     assert dominated["sha256:bb"] == "dominated_by:sha256:aa"
     assert set(kept) == {"sha256:aa", "sha256:cc"}
-    assert dominates(best, worse, DIMENSIONS)
-    assert not dominates(best, other, DIMENSIONS)
+    assert dominates(best, worse, DIMENSIONS, UP)
+    assert not dominates(best, other, DIMENSIONS, UP)
 
 
 def test_unknown_dimension_is_not_treated_as_neutral() -> None:
@@ -87,8 +134,8 @@ def test_unknown_dimension_is_not_treated_as_neutral() -> None:
     worse = _candidate("sha256:bb", 3000.0, remote=0.2, commute=-0.5)
 
     assert worse.unknown == frozenset({"mentoring"})
-    assert not dominates(best, worse, DIMENSIONS)
-    kept, dominated = frontier([best, worse], DIMENSIONS)
+    assert not dominates(best, worse, DIMENSIONS, UP)
+    kept, dominated = frontier([best, worse], DIMENSIONS, UP)
     assert set(kept) == {"sha256:aa", "sha256:bb"}
     assert dominated == {}
 
@@ -97,7 +144,7 @@ def test_an_unknown_salary_blocks_the_claim_as_firmly_as_an_unknown_dimension() 
     """Money is an axis of the comparison, so silence about it is silence."""
     best = _candidate("sha256:aa", 3500.0, remote=1.0, commute=0.5, mentoring=0.5)
     quiet = _candidate("sha256:bb", None, remote=0.2, commute=-0.5, mentoring=0.0)
-    assert not dominates(best, quiet, DIMENSIONS)
+    assert not dominates(best, quiet, DIMENSIONS, UP)
 
 
 def test_ranking_records_its_revision_and_level() -> None:
@@ -246,13 +293,13 @@ def test_the_audit_reads_the_published_lists_not_the_pass_that_built_them() -> N
         weights=WEIGHTS,
         at="2026-08-24T09:00:00Z",
     )
-    assert dominance_violations(honest, candidates) == 0
+    assert dominance_violations(honest, candidates, WEIGHTS) == 0
 
     planted = {**honest, "pareto": ["sha256:aa", "sha256:bb"], "dominated": {}}
-    assert dominance_violations(planted, candidates) == 1
+    assert dominance_violations(planted, candidates, WEIGHTS) == 1
 
     misattributed = {**honest, "dominated": {"sha256:bb": "dominated_by:sha256:zz"}}
-    assert dominance_violations(misattributed, candidates) == 1
+    assert dominance_violations(misattributed, candidates, WEIGHTS) == 1
 
 
 def test_a_dimension_named_in_neither_field_is_refused() -> None:
@@ -305,7 +352,7 @@ def test_the_audit_checks_the_frontier_against_every_candidate_not_only_its_peer
     # `bb` alone on the frontier, `aa` nowhere: no published peer contradicts
     # it, and only the candidates can.
     vanished = {**honest, "pareto": ["sha256:bb"], "dominated": {}}
-    assert dominance_violations(vanished, candidates) >= 1
+    assert dominance_violations(vanished, candidates, WEIGHTS) >= 1
 
     # The case the partition check cannot also catch. `aa` is filed as
     # collapsed — so the partition is complete — by a `cc` that does not in
@@ -318,7 +365,7 @@ def test_the_audit_checks_the_frontier_against_every_candidate_not_only_its_peer
         "pareto": ["sha256:cc", "sha256:bb"],
         "dominated": {"sha256:aa": "dominated_by:sha256:cc"},
     }
-    assert dominance_violations(misfiled, three) == 2
+    assert dominance_violations(misfiled, three, WEIGHTS) == 2
 
 
 def test_the_published_lists_must_partition_the_candidates() -> None:
@@ -333,15 +380,15 @@ def test_the_published_lists_must_partition_the_candidates() -> None:
         weights=WEIGHTS,
         at="2026-08-24T09:00:00Z",
     )
-    assert dominance_violations(honest, candidates) == 0
+    assert dominance_violations(honest, candidates, WEIGHTS) == 0
 
     both = {**honest, "pareto": ["sha256:aa", "sha256:bb"], "dominated": honest["dominated"]}
     # `bb` is published as kept *and* as collapsed: one dominance violation
     # for keeping it, one for the overlap.
-    assert dominance_violations(both, candidates) == 2
+    assert dominance_violations(both, candidates, WEIGHTS) == 2
 
     neither = {**honest, "dominated": {}}
-    assert dominance_violations(neither, candidates) == 1
+    assert dominance_violations(neither, candidates, WEIGHTS) == 1
 
 
 def test_a_ranking_is_written_under_the_candidates_own_tree(tmp_path: Path) -> None:
@@ -418,7 +465,7 @@ def test_a_band_dominates_a_point_only_from_its_floor(low: float, collapses: boo
     weaker = dict(scores, remote=0.2)
     point = _candidate("sha256:bb", 4900.0, **weaker)
 
-    assert dominates(wide, point, DIMENSIONS) is collapses
+    assert dominates(wide, point, DIMENSIONS, UP) is collapses
 
 
 def test_a_point_does_not_dominate_a_band_that_reaches_higher() -> None:
@@ -427,4 +474,4 @@ def test_a_point_does_not_dominate_a_band_that_reaches_higher() -> None:
     weaker = dict(scores, remote=0.2)
     wide = replace(_candidate("sha256:bb", 4500.0, **weaker), pay=PayBand(1000.0, 8000.0, "EUR"))
 
-    assert not dominates(point, wide, DIMENSIONS)
+    assert not dominates(point, wide, DIMENSIONS, UP)
