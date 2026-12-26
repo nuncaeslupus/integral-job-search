@@ -689,16 +689,13 @@ def test_step_9_emits_the_pending_note_next_to_the_other_notes(store: ProfileSto
     assert not [n for n in shown_notes(store, [offer_id]) if "skill:go" in n]
 
 
-def test_the_step_9_skill_calls_what_the_code_provides() -> None:
+def test_the_step_9_skill_has_the_unread_skill_note_said() -> None:
+    """`tests/test_ranking_run.py` checks that the command prints `shown_notes`."""
     text = (
         Path(__file__).parents[1] / ".claude" / "skills" / "step-09-ranking" / "SKILL.md"
     ).read_text(encoding="utf-8")
-    assert "shown_notes(store, show)" in text
-    imported = text.split("from integral.presentation_log import ", 1)[1].split("\n", 1)[0]
-    import integral.presentation_log as pl
-
-    for name in (n.strip() for n in imported.split(",")):
-        assert hasattr(pl, name), name
+    assert "Say what was not checked, every time (T229)" in text
+    assert "sin leer todavía para saber si lo exigen" in text
 
 
 def test_the_step_9_checkpoint_reports_the_shown_adverts_still_unread(store: ProfileStore) -> None:

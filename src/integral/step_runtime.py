@@ -359,23 +359,33 @@ def _sourcing_gaps(view: ProfileView) -> list[str]:
     return gaps
 
 
+def undecided_adverts(view: ProfileView) -> list[Offer]:
+    """The live adverts: stored, collected or picked, and not a copy of another one."""
+    return [
+        offer for offer in _adverts(view) if offer.status in _TO_READ and offer.duplicate_of is None
+    ]
+
+
+def dimension_reading(view: ProfileView, offer_id: str) -> dict[str, Any] | None:
+    """The advert's stored extraction, or `None` when step 8 has not read its dimensions."""
+    read = _json_object(view, "extractions", f"{offer_id}.json") or {}
+    # `scores` and `unsettled` together name every dimension the pass looked at. Both
+    # empty is a file made by something else (`skill_requirement store` starts one).
+    if read.get("offer_id") != offer_id or not (read.get("scores") or read.get("unsettled")):
+        return None
+    return read
+
+
 def _understanding_gaps(view: ProfileView) -> list[str]:
     """Every advert still to be decided on has been read against the dimension model."""
-    waiting = [
-        offer.id
-        for offer in _adverts(view)
-        if offer.status in _TO_READ and offer.duplicate_of is None
-    ]
+    waiting = [offer.id for offer in undecided_adverts(view)]
     if not waiting:
         return ["no new or shortlisted advert is stored to read"]
-    gaps = []
-    for offer_id in waiting:
-        read = _json_object(view, "extractions", f"{offer_id}.json") or {}
-        # `scores` and `unsettled` together name every dimension the pass looked at. Both
-        # empty is a file made by something else (`skill_requirement store` starts one).
-        if read.get("offer_id") != offer_id or not (read.get("scores") or read.get("unsettled")):
-            gaps.append(f"{offer_id} has no extraction")
-    return gaps
+    return [
+        f"{offer_id} has no extraction"
+        for offer_id in waiting
+        if dimension_reading(view, offer_id) is None
+    ]
 
 
 def _ranking_gaps(view: ProfileView) -> list[str]:
