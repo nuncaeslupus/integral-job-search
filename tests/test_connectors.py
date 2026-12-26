@@ -3620,7 +3620,7 @@ def test_a_named_client_sends_its_fixed_headers() -> None:
     the full fragment. No cookie, no CSRF token, no account — the site is
     public and the request has a shape."""
     connector = parse_connector(_HTMX_BOARD)
-    request = build_list_requests(connector, query="agentic")[0]
+    request = build_list_requests(connector, query="holographic")[0]
     assert request.headers == {"HX-Request": "true", "HX-Target": "mc_1"}
 
 
@@ -3629,7 +3629,7 @@ def test_a_connector_with_no_client_sends_no_headers() -> None:
     connector = parse_connector(
         _HTMX_BOARD.replace("  client: htmx\n", "").replace('  client_target: "mc_1"\n', "")
     )
-    assert build_list_requests(connector, query="agentic")[0].headers == {}
+    assert build_list_requests(connector, query="holographic")[0].headers == {}
 
 
 @pytest.mark.parametrize(

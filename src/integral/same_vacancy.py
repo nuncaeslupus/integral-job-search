@@ -293,7 +293,7 @@ def possibly_same_vacancy(
     an advert. Same employer and level, and either `same_vacancy`'s overlap or
     the significant words of one title (two at least) all inside the other's:
     an ATS re-lists a vacancy under a new id with a trimmed title (`Fullstack
-    Software Engineer - Internal Agentic AI Platform` -> `... - Agentic
+    Software Engineer - Internal Holographic AI Platform` -> `... - Holographic
     Platform`), and refuses a second application to it within a year. Two
     teams' titles (`... - Mo Companion` / `... - Mo Medical`) stay apart."""
     if employer_key(company_a) is None or employer_key(company_a) != employer_key(company_b):

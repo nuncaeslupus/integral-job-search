@@ -1,9 +1,9 @@
 [
   {
     "id": "h-title",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
-    "title": "Backend Engineer, fintech payments",
+    "title": "Backend Engineer, agritech payments",
     "employer": null,
     "text": "Build services.",
     "held": true,
@@ -21,43 +21,43 @@
   },
   {
     "id": "h-self-description",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We are a fintech building payroll for small companies. Join us.",
+    "text": "We are a agritech building payroll for small companies. Join us.",
     "held": true,
-    "why": "the employer describes itself: 'We are a fintech' is the employer being on the topic"
+    "why": "the employer describes itself: 'We are a agritech' is the employer being on the topic"
   },
   {
-    "id": "h-self-description-ecommerce",
-    "about": "sector:e-commerce",
+    "id": "h-self-description-elearning",
+    "about": "sector:e-learning",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Somos una empresa de ecommerce con sede en Barcelona.",
+    "text": "Somos una empresa de elearning con sede en Barcelona.",
     "held": true,
-    "why": "self description in Spanish: 'Somos una empresa de e-commerce'"
+    "why": "self description in Spanish: 'Somos una empresa de e-learning'"
   },
   {
     "id": "h-self-description-with-cue",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Our company has ten years of experience in fintech payments.",
+    "text": "Our company has ten years of experience in agritech payments.",
     "held": true,
-    "why": "'Our company has N years of experience in fintech' is the employer's own history, not a demand on the candidate"
+    "why": "'Our company has N years of experience in agritech' is the employer's own history, not a demand on the candidate"
   },
   {
     "id": "h-duties",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Benefits:\n- Gym membership\n\nAbout the role:\nYou will build the fintech ledger for our clients.",
+    "text": "Benefits:\n- Gym membership\n\nAbout the role:\nYou will build the agritech ledger for our clients.",
     "held": true,
-    "why": "what the role does ('You will build the fintech ledger') is the job being on the topic"
+    "why": "what the role does ('You will build the agritech ledger') is the job being on the topic"
   },
   {
     "id": "h-purpose-clause",
@@ -103,11 +103,11 @@
   },
   {
     "id": "h-about-us-section",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "About us\nWe are a fintech serving freelancers.\n\nRequirements:\n- Python",
+    "text": "About us\nWe are a agritech serving freelancers.\n\nRequirements:\n- Python",
     "held": true,
     "why": "a section about the company is read; the Requirements section after it is not what holds it"
   },
@@ -123,13 +123,13 @@
   },
   {
     "id": "s-background-in",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We build payroll software for SMEs.\n\nRequirements:\n- Background in FinTech\n- Python",
+    "text": "We build payroll software for SMEs.\n\nRequirements:\n- Background in AgriTech\n- Python",
     "held": false,
-    "why": "the reported case: a payroll startup that values 'Background in FinTech' is not a fintech"
+    "why": "the reported case: a payroll startup that values 'Background in AgriTech' is not a agritech"
   },
   {
     "id": "s-ticket-restaurant-section",
@@ -169,11 +169,11 @@
   },
   {
     "id": "s-nice-to-have-section",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We make embedded firmware.\n\nNice to have:\n- fintech exposure",
+    "text": "We make embedded firmware.\n\nNice to have:\n- agritech exposure",
     "held": false,
     "why": "a nice-to-have section names the topic only as something that would be welcome"
   },
@@ -223,13 +223,13 @@
   },
   {
     "id": "s-perk-with-topic",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "What we offer:\n- Flexible hours\n- Discounts at fintech partners",
+    "text": "What we offer:\n- Flexible hours\n- Discounts at agritech partners",
     "held": false,
-    "why": "a perk that names the topic: 'discounts at fintech partners'"
+    "why": "a perk that names the topic: 'discounts at agritech partners'"
   },
   {
     "id": "s-you-have",
@@ -245,23 +245,23 @@
   },
   {
     "id": "s-conocimientos",
-    "about": "sector:e-commerce",
+    "about": "sector:e-learning",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Equipo de plataforma de datos.\nConocimientos de e-commerce valorables.",
+    "text": "Equipo de plataforma de datos.\nConocimientos de e-learning valorables.",
     "held": false,
-    "why": "'Conocimientos de e-commerce valorables'"
+    "why": "'Conocimientos de e-learning valorables'"
   },
   {
     "id": "s-looking-for",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We are looking for an engineer with a background in fintech.",
+    "text": "We are looking for an engineer with a background in agritech.",
     "held": false,
-    "why": "'We are looking for someone with a background in fintech' addresses the candidate, so the employer-description rescue does not apply"
+    "why": "'We are looking for someone with a background in agritech' addresses the candidate, so the employer-description rescue does not apply"
   },
   {
     "id": "s-cue-before-purpose",
@@ -277,13 +277,13 @@
   },
   {
     "id": "s-must-have-years",
-    "about": "sector:e-commerce",
+    "about": "sector:e-learning",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Cloud infrastructure role. 3 years of experience in e-commerce platforms.",
+    "text": "Cloud infrastructure role. 3 years of experience in e-learning platforms.",
     "held": false,
-    "why": "'3 years of experience in e-commerce platforms' is a requirement"
+    "why": "'3 years of experience in e-learning platforms' is a requirement"
   },
   {
     "id": "h-healthcare",
@@ -299,13 +299,13 @@
   },
   {
     "id": "s-self-description-then-seeking",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We are a growing company seeking an engineer with a background in fintech.",
+    "text": "We are a growing company seeking an engineer with a background in agritech.",
     "held": false,
-    "why": "the sentence opens like a self description but asks for a candidate with a fintech background: a requirement, so the rescue must not apply"
+    "why": "the sentence opens like a self description but asks for a candidate with a agritech background: a requirement, so the rescue must not apply"
   },
   {
     "id": "r-A1",
@@ -351,13 +351,13 @@
   },
   {
     "id": "r-A5",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "We are a fintech offering a competitive salary and great benefits.",
+    "text": "We are a agritech offering a competitive salary and great benefits.",
     "held": true,
-    "why": "reviewer A5, spec (task text): the topic is about the employer or the job: 'We are a fintech' is the employer describing itself"
+    "why": "reviewer A5, spec (task text): the topic is about the employer or the job: 'We are a agritech' is the employer describing itself"
   },
   {
     "id": "r-A6",
@@ -473,11 +473,11 @@
   },
   {
     "id": "r-B2",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": "PayrollCo",
-    "text": "We build payroll software.\nNice to have: Background in FinTech.",
+    "text": "We build payroll software.\nNice to have: Background in AgriTech.",
     "held": false,
     "why": "reviewer B2, spec (task text): not a perk / nice-to-have / what is asked of the candidate: the task's own example"
   },
@@ -575,11 +575,11 @@
   },
   {
     "id": "r-B10",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Requirements:\n- 3+ years in fintech",
+    "text": "Requirements:\n- 3+ years in agritech",
     "held": false,
     "why": "reviewer B10, spec (task text): not a perk / nice-to-have / what is asked of the candidate: what is asked of the candidate"
   },
@@ -858,11 +858,11 @@
   },
   {
     "id": "r3-m1",
-    "about": "sector:fintech",
+    "about": "sector:agritech",
     "terms": [],
     "title": "Software Engineer",
     "employer": null,
-    "text": "Nice to have:\nKnowledge of Go and Rust for systems programming work\nFintech\nAWS certifications at associate level or higher",
+    "text": "Nice to have:\nKnowledge of Go and Rust for systems programming work\nAgritech\nAWS certifications at associate level or higher",
     "held": false,
     "why": "round-3 m1, spec (task text): a perk / nice-to-have that mentions the topic must not hold the advert: a short item between longer items of an unbulleted list does not end the section"
   },

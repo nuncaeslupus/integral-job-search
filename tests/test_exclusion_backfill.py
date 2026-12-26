@@ -63,8 +63,8 @@ def _profile(root: Path, rows: list[dict[str, Any]]) -> ProfileStore:
 
 _PRE_T203 = [
     _row(9, "constraints", "defensa, apuestas, tabacos, bancos"),
-    _row(26, "constraints", "no me gusta todo lo que sea comprar y vender (e-commerce, etc.)"),
-    _row(30, "identify", "ya tuve bastante de fintechs", kind="statement"),
+    _row(26, "constraints", "no me atrae todo lo que sea asegurar y reasegurar (e-learning, etc.)"),
+    _row(30, "identify", "ya estoy cansado de las agritechs", kind="statement"),
     _row(31, "constraints", "no m'interessa la ciberseguretat"),
     _row(40, "constraints", "Vivo en Barcelona y trabajo en remoto", kind="statement"),
     _row(41, "history", "No me gustaba la banca en mi anterior trabajo", kind="episode"),
@@ -91,8 +91,8 @@ def test_the_backfill_closes_the_warning_one_topic_at_a_time(root: Path) -> None
     partial = backfill_warning(store)
     assert partial is not None and partial.startswith("note:")
     for about, words, terms in (
-        ("sector:e-commerce", "comprar y vender", ("ecommerce",)),
-        ("sector:fintech", "ya tuve bastante de fintechs", ()),
+        ("sector:e-learning", "asegurar y reasegurar", ("elearning",)),
+        ("sector:agritech", "ya estoy cansado de las agritechs", ()),
         ("topic:ciberseguridad", "no m'interessa", ("ciberseguretat", "cybersecurity")),
     ):
         record_exclusion(store, Exclusion(about=about, stated_at_cycle=1, words=words, terms=terms))
@@ -142,14 +142,14 @@ def test_the_cue_hears_a_refusal_in_es_en_ca(text: str) -> None:
         "ning\u00fan inter\u00e9s en defensa",
         "cero inter\u00e9s en la ciberseguridad",
         "Tabaco: jam\u00e1s",
-        "estoy quemado de las fintechs",
+        "estoy quemado de las agritechs",
         "cap interès en la banca",
         "I hate adtech",
         "dislike ad tech",
         "Stay away from gambling",
-        "I'm done with fintech",
-        "sick of fintech",
-        "fed up with ecommerce",
+        "I'm done with agritech",
+        "sick of agritech",
+        "fed up with elearning",
         "I refuse to work for defence contractors",
         "ruling out defence",
         # From #598's second second-reader report (F1): each missed before.
@@ -288,7 +288,9 @@ def test_a_corrupt_evidence_log_makes_the_checkpoint_main_exit_2(
 def test_the_checkpoint_counts_what_is_recorded_and_quiets_to_a_note(root: Path) -> None:
     store = _profile(root, _PRE_T203)
     record_exclusion(store, Exclusion(about="sector:bancos", stated_at_cycle=1, words="bancos"))
-    record_exclusion(store, Exclusion(about="sector:fintech", stated_at_cycle=1, words="fintechs"))
+    record_exclusion(
+        store, Exclusion(about="sector:agritech", stated_at_cycle=1, words="agritechs")
+    )
     result = _drive_step_7_checkpoint(root, store.handle)
     assert result["exclusions_recorded"] == 2
     assert result["exclusion_backfill_warning"].startswith("note:")
@@ -520,8 +522,8 @@ def test_a_non_topic_row_closes_and_stays_visible(
             "nada de defensa",
         ),
         (
-            _row(1, "constraints", "nada de fintech", dimensions=["domain_knowledge"]),
-            "nada de fintech",
+            _row(1, "constraints", "nada de agritech", dimensions=["domain_knowledge"]),
+            "nada de agritech",
         ),
         (
             _row(1, "constraints", "no consultoras", dimensions=["product_vs_services"]),

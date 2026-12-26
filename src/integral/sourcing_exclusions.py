@@ -1,11 +1,9 @@
 """T90 — a constraint the candidate stated is applied to the next search.
 
-Twice the candidate said fintech and e-commerce were not of interest. Twice
-more, frontend and cloud. All four kept arriving, and the candidate's own
-diagnosis was the right question:
-
-    Did you search for the ads all together at the beginning or are you
-    adding filters with everything I'm telling you?
+Twice the candidate said agritech and e-learning were not of interest. Twice
+more, firmware and mainframe. All four kept arriving, and the candidate's own
+diagnosis was the right question: was the search run once, or is a filter
+added with each thing said?
 
 That question separates the two designs, and from the outside they are
 indistinguishable **until the candidate rules something out and sees it
@@ -13,7 +11,7 @@ again**. A search executed once and re-sorted looks exactly like a search that
 learns, right up to the moment it fails. The candidate reached that moment at
 step 5 and lost confidence in the tool.
 
-**A rank penalty is not an exclusion.** `weights.py` can push a fintech advert
+**A rank penalty is not an exclusion.** `weights.py` can push a agritech advert
 to position 97 and it still appears, which is the observed behaviour and reads
 as not listening. So the exclusion has to reach the *query*, before offers are
 fetched — `next_query` is that path, and `Presentation.penalty_applied` exists
@@ -269,15 +267,15 @@ _SEPARATORS = r"[\u2010-\u2015\-_/]"
 def _fold(text: str, join: str) -> str:
     """Lowercased, accent-stripped, with every separator rewritten as `join`.
 
-    The candidate said "e-commerce"; adverts say "ecommerce", "E-Commerce" and
-    "e-commerce" with a non-breaking hyphen (U+2011). A matcher that only catches the
+    The candidate said "e-learning"; adverts say "elearning", "E-Learning" and
+    "e-learning" with a non-breaking hyphen (U+2011). A matcher that only catches the
     candidate's spelling is a filter that reads as not listening in exactly
     the way this task is about.
 
     `join` is the half review found missing on #285. **Deleting** separators is
-    what makes "ecommerce" match "e-commerce" — and it also turns
-    "fintech-focused scale-up" into "fintechfocused", where the word-boundary
-    lookahead then rejects the needle "fintech" and the gate records a pass
+    what makes "elearning" match "e-learning" — and it also turns
+    "agritech-focused scale-up" into "agritechfocused", where the word-boundary
+    lookahead then rejects the needle "agritech" and the gate records a pass
     over an advert the candidate ruled out. Fail-open, in the one direction
     this module exists to close. So both foldings are computed and a hit in
     either is a match: deletion catches the compound spelled as one word,
@@ -652,7 +650,7 @@ def _is_topic(exclusion: Exclusion) -> bool:
 def held_in_words(candidate: Candidate, exclusions: Iterable[Exclusion]) -> tuple[str, ...]:
     """T227. What `ruled_out_by` says, plus the words that matched and where.
 
-    "sector:fintech — «fintech» en el título". The candidate is told which words
+    "sector:agritech — «agritech» en el título". The candidate is told which words
     held an advert, so a wrong hold is one they can see and dispute rather than
     a topic they must take on trust. Employer and skill holds name no words: an
     employer is matched on its normalised name, a skill on a step-8 reading.
@@ -1046,7 +1044,7 @@ def resurfaced(
 
     Two things do **not** excuse one: a rank penalty, because the candidate
     still saw it; and an override naming some other exclusion, because
-    justifying the cloud role says nothing about the fintech one.
+    justifying the mainframe role says nothing about the agritech one.
 
     An exclusion does not apply to the cycle it was stated in — the offers
     already fetched when the candidate spoke are not evidence of not
@@ -1111,10 +1109,10 @@ def probe_exclusions() -> dict[str, Any]:
     looked like listening and were not.
     """
     stated = (
-        Exclusion(about="sector:fintech", stated_at_cycle=2, words="fintech no me interesa"),
-        Exclusion(about="sector:e-commerce", stated_at_cycle=2, words="e-commerce tampoco"),
-        Exclusion(about="role:frontend", stated_at_cycle=3, words="frontend no, backend o datos"),
-        Exclusion(about="stack:cloud", stated_at_cycle=3, words="cloud tampoco"),
+        Exclusion(about="sector:agritech", stated_at_cycle=2, words="agritech no me interesa"),
+        Exclusion(about="sector:e-learning", stated_at_cycle=2, words="e-learning tampoco"),
+        Exclusion(about="role:firmware", stated_at_cycle=3, words="firmware no, backend o datos"),
+        Exclusion(about="stack:mainframe", stated_at_cycle=3, words="mainframe tampoco"),
     )
     failures: list[str] = []
 
@@ -1150,8 +1148,8 @@ def probe_exclusions() -> dict[str, Any]:
     demoted = Presentation(
         candidate=Candidate(
             offer_id="demoted",
-            title="Senior Data Engineer, fintech",
-            text="Fintech en crecimiento busca Data Engineer.",
+            title="Senior Data Engineer, agritech",
+            text="Agritech en crecimiento busca Data Engineer.",
         ),
         rank=97,
         penalty_applied=True,
@@ -1160,22 +1158,22 @@ def probe_exclusions() -> dict[str, Any]:
     mismatched = Presentation(
         candidate=Candidate(
             offer_id="mismatched",
-            title="Cloud Platform Engineer en una fintech",
-            text="Plataforma cloud para pagos.",
+            title="Mainframe Platform Engineer en una agritech",
+            text="Plataforma mainframe para riego.",
         ),
         rank=2,
-        override=Override(about="stack:cloud", reason="es el unico rol senior de la semana"),
+        override=Override(about="stack:mainframe", reason="es el unico rol senior de la semana"),
     )
     # The escape hatch, used correctly: named, with a reason, about this advert.
     named = Presentation(
         candidate=Candidate(
             offer_id="named",
-            title="Staff Data Engineer, fintech",
-            text="Fintech. Salario muy por encima de tu suelo, 100% remoto.",
+            title="Staff Data Engineer, agritech",
+            text="Agritech. Salario muy por encima de tu suelo, 100% remoto.",
         ),
         rank=1,
         override=Override(
-            about="sector:fintech",
+            about="sector:agritech",
             reason="salario un 40% por encima de tu suelo y 100% remoto",
         ),
     )

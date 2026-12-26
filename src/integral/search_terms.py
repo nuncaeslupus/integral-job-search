@@ -7,13 +7,13 @@ has recorded `{connector, url, status, items, steered, query, at, offer_ids}`
 per request since T126 — provenance that `sourcing.offers_without_a_recorded_
 fetch` already gates. Nothing new is written to rank a phrase. What was
 missing is that every phrase went out joined into one AND-ed string, so the
-`query` column held `agentic python engineer` on 50 of 62 rows and could not
+`query` column held `holographic python engineer` on most rows and could not
 be read per phrase at all. `Aim` no longer joins; one request per phrase is
 what turns that column into a record of which phrase found what.
 
 What genuinely did not exist is `search/aim.json`. The phrases survived a
 session only as an evidence row, so the next session did not know that
-"agentic ai" was the thing that had worked — which is the whole reason this
+"holographic ai" was the thing that had worked — which is the whole reason this
 module exists.
 
 **Ranking is by unique contribution, not by volume.** A phrase that returns
@@ -183,7 +183,7 @@ def rank(store: ProfileStore) -> list[PhraseRow]:
 def by_board(store: ProfileStore) -> list[dict[str, Any]]:
     """Phrase x board — where a phrase works, which is not the same question.
 
-    "agentic ai" being worth running is one fact; it being worth running *on
+    "holographic ai" being worth running is one fact; it being worth running *on
     tecnoempleo* is another, and only the second decides where the next run
     spends its requests.
     """
@@ -259,9 +259,9 @@ def _log(store: ProfileStore, phrase: str | None, board: str, ids: list[str], at
 
 def _contract_aim_survives_a_new_store(root: Path) -> str | None:
     store = _temp_store(root)
-    save_aim(store, Aim(state="stated", terms=("agentic ai", "python developer")))
+    save_aim(store, Aim(state="stated", terms=("holographic ai", "python developer")))
     reloaded = load_aim(ProfileStore(root, "fixture"))
-    if reloaded.state != "stated" or reloaded.terms != ("agentic ai", "python developer"):
+    if reloaded.state != "stated" or reloaded.terms != ("holographic ai", "python developer"):
         return f"a saved aim came back as {reloaded.state}/{reloaded.terms}"
     return None
 
@@ -277,23 +277,23 @@ def _contract_absent_aim_is_unknown(root: Path) -> str | None:
 def _contract_a_phrase_is_kept_whole(root: Path) -> str | None:
     """A term is a phrase. Splitting it on spaces would be the silent bug."""
     store = _temp_store(root)
-    save_aim(store, Aim(state="stated", terms=("agentic ai",)))
+    save_aim(store, Aim(state="stated", terms=("holographic ai",)))
     terms = load_aim(ProfileStore(root, "fixture")).terms
-    if terms != ("agentic ai",):
+    if terms != ("holographic ai",):
         return f"the phrase came back as {terms}"
     return None
 
 
 def _contract_one_request_per_phrase(root: Path) -> str | None:
     """The AND fix, measured as requests rather than as a joined string."""
-    sent = _drive(root, ("agentic ai", "python developer"))
+    sent = _drive(root, ("holographic ai", "python developer"))
     if sent is None:
         return "no steerable board answered, so the contract could not run"
-    steered = [url for url in sent if "agentic" in url or "python" in url]
-    joined = [url for url in steered if "agentic" in url and "python" in url]
+    steered = [url for url in sent if "holographic" in url or "python" in url]
+    joined = [url for url in steered if "holographic" in url and "python" in url]
     if joined:
         return f"{len(joined)} request(s) carried both phrases at once: {joined[0]}"
-    if not any("agentic" in url for url in steered) or not any(
+    if not any("holographic" in url for url in steered) or not any(
         "python+developer" in url or "python%20developer" in url or "python" in url
         for url in steered
     ):
@@ -302,7 +302,7 @@ def _contract_one_request_per_phrase(root: Path) -> str | None:
 
 
 def _contract_an_unsteered_board_is_fetched_once(root: Path) -> str | None:
-    sent = _drive(root, ("agentic ai", "python developer"), unsteered_only=True)
+    sent = _drive(root, ("holographic ai", "python developer"), unsteered_only=True)
     if sent is None:
         return "no unsteered board answered, so the contract could not run"
     repeated = [url for url in set(sent) if sent.count(url) > 1]
@@ -371,17 +371,17 @@ def _contract_a_run_records_what_it_searched_with(root: Path) -> str | None:
     Persisting on the caller's initiative is persistence that is skipped
     exactly when a session ends badly, which is when it was most needed.
     """
-    if _drive(root, ("agentic ai",)) is None:
+    if _drive(root, ("holographic ai",)) is None:
         return "no steerable board answered, so the contract could not run"
     reloaded = load_aim(ProfileStore(root, "fixture"))
-    if reloaded.terms != ("agentic ai",):
+    if reloaded.terms != ("holographic ai",):
         return f"after a run, the recorded aim read {reloaded.state}/{reloaded.terms}"
     return None
 
 
 def _contract_an_empty_phrase_still_ranks(root: Path) -> str | None:
     store = _temp_store(root)
-    _log(store, "agentic ai", "foorilla_en", ["sha256:a"], "2026-01-01T00:00:00+00:00")
+    _log(store, "holographic ai", "foorilla_en", ["sha256:a"], "2026-01-01T00:00:00+00:00")
     _log(store, "cobol on a mainframe", "foorilla_en", [], "2026-01-02T00:00:00+00:00")
     phrases = [row.phrase for row in rank(store)]
     if "cobol on a mainframe" not in phrases:

@@ -1,6 +1,6 @@
 """T243 — what the candidate said is priced, or the ranking says it is not.
 
-A candidate session (test-mode 658fcce2) had traits carrying evidence on thirty
+A candidate session (test mode) had traits carrying evidence on thirty
 of 41 dimensions and weights pricing two. The ranker adds priced dimensions and
 nothing else, so what they said about being comfortable in the job, about
 spoken English being harder than written, about the sectors they dislike could

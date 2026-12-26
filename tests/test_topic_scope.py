@@ -2,7 +2,7 @@
 
 The verdicts live in `tests/fixtures/topic_scope/cases.json`, each with the reason
 it is the one it is, derived from the task text (a payroll startup that values a
-"Background in FinTech", a firmware engineer held as advertising, 58 adverts held
+"Background in AgriTech", a firmware engineer held as advertising, 58 adverts held
 through "ticket restaurant"). The tests below run every case and pin the pieces
 the cases cannot name on their own.
 """
@@ -38,20 +38,20 @@ def test_both_populations_clear_their_floors() -> None:
     assert sum(not c["held"] for c in CASES) >= gate.FEWEST_SHOWN_CASES
 
 
-def _exclusion(value: str = "fintech") -> se.Exclusion:
+def _exclusion(value: str = "agritech") -> se.Exclusion:
     return se.Exclusion(about=f"sector:{value}", stated_at_cycle=1, words="no")
 
 
 def test_a_title_hit_is_named_with_its_words_and_place() -> None:
-    candidate = se.Candidate(offer_id="x", title="Engineer, FinTech", text="plain")
+    candidate = se.Candidate(offer_id="x", title="Engineer, AgriTech", text="plain")
     (said,) = se.held_in_words(candidate, [_exclusion()])
-    assert said == "sector:fintech — «fintech» en el título"
+    assert said == "sector:agritech — «agritech» en el título"
 
 
 def test_a_text_hit_is_named_as_the_advert_text() -> None:
-    candidate = se.Candidate(offer_id="x", text="We are a fintech.")
+    candidate = se.Candidate(offer_id="x", text="We are a agritech.")
     (said,) = se.held_in_words(candidate, [_exclusion()])
-    assert "«fintech» en el texto del anuncio" in said
+    assert "«agritech» en el texto del anuncio" in said
 
 
 def test_an_employer_hold_names_no_words() -> None:
@@ -61,11 +61,11 @@ def test_an_employer_hold_names_no_words() -> None:
 
 
 def test_held_in_words_agrees_with_ruled_out_by_on_what_is_held() -> None:
-    candidate = se.Candidate(offer_id="x", title="Fintech dev", text="Requirements:\n- banking")
+    candidate = se.Candidate(offer_id="x", title="Agritech dev", text="Requirements:\n- banking")
     exclusions = [_exclusion(), _exclusion("banking")]
     said = se.held_in_words(candidate, exclusions)
     assert [s.partition(" — ")[0] for s in said] == list(se.ruled_out_by(candidate, exclusions))
-    assert said and all(s.startswith("sector:fintech") for s in said)
+    assert said and all(s.startswith("sector:agritech") for s in said)
 
 
 # --- the closed rule, not the cases -------------------------------------------
@@ -84,14 +84,14 @@ def test_held_in_words_agrees_with_ruled_out_by_on_what_is_held() -> None:
     ],
 )
 def test_a_section_under_an_off_topic_heading_is_not_read(heading: str) -> None:
-    text = f"We make sensors.\n\n{heading}\n- fintech\n- more fintech\n\nAbout the team\nPlain."
+    text = f"We make sensors.\n\n{heading}\n- agritech\n- more agritech\n\nAbout the team\nPlain."
     kept = ts.topic_text(text)
-    assert "fintech" not in kept and "sensors" in kept and "Plain" in kept
+    assert "agritech" not in kept and "sensors" in kept and "Plain" in kept
 
 
 def test_a_section_ends_at_the_next_heading() -> None:
-    kept = ts.topic_text("Benefits:\n- gym\n\nAbout us:\nWe are a fintech.")
-    assert "fintech" in kept
+    kept = ts.topic_text("Benefits:\n- gym\n\nAbout us:\nWe are a agritech.")
+    assert "agritech" in kept
 
 
 def test_removed_text_never_joins_the_fragments_either_side() -> None:

@@ -1224,7 +1224,7 @@ WORDING_CASES: tuple[tuple[str, str, Salary | None], ...] = (
     ("en", "Salary: £2,500 pcm", _band(2500, None, "GBP", "month")),
     ("en", "Compensation: 120K USD annually", _band(120000, None, "USD", "year")),
     ("en", "Salary: we offer a $1,000 referral bonus and a gym membership", None),
-    ("en", "Gross domestic product of €2.000.000 — we are a fintech", None),
+    ("en", "Gross domestic product of €2.000.000 — we are a agritech", None),
     (
         "es",
         "Salario 30.000 € brutos anuales para la sede de Madrid y 36.000 € para Zurich",

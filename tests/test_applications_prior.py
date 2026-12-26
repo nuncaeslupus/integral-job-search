@@ -19,8 +19,8 @@ from integral.lifecycle import (
 from integral.offers import Offer, compute_offer_id
 from integral.same_vacancy import possibly_same_vacancy
 
-INTERNAL = "Fullstack Software Engineer (x/f/m) - Internal Agentic AI Platform"
-RELISTED = "Fullstack Software Engineer - Agentic Platform"
+INTERNAL = "Fullstack Software Engineer (x/f/m) - Internal Holographic AI Platform"
+RELISTED = "Fullstack Software Engineer - Holographic Platform"
 
 
 @pytest.fixture

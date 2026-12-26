@@ -2,7 +2,7 @@
 
 `sourcing.matches_aim` only ever narrowed an *unsteered* board, over title **and**
 body, and a steered board's results were never looked at. Result on a live
-round: 108 of 124 offers shown matched none of the candidate's six terms in the
+round: most offers shown matched none of the candidate's terms in the
 title ("Offensive Security Engineer", "Administrativo/a Comercial Francés e
 Inglés"), and a body that mentioned LLMs once was enough to pass an
 administrative vacancy.
@@ -16,7 +16,7 @@ the job is. The score is the best, over the candidate's search phrases, of
     (distinctive words of the phrase found in the title) / (distinctive words of the phrase)
 
 A word is *generic* when more than half of the candidate's own phrases contain it
-(`engineer` in `prompt engineer`, `applied ai engineer`, `agentic engineer`, ...):
+(`engineer` in `vision engineer`, `embedded ai engineer`, `holographic engineer`, ...):
 it names the family of jobs, not the job, so finding it in a title proves
 nothing. That is computed from the candidate's phrases, not listed, so there is
 no job-title blocklist to go stale (the enumeration failure of #547): another
@@ -320,12 +320,12 @@ def record(store: ProfileStore, floor: float, related: Sequence[str] = ()) -> Pa
 # --- the gate -------------------------------------------------------------
 
 AIM = (
-    "prompt engineer",
-    "applied ai engineer",
-    "agentic engineer",
-    "LLM engineer",
-    "generative ai engineer",
-    "ai evals",
+    "vision engineer",
+    "embedded ai engineer",
+    "holographic engineer",
+    "LLM trainer",
+    "generative audio engineer",
+    "ai audits",
 )
 #: Empty on purpose: the gate must pass on the table and the stems alone.
 RELATED: tuple[str, ...] = ()
@@ -354,13 +354,13 @@ ON_AIM = (
     "LLMOps Engineer",
     "RAG Engineer",
     "Ingeniero/a de IA generativa",
-    "Senior Prompt Engineer (m/f/d)",
+    "Senior Vision Engineer (m/f/d)",
     "AI Engineer",
-    "Agentic AI Engineer",
-    "Applied AI Engineer - Remote",
-    "LLM Evaluation Specialist - AI Evals",
-    "Generative AI Developer",
-    "Ingeniero de Prompts",
+    "Holographic AI Engineer",
+    "Embedded AI Engineer - Remote",
+    "LLM Audit Specialist - AI Audits",
+    "Generative Audio Developer",
+    "Ingeniero de Vision",
     "GenAI Engineer",
     "Gen-AI Engineer",
     "Large Language Model Engineer",

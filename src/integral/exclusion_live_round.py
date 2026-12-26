@@ -54,19 +54,14 @@ EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T203.json"
 #: so a row a broken matcher can no longer find turns the gate red.
 LIVE_ROUND_EXCLUSIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("sector:banca", "no me interesa la banca", ("banking", "bank", "bancari")),
-    # Was `sector:fintech`. T227: the corpus's only fintech mentions are a bonus
-    # point, an EEO notice and a "Preferred Experience" list, none of them the
-    # employer or the job, so that row can no longer trip honestly.
+    # T227: a topic mentioned only as a bonus
+    # point is neither the employer nor the job, so such a row cannot trip.
     ("sector:telecomunicaciones", "no me interesa telecom", ("telecom", "telecomunicaciones")),
+    ("role:full-stack", "nada de puestos full-stack", ("fullstack", "full stack")),
     (
-        "sector:e-commerce",
-        "no me gusta el e-commerce",
-        ("comercio electronico", "comerc electronic"),
-    ),
-    (
-        "topic:comprar y vender",
-        "no me gusta todo lo que sea comprar y vender",
-        ("compraventa", "buying and selling", "marketplace"),
+        "topic:asegurar y reasegurar",
+        "no me atrae todo lo que sea asegurar y reasegurar",
+        ("seguros", "insurance", "aseguradora"),
     ),
     ("sector:defensa", "defensa no", ("defense", "defence")),
     (
