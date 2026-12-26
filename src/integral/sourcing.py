@@ -1978,8 +1978,9 @@ def _one_board(
             outcome = collect_offer(store, offer, at=at)
             record_sighting(store, offer, at)
             # T224. A refused duplicate was never stored under this id; the
-            # fetch record names the copy that is.
-            collected.append(outcome.duplicate_of or offer.id)
+            # fetch record names the copy that is. #1118: nor is `offer.id` the
+            # stored id when another vacancy with the same text holds it.
+            collected.append(outcome.duplicate_of or outcome.offer_id)
             if outcome.added_as_new:
                 added += 1
                 list_text_only += list_only

@@ -76,7 +76,7 @@ import yaml
 from integral.harness import DEFAULT_STORE_PATH, LabelledAd, load_store
 from integral.identity import ProfileStore, create_profile
 from integral.lifecycle import LifecycleError, collect_offer, load_lifecycle_offer
-from integral.offers import Offer, OfferError, compute_offer_id
+from integral.offers import Offer, OfferError, compute_offer_id, id_matches_text
 from integral.profile import EvidenceLog, EvidenceSubject
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -333,7 +333,7 @@ def check_stimulus(offer: Offer, *, collected_at: str | None = None) -> None:
     failing open is the worse error. Use `check_stored_stimulus` for an offer
     already in the store.
     """
-    if offer.id != compute_offer_id(offer.text):
+    if not id_matches_text(offer):
         raise ElicitationError(
             f"{offer.id}: id does not content-address this text — the text was rewritten "
             "after it was fetched, or the stimulus was invented"
@@ -487,7 +487,7 @@ def collect_stimuli(store: ProfileStore, offers: Iterable[Offer], *, at: str) ->
         outcome = collect_offer(store, offer, at=at)
         # T224. A stimulus refused as another copy of a stored advert was not
         # written under its own id; the id that is stored is the one to return.
-        stored.append(outcome.duplicate_of or offer.id)
+        stored.append(outcome.duplicate_of or outcome.offer_id)
     return stored
 
 

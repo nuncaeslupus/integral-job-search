@@ -99,6 +99,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, get_args
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -106,6 +107,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from integral.advert_identity import identity_query_for, restrict_query
 from integral.dedup import (
     SHINGLE_SIZE,
+    Posting,
     Tombstone,
     jaccard,
     load_tombstones,
@@ -118,9 +120,11 @@ from integral.offers import (
     OfferError,
     OfferStatus,
     Strict,
+    compute_offer_id,
     connect_manual,
     is_advert,
     load_offer,
+    posting_offer_id,
 )
 from integral.offers import save_offer as _save_offer_body
 
@@ -210,6 +214,10 @@ class LifecycleRecord(Strict):
     # reads this field back off disk rather than trusting its own bookkeeping
     # of which path it called.
     revived: bool = False
+    # #1118. Every other posting merged into this offer: a re-post on another
+    # board, or the same vacancy listed under another office. Its url and place
+    # are kept here because the offer body holds one of each.
+    merged_postings: tuple[Posting, ...] = ()
 
     @property
     def current_status(self) -> OfferStatus:
@@ -604,6 +612,7 @@ def build_tombstone(offer: Offer, record: LifecycleRecord, *, purged_at: str) ->
         last_status=offer.status,
         resightings=0,
         last_resighting=None,
+        postings=(posting_of(offer), *record.merged_postings),
     )
 
 
@@ -638,11 +647,14 @@ def purge_batch(
 # §7.4 — collection through the tombstone gate, and explicit revival
 
 
+#: What `_fields_on_disk` reads off one stored offer.
+_Fields = tuple[str | None, str | None, str | None]
+
 #: T224. offers dir -> {offer id: ((mtime_ns, size), identity)}. Re-read only for
 #: a file whose stamp moved, so `collect_offer` over a 3,000-offer tree is one
 #: directory scan rather than 3,000 JSON parses per incoming advert. Only the
 #: *identity* is cached; a status is always read from disk (see `stored_copies`).
-_IDENTITY_CACHE: dict[Path, dict[str, tuple[tuple[int, int], tuple[str | None, str | None]]]] = {}
+_IDENTITY_CACHE: dict[Path, dict[str, tuple[tuple[int, int], _Fields]]] = {}
 
 
 def normalise_name(value: str | None) -> str:
@@ -682,35 +694,36 @@ def posting_key(title: str | None, company: str | None) -> str | None:
     return json.dumps([employer, role], ensure_ascii=False)
 
 
-def _fields_on_disk(path: Path) -> tuple[str | None, str | None]:
-    """(advert identity, posting key) of the offer file at `path`, from its raw
-    JSON. An unreadable file has neither — it cannot be matched, never matched
-    wrongly. A url-less file still has a posting key when it names both an
-    employer and a title (T225)."""
+def _fields_on_disk(path: Path) -> _Fields:
+    """(advert identity, posting key, `compute_offer_id` of its text) of the offer
+    file at `path`, from its raw JSON. An unreadable file has
+    none — it cannot be matched, never matched wrongly. A url-less file still has a
+    posting key when it names both an employer and a title (T225)."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         url = raw.get("url")
         source = raw.get("source")
         title = raw.get("title")
         company = raw.get("company")
+        text = raw.get("text")
     except (OSError, ValueError, AttributeError):
-        return (None, None)
+        return (None, None, None)
     if not is_advert(raw):  # T255: an open application is the same as no advert
-        return (None, None)
+        return (None, None, None)
     identity = (
         advert_identity(url, source) if isinstance(url, str) and isinstance(source, str) else None
     )
     key = posting_key(
         title if isinstance(title, str) else None, company if isinstance(company, str) else None
     )
-    return (identity, key)
+    return (identity, key, compute_offer_id(text) if isinstance(text, str) else None)
 
 
 def _identity_on_disk(path: Path) -> str | None:
     return _fields_on_disk(path)[0]
 
 
-def _scan_stored(store: ProfileStore) -> dict[str, tuple[str | None, str | None]]:
+def _scan_stored(store: ProfileStore) -> dict[str, _Fields]:
     directory = Path(store.path("offers"))
     if not directory.is_dir():
         return {}
@@ -836,8 +849,12 @@ def _body_without_places(offer: Offer) -> str:
     and part by part (`London, UK` -> `London, UK`, `London`, `UK`), longest
     first. Only that offer's declared places are removed, never a list of known
     cities, so a body naming a different city than its location stays different."""
-    body = offer.text
-    raw = offer.location.raw if offer.location else None
+    return _same_board_tokens(
+        _without_places(offer.text, offer.location.raw if offer.location else None)
+    )
+
+
+def _without_places(body: str, raw: str | None) -> str:
     if raw and raw.strip():
         names = {raw.strip(), *(p.strip() for p in _PLACE_SPLIT.split(raw))}
         for name in sorted((n for n in names if len(n) >= 2), key=len, reverse=True):
@@ -846,14 +863,17 @@ def _body_without_places(offer: Offer) -> str:
             # one body and not the other.
             flags = 0 if len(name) <= 3 else re.IGNORECASE
             body = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", " ", body, flags=flags)
-    return _same_board_tokens(body)
+    return body
 
 
 def same_board_body_similarity(offer: Offer, other: Offer) -> float:
     """Shingled Jaccard of the two bodies after `_body_without_places`; 0.0 when
     either has fewer words than one shingle (a stub's text says nothing, and
     `shingles` would otherwise score two equal stubs 1.0)."""
-    a, b = _body_without_places(offer), _body_without_places(other)
+    return _body_similarity(_body_without_places(offer), _body_without_places(other))
+
+
+def _body_similarity(a: str, b: str) -> float:
     if len(a.split()) < SHINGLE_SIZE or len(b.split()) < SHINGLE_SIZE:
         return 0.0
     return jaccard(shingles(a), shingles(b))
@@ -897,6 +917,204 @@ def stored_same_board_twin(store: ProfileStore, offer: Offer) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# #1118 — two adverts with the same text
+
+
+#: `source` values that name how an advert arrived, not the board it is on.
+_NOT_A_BOARD = frozenset({"", "manual", "web_search"})
+
+#: Words in a place that say how the work is delivered.
+_DELIVERY = frozenset(
+    {"remote", "remoto", "remota", "remot", "hybrid", "hibrido", "hibrida"}
+    | {"onsite", "site", "sede", "presencial", "teletrabajo"}
+)
+#: Joining words, dropped only in lower case: `OR`, `IN` and `DE` are places.
+_JOINING = frozenset({"in", "en", "on", "of", "and", "or", "y", "i", "de", "del"})
+
+
+def posting_of(offer: Offer) -> Posting:
+    where = offer.location
+    return Posting(
+        source=offer.source,
+        source_ref=offer.source_ref,
+        url=offer.url,
+        title=offer.title,
+        company=offer.company,
+        place=where.raw if where else None,
+        country=where.country if where else None,
+    )
+
+
+@lru_cache(maxsize=1024)
+def _place_parts(posting: Posting) -> tuple[frozenset[str], frozenset[str]]:
+    """(place words, country codes) a posting states; `España`, `Spain` and `ES`
+    are one country. Words that say only how the work is delivered are no place."""
+    from integral.eligibility import _COUNTRY_TERMS  # eligibility imports offers
+
+    def fold(text: str) -> str:
+        decomposed = unicodedata.normalize("NFKD", normalise_name(text))
+        return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+    codes = {fold(term): code for code, terms in _COUNTRY_TERMS.items() for term in terms}
+    words: set[str] = set()
+    countries: set[str] = set()
+    for part in [*_PLACE_SPLIT.split(posting.place or ""), posting.country or ""]:
+        kept = [
+            word
+            for word in re.findall(r"[^\W_]+", part)
+            if word not in _JOINING and fold(word) not in _DELIVERY
+        ]
+        name = " ".join(kept)
+        code = codes.get(fold(part)) or codes.get(fold(name))
+        if code or name in _COUNTRY_TERMS:
+            countries.add(code or name)
+        elif name and part == posting.country:
+            countries.add(name.upper())
+        else:
+            words |= set(fold(name).split())
+    return frozenset(words), frozenset(countries)
+
+
+def _places_differ(a: Posting, b: Posting) -> bool:
+    """Whether the two state different places. One that states none, or only a
+    wider or narrower form of the other's (`Madrid` / `Madrid, España`), does not."""
+    words_a, countries_a = _place_parts(a)
+    words_b, countries_b = _place_parts(b)
+    if countries_a and countries_b and not countries_a & countries_b:
+        return True
+    return bool(words_a and words_b) and not (words_a <= words_b or words_b <= words_a)
+
+
+def _titles_differ(a: Posting, b: Posting, *, same_board: bool) -> bool:
+    """Whether both have a title and the titles name two roles, by the rules of
+    `same_vacancy`. A board that writes the place into the title is read without
+    it: the place is compared on its own. Another board may trim a title, so
+    there the looser rule holds."""
+    from integral.same_vacancy import possibly_same_vacancy, same_vacancy
+
+    if not normalise_name(a.title) or not normalise_name(b.title):
+        return False
+    rule = same_vacancy if same_board else possibly_same_vacancy
+    bare = (_without_places(a.title or "", a.place), _without_places(b.title or "", b.place))
+    return not any(
+        normalise_name(x) == normalise_name(y) != "" or rule("x", x, "x", y)
+        for x, y in ((a.title, b.title), bare)
+    )
+
+
+def _same_posting(a: Posting, b: Posting, text: str) -> bool | None:
+    """Whether two postings that share `text` are one vacancy. `None`: nothing
+    says they are not, which is how a paste with no url and no title reads."""
+    from integral.same_vacancy import employer_key, same_vacancy
+
+    url_a, url_b = advert_identity(a.url, a.source), advert_identity(b.url, b.source)
+    if url_a is not None and url_a == url_b:
+        return True
+    one_source = a.source == b.source and a.source not in _NOT_A_BOARD
+    refs = bool(one_source and a.source_ref and b.source_ref)
+    if refs and a.source_ref == b.source_ref:
+        return True
+    host_a, host_b = urlsplit(url_a or "").netloc, urlsplit(url_b or "").netloc
+    same_board = one_source or (host_a != "" and host_a == host_b)
+    employer_a, employer_b = employer_key(a.company), employer_key(b.company)
+    if employer_a and employer_b and employer_a != employer_b:
+        return False
+    if _titles_differ(a, b, same_board=same_board):
+        return False
+    if _places_differ(a, b):
+        # T276: one board's listing of one vacancy under several offices, by the
+        # same three checks as `stored_same_board_twin`.
+        return (
+            one_source
+            and posting_key(a.title, a.company) == posting_key(b.title, b.company)
+            and same_vacancy(a.company, a.title, b.company, b.title)
+            and _body_similarity(
+                _same_board_tokens(_without_places(text, a.place)),
+                _same_board_tokens(_without_places(text, b.place)),
+            )
+            >= SAME_BOARD_TEXT_THRESHOLD
+        )
+    named = bool(employer_a and employer_b and normalise_name(a.title) and normalise_name(b.title))
+    if same_board and (refs or (url_a is not None and url_b is not None)):
+        # Two postings of one board: one vacancy only if employer and title say so.
+        return named
+    return True if named and a.place and b.place else None
+
+
+def _is_one_of(known: Sequence[Posting], posting: Posting, text: str) -> bool | None:
+    """`_same_posting` against every posting of one vacancy. One that says it is the
+    same settles it; otherwise one that says it is not does."""
+    verdicts = [_same_posting(k, posting, text) for k in known]
+    return True if True in verdicts else False if False in verdicts else None
+
+
+def _with_posting(known: tuple[Posting, ...], posting: Posting) -> tuple[Posting, ...]:
+    """`known` plus `posting`, unless it is there already or says nothing. A url
+    whose query alone changed since is there already, so a board that numbers its
+    results does not add a row per search."""
+
+    def names(p: Posting) -> tuple[str | None, ...]:
+        return (p.title, p.company, p.place, p.country)
+
+    def page(p: Posting) -> str | None:
+        return canonicalize_url(p.url).partition("?")[0] if p.url else None
+
+    if posting.url is None and not any(names(posting)):
+        return known
+    identity = advert_identity(posting.url, posting.source)
+    for k in known:
+        if identity is not None and advert_identity(k.url, k.source) == identity:
+            return known
+        if page(k) == page(posting) and names(k) == names(posting) and k.source == posting.source:
+            return known
+    return (*known, posting)
+
+
+def _tombstone_postings(tombstone: Tombstone) -> tuple[Posting, ...]:
+    return tombstone.postings or (Posting(url=tombstone.url),)
+
+
+def _note_merged(store: ProfileStore, offer_id: str, posting: Posting) -> None:
+    """Keep the url, place and board of a posting merged into the stored
+    `offer_id`. Its status, history and purge clock do not move; a pair that does
+    not load is left alone."""
+    try:
+        offer, record = load_lifecycle_offer(store, offer_id)
+    except (OfferError, LifecycleError):
+        return
+    known = (posting_of(offer), *record.merged_postings)
+    merged = _with_posting(known, posting)
+    if merged != known:
+        record = record.model_copy(update={"merged_postings": merged[1:]})
+        store.write_json(record.model_dump(mode="json"), *_lifecycle_parts(offer_id))
+
+
+def _stored_with_text(store: ProfileStore, offer: Offer, scan: dict[str, _Fields]) -> str | None:
+    """The stored offer that has `offer`'s text (or its id) and is the same vacancy,
+    or `None`. One that says so comes before one that nothing tells apart."""
+    text_id = compute_offer_id(offer.text)
+    same = [i for i, fields in scan.items() if fields[2] == text_id or i == offer.id]
+    undecided: str | None = None
+    for stored_id in sorted(same, key=lambda i: (i != offer.id, i)):
+        try:
+            stored = load_offer(store, stored_id)
+        except OfferError:
+            if stored_id == offer.id:  # nothing to compare: its record and history stand
+                undecided = stored_id
+            continue
+        try:
+            merged = load_lifecycle_offer(store, stored_id)[1].merged_postings
+        except LifecycleError:
+            merged = ()
+        verdict = _is_one_of((posting_of(stored), *merged), posting_of(offer), offer.text)
+        if verdict:
+            return stored_id
+        if verdict is None and undecided is None:
+            undecided = stored_id
+    return undecided
+
+
 def _legacy_tombstone_for(
     tombstones: Sequence[Tombstone], offer: Offer, identity: str | None
 ) -> Tombstone | None:
@@ -917,6 +1135,8 @@ class CollectionOutcome:
     tombstone check — the fact `resurrected_purged_offers` is ultimately
     counted from."""
 
+    #: The id the offer is stored under when it was added, which is not always the
+    #: id it came with (#1118); otherwise the id it came with.
     offer_id: str
     added_as_new: bool
     matched_tombstone: str | None
@@ -929,6 +1149,14 @@ def collect_offer(store: ProfileStore, offer: Offer, *, at: str) -> CollectionOu
     """The one gate a connector, or a re-collection pass, must go through
     (§7.4). Never called `save_offer`/`save_lifecycle_offer` directly for a
     freshly-seen ad without checking this first.
+
+    The same text is not proof of the same vacancy (#1118): a list card can carry
+    only the employer's introduction, and an agency reuses one body. So a text
+    match, against a tombstone or a stored offer, counts only when
+    `_same_posting` does not tell the two apart by employer, title, place or
+    posting. One it does tell apart is stored, under `posting_offer_id` when the
+    text's own id is taken; `CollectionOutcome.offer_id` is the id it has. A
+    posting that is merged is kept in the survivor's `merged_postings`.
 
     Matched two ways: by `offer.id` (T11's id is content-addressed off the
     verbatim text, so a byte-identical re-collection of a tombstoned ad
@@ -955,22 +1183,43 @@ def collect_offer(store: ProfileStore, offer: Offer, *, at: str) -> CollectionOu
         )
     tombstones = current_tombstones(store)
     identity = offer_identity(offer)
-    matched = tombstones.get(offer.id)
+    posting = posting_of(offer)
+    text_sha256 = compute_text_sha256(offer.text)
+    matched = tombstone_match(list(tombstones.values()), url_canonical=identity)
+    matched = matched or _legacy_tombstone_for(list(tombstones.values()), offer, identity)
     if matched is None:
-        text_sha256 = compute_text_sha256(offer.text)
-        matched = tombstone_match(
-            list(tombstones.values()), url_canonical=identity, text_sha256=text_sha256
-        ) or _legacy_tombstone_for(list(tombstones.values()), offer, identity)
+        same_text = [
+            t
+            for t in tombstones.values()
+            if (t.offer_id == offer.id or t.text_sha256 == text_sha256)
+            and _is_one_of(_tombstone_postings(t), posting, offer.text) is not False
+        ]
+        matched = next((t for t in same_text if t.offer_id == offer.id), None) or next(
+            iter(same_text), None
+        )
     if matched is not None:
-        _record_resighting(store, matched, at=at)
+        _record_resighting(store, matched, posting, at=at)
         return CollectionOutcome(offer.id, added_as_new=False, matched_tombstone=matched.offer_id)
-    if store.path(*_lifecycle_parts(offer.id)).exists():
+    scan = _scan_stored(store)
+    stored_id = _stored_with_text(store, offer, scan)
+    taken = offer.id in scan
+    if stored_id is None and not taken and store.path(*_lifecycle_parts(offer.id)).exists():
+        # A record whose body is gone: nothing to compare, history kept.
         return CollectionOutcome(offer.id, added_as_new=False, matched_tombstone=None)
+    if stored_id is not None and store.path(*_lifecycle_parts(stored_id)).exists():
+        _note_merged(store, stored_id, posting)
+        return CollectionOutcome(
+            offer.id,
+            added_as_new=False,
+            matched_tombstone=None,
+            duplicate_of=stored_id if stored_id != offer.id else None,
+        )
     # T224. Another copy of this advert is already stored — under a different
     # text hash, because a list row's text changes between searches. Storing
     # this one would hand any rule-out recorded against the first a second id to
     # escape through, so it is a re-sighting and nothing is written.
-    copies = stored_copies_of(store, identity, excluding=offer.id) if identity else []
+    keep = stored_id or offer.id
+    copies = sorted(i for i, f in scan.items() if identity and f[0] == identity and i != keep)
     if copies:
         return CollectionOutcome(
             offer.id, added_as_new=False, matched_tombstone=None, duplicate_of=copies[0]
@@ -980,19 +1229,30 @@ def collect_offer(store: ProfileStore, offer: Offer, *, at: str) -> CollectionOu
     # matches. Stored a second time it is a second id to rule out.
     twin = stored_same_board_twin(store, offer)
     if twin is not None:
+        _note_merged(store, twin, posting)
         return CollectionOutcome(
             offer.id, added_as_new=False, matched_tombstone=None, duplicate_of=twin
         )
+    if stored_id is None and (offer.id in tombstones or taken):
+        # Taken by a different posting with the same text, live or purged.
+        keep = posting_offer_id(offer)
+    offer = offer.model_copy(update={"id": keep})
     record = track_new_offer(offer, at=at)
     save_lifecycle_offer(store, offer, record)
     return CollectionOutcome(offer.id, added_as_new=True, matched_tombstone=None)
 
 
-def _record_resighting(store: ProfileStore, tombstone: Tombstone, *, at: str) -> Tombstone:
+def _record_resighting(
+    store: ProfileStore, tombstone: Tombstone, posting: Posting, *, at: str
+) -> Tombstone:
     """§7.4: 'its `resightings` counter increments and it is dropped.'
     Appended as a new ledger row, not a rewrite — see `current_tombstones`."""
     updated = tombstone.model_copy(
-        update={"resightings": tombstone.resightings + 1, "last_resighting": at}
+        update={
+            "resightings": tombstone.resightings + 1,
+            "last_resighting": at,
+            "postings": _with_posting(_tombstone_postings(tombstone), posting),
+        }
     )
     _append_tombstone(store, updated)
     return updated
@@ -1015,11 +1275,19 @@ def revive(store: ProfileStore, tombstone_id: str, offer: Offer, *, at: str) -> 
         raise LifecycleError(f"{tombstone_id!r} is not a tombstoned offer — nothing to revive")
     if offer.status != "new":
         raise LifecycleError("a revived offer must start 'new', same as any freshly collected one")
+    if offer.id != tombstone_id and store.path(*_lifecycle_parts(offer.id)).exists():
+        # #1118. The text's own id is a different, live vacancy: leave it alone.
+        offer = offer.model_copy(update={"id": tombstone_id})
     event = TransitionEvent(
         from_status=None, to_status="new", at=at, reason=f"explicit revival of {tombstone_id}"
     )
     record = LifecycleRecord(
-        offer_id=offer.id, collected_at=at, status_changed_at=at, history=(event,), revived=True
+        offer_id=offer.id,
+        collected_at=at,
+        status_changed_at=at,
+        history=(event,),
+        revived=True,
+        merged_postings=tombstones[tombstone_id].postings[1:],
     )
     save_lifecycle_offer(store, offer, record)
     return record

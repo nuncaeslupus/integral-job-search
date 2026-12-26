@@ -313,13 +313,19 @@ def attribution_round() -> tuple[list[tuple[str, SourceKind | None]], str]:
             ProfileStore(Path(tmp) / "p", "fixture"), 0.0
         )  # the filter is not under test here
         store = ProfileStore(Path(tmp) / "p", "fixture")
-        # The `known` advert, already in the store before the round reads it.
-        planted = Offer(
-            id=compute_offer_id(ATTRIBUTION_KNOWN_TEXT),
-            source="planted",
-            text=ATTRIBUTION_KNOWN_TEXT,
-        )
-        collect_offer(store, planted, at=at)
+
+        def known_text(site: str, index: int) -> str:
+            return f"{ATTRIBUTION_KNOWN_TEXT} {site} {index}"
+
+        # The `known` adverts, already in the store before the round reads them:
+        # one per answer, since rows under two titles or two employers are two
+        # vacancies even with one text (#1118).
+        for site, (_, answers) in ATTRIBUTION_BOARDS.items():
+            for index, answer in enumerate(answers):
+                if answer == "known":
+                    text = known_text(site, index)
+                    planted = Offer(id=compute_offer_id(text), source="planted", text=text)
+                    collect_offer(store, planted, at=at)
 
         def fetch(request: ListRequest) -> Response:
             parts = urlsplit(request.url)
@@ -335,7 +341,7 @@ def attribution_round() -> tuple[list[tuple[str, SourceKind | None]], str]:
                 return Response(200, json.dumps({"jobs": []}))
             if answer == "badrow":
                 return Response(200, json.dumps({"jobs": [{"title": f"{site}{index}"}]}))
-            body = ATTRIBUTION_KNOWN_TEXT if answer == "known" else f"an advert at {site} {index}"
+            body = known_text(site, index) if answer == "known" else f"an advert at {site} {index}"
             return Response(
                 200, json.dumps({"jobs": [{"title": f"advert {site}{index}", "body": body}]})
             )
@@ -365,7 +371,7 @@ def attribution_round() -> tuple[list[tuple[str, SourceKind | None]], str]:
             (offer.source, offer.source_kind)
             for path in store.path("offers").glob("sha256*.json")
             for offer in [load_lifecycle_offer(store, path.stem)[0]]
-            if offer.id != planted.id
+            if offer.source != "planted"
         ]
     return stored, run.summary()
 

@@ -849,9 +849,23 @@ def detect_expired(
 # tombstones — consulted here, written by S5
 
 
+class Posting(Strict):
+    """Where one vacancy was seen, and what the board called it there (#1118).
+
+    What tells two adverts with the same text apart. Never the text itself."""
+
+    source: str = ""
+    source_ref: str | None = None
+    url: str | None = None
+    title: str | None = None
+    company: str | None = None
+    place: str | None = None
+    country: str | None = None
+
+
 class Tombstone(Strict):
-    """§7.4's tombstone shape, verbatim. Carries no ad body — that is the
-    point of purging, and this module never adds one."""
+    """§7.4's tombstone shape, plus `postings` (#1118). Carries no ad body — that
+    is the point of purging, and this module never adds one."""
 
     offer_id: str
     url: str | None = None
@@ -862,6 +876,9 @@ class Tombstone(Strict):
     last_status: str
     resightings: int = Field(ge=0)
     last_resighting: str | None = None
+    # #1118. The purged offer's own posting, then the ones merged into it. Empty on
+    # a row written before the field existed, which is read by its `url` alone.
+    postings: tuple[Posting, ...] = ()
 
 
 def load_tombstones(path: Path) -> list[Tombstone]:
