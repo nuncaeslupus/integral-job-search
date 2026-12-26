@@ -2974,3 +2974,32 @@ def test_a_disabled_package_is_not_sourced(tmp_path: Path) -> None:
     assert "disabled (enabled: false): flood_en" in run.summary()
     coverage = assess_coverage("ES", [package])
     assert coverage.usable == coverage.unreadable == ()
+
+
+def test_rows_whose_card_text_is_the_employers_introduction_are_all_stored(
+    store: ProfileStore,
+) -> None:
+    """#1118. Nine adverts of this page share one card text, and the advert pages
+    are refused, so the card text is all there is. Each is stored, and the fetch
+    log names the id each one has."""
+    from integral.connector_coverage import installed_packages
+    from integral.sourcing import _one_board
+
+    package = next(p for p in installed_packages(_CONNECTORS) if p.name == "trabajos_es")
+    page = (_CONNECTORS / "trabajos_es" / "probe" / "list.html").read_text(encoding="utf-8")
+    outcome = _one_board(
+        store,
+        package,
+        "farmacia",
+        fetch=lambda r: Response(200, page) if "CADENA=" in r.url else Response(403, ""),
+        at=AT,
+        directory=_CONNECTORS,
+        page_count=1,
+        robots=_robots(),
+    )
+    stored = _stored_offers(store)
+    by_text: dict[str, set[str]] = {}
+    for offer in stored:
+        by_text.setdefault(offer["text"], set()).add(offer["url"])
+    assert max(len(urls) for urls in by_text.values()) == 9, outcome
+    assert offers_without_a_recorded_fetch(store) == []

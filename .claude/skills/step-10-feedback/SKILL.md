@@ -67,7 +67,8 @@ rule_out(store, offer_id, "yo no soy applied researcher", at=now)  # -> screened
 
 Both go through `feedback.record_decision`, so the sentence lands in the
 advert's own history **and** in `profile/evidence.jsonl`, and the weights are
-rebuilt before the next ranking is computed. `rule_out` refuses a blank
+rebuilt before the next ranking is computed (re-rank with step 9's command,
+`integral.ranking_run`). `rule_out` refuses a blank
 reason: a `screened_out` with nothing behind it records the verdict and loses
 the only part worth keeping.
 

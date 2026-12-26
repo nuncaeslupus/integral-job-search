@@ -34,6 +34,7 @@ from integral.reaction_elicit import (
     SOURCE_HOSTS,
     ElicitationError,
     _hostname,
+    check_stored_stimulus,
     collect_stimuli,
     connector_hosts,
     corpus_stimuli,
@@ -674,3 +675,13 @@ def test_a_pattern_that_is_not_a_host_slot_is_not_expanded_per_employer(tmp_path
         encoding="utf-8",
     )
     assert reaction_elicit.connector_hosts(tmp_path) == {}
+
+
+def test_two_stimuli_with_one_text_are_both_stored_and_can_be_shown(tmp_path: Path) -> None:
+    """#1118: the second has its own id, which still answers for its text."""
+    store = _store(tmp_path)
+    first = _live_offer(title="Backend", company="Uno")
+    second = _live_offer(title="Celador", company="Dos", url="https://remotive.com/ad/2")
+    ids = collect_stimuli(store, [first, second], at=_AT)
+    assert ids[0] == first.id != ids[1]
+    assert [check_stored_stimulus(store, i).title for i in ids] == ["Backend", "Celador"]

@@ -217,15 +217,24 @@ def test_disagreeing_cues_on_a_bipolar_dimension_go_to_the_model() -> None:
     assert cue_findings(ad, dimension) is None
 
 
-def test_a_negatable_cue_inverts_rather_than_disappearing() -> None:
-    """ "no on-call" is evidence *against*, not absence of evidence."""
+def test_a_denied_unipolar_cue_reads_as_absent_rather_than_disappearing() -> None:
+    """ "no on-call" states the lowest rung; a unipolar scale has nothing below it."""
     dimension = _with_cues(
         _dimension("on_call_load"), [Cue(pattern=r"guardias", value=0.8, negatable=True)]
     )
     plain = cue_findings(normalise(_offer("Incluye guardias rotativas.")), dimension)
     negated = cue_findings(normalise(_offer("El puesto es sin guardias.")), dimension)
     assert plain is not None and plain.value > 0 and not plain.negated
-    assert negated is not None and negated.value < 0 and negated.negated
+    assert negated is not None and negated.value == 0.0 and negated.negated
+
+
+def test_a_scale_with_no_absent_rung_gives_a_denied_cue_no_value() -> None:
+    """Seniority starts at "junior", so "not a junior role" names no rung."""
+    dimension = _with_cues(
+        _dimension("seniority_expectation"), [Cue(pattern=r"junior", value=0.2, negatable=True)]
+    )
+    assert cue_findings(normalise(_offer("Es un puesto junior.")), dimension) is not None
+    assert cue_findings(normalise(_offer("No es un puesto junior.")), dimension) is None
 
 
 def test_no_cue_match_is_unsettled_and_never_absent() -> None:

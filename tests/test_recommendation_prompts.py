@@ -444,11 +444,11 @@ def test_both_lines_exist_in_every_catalogue_language() -> None:
         assert lines.strengths and lines.widen and "{" not in lines.strengths + lines.widen
 
 
-def test_step_nine_skill_passes_the_page_and_records_the_lines() -> None:
-    text = _skills()["step-09-ranking"]
-    assert "standing_for_store(store, stack, show)" in text
-    assert "standing=lines" in text
-    assert "partition(store, page_ids(ranking, limit, offset))" in text
+def test_step_nine_skill_says_both_standing_lines() -> None:
+    """`tests/test_ranking_run.py` checks that the command records them with the batch."""
+    text = " ".join(_skills()["step-09-ranking"].split())
+    assert "the two lines under `Say after the cards`" in text
+    assert "Say both, always. `--present` records them" in text
 
 
 def test_the_connector_recommendation_states_its_cost_first() -> None:

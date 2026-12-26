@@ -25,6 +25,7 @@ from integral.identity import ProfileStore, create_profile
 from integral.lifecycle import (
     _append_tombstone,
     build_tombstone,
+    collect_offer,
     load_lifecycle_offer,
     save_lifecycle_offer,
     track_new_offer,
@@ -628,3 +629,46 @@ def test_json_ld_is_found_quickly_in_a_page_of_unclosed_scripts() -> None:
     started = time.monotonic()
     assert _job_postings(block + unclosed) == [{"@type": "JobPosting"}]
     assert time.monotonic() - started < 5
+
+
+def test_an_employer_copy_whose_text_another_vacancy_holds_is_still_promoted(
+    tmp_path: Path,
+) -> None:
+    """#1118: the text's own id belongs to another city's advert, so the employer
+    copy is stored under its own, and that is the id the aggregator points at."""
+    store, agg_id = _setup(tmp_path)
+    twin, _ = _setup(tmp_path / "twin")
+    copy_id = _run(twin, agg_id, Response(200, _page(POSTING), URL))[0].canonical_id
+    assert copy_id
+    other = load_offer(twin, copy_id).model_copy(
+        update={"company": "Otra Casa SL", "url": "https://otra.example/jobs/1"}
+    )
+    collect_offer(store, other, at=AT)
+
+    result, _ = _run(store, agg_id, Response(200, _page(POSTING), URL))
+
+    assert result.outcome == "canonical" and result.canonical_id not in (None, other.id)
+    assert primary_offer(store, agg_id).company == "Real SL"
+    assert load_offer(store, other.id) == other
+
+
+def test_an_employer_copy_with_the_aggregators_own_text_does_not_retire_it(
+    tmp_path: Path,
+) -> None:
+    """The aggregator's copy may hold its own id rather than its text's (#1118);
+    it must not be archived as a duplicate of itself."""
+    store, first_id = _setup(tmp_path)
+    copy_id = _run(store, first_id, Response(200, _page(POSTING), URL))[0].canonical_id
+    assert copy_id
+    text = load_offer(store, copy_id).text
+    other = connect_manual(text, title="Backend Engineer", company="Aggregator")
+    agg_id = collect_offer(store, other, at=AT).offer_id
+    assert agg_id not in (copy_id, other.id)
+    brief = load_brief(store, first_id)
+    assert brief
+    save_brief(store, brief.model_copy(update={"offer_id": agg_id}))
+
+    result, _ = _run(store, agg_id, Response(200, _page(POSTING), URL))
+
+    assert result.outcome == "fallback"
+    assert load_offer(store, agg_id).status == "new"

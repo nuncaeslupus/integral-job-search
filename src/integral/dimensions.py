@@ -224,9 +224,11 @@ class Elicitation(Strict):
 class Cue(Strict):
     r"""A regex over ad text and the dimension value a match contributes.
 
-    `negatable` records that a negated match inverts the sign rather than
-    dropping the cue — "no on-call" is evidence *against*, not absence of
-    evidence (spec risk register; T16).
+    `negatable` records that a denied match counts as evidence rather than being
+    dropped: the opposite pole on a bipolar scale, "absent" on a unipolar one whose
+    cues state a single rung ("no on-call"), and no value where they tell degrees
+    apart ("not fully remote"). A denied cue without it is ignored (spec risk
+    register; T16).
 
     `denies` is for the other shape, which `negatable` cannot reach: a cue whose
     pattern **contains its own negator**. `_is_negated` looks *backwards* from a
