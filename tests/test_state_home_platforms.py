@@ -747,3 +747,58 @@ def test_a_lock_left_by_a_killed_run_is_taken_over(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert "new.txt" in _git(state, "ls-files")
     assert not stale.exists()
+
+
+def _with_key(state: Path) -> Path:
+    key = state / "profiles" / "alice" / "secrets" / "serpapi.env"
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text("SERPAPI_KEY=local\n")
+    return key
+
+
+def test_backup_leaves_secrets_folders_out(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state = tmp_path / "state"
+    key = _with_key(state)
+    (state / "secrets").mkdir()
+    (state / "secrets" / "other.env").write_text("X=1\n")
+    (state / "profiles" / "alice" / "cv.json").write_text("{}")
+
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+
+    tracked = _git(state, "ls-files")
+    assert "profiles/alice/cv.json" in tracked
+    assert "secrets" not in tracked
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+
+
+@pytest.mark.parametrize("rival_pushed", [False, True])
+def test_backup_drops_an_already_tracked_secret_and_keeps_the_file(
+    tmp_path: Path, rival_pushed: bool
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    state, origin = _repo_with_origin(tmp_path, "state")
+    key = _with_key(state)
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    _git(state, "add", "-A")
+    _git(state, *ident, "commit", "-q", "-m", "old backup")
+    _git(state, "push", "-q", "origin", "main")
+    if rival_pushed:
+        rival = tmp_path / "rival"
+        subprocess.run(["git", "clone", "-q", str(origin), str(rival)], check=True)
+        (rival / "rival.txt").write_text("r")
+        _git(rival, "add", "-A")
+        _git(rival, *ident, "commit", "-q", "-m", "rival")
+        _git(rival, "push", "-q", "origin", "main")
+
+    done = _backup(state, home)
+    assert done.returncode == 0, done.stderr
+
+    assert "secrets" not in _git(origin, "ls-tree", "-r", "--name-only", "main")
+    assert key.read_text() == "SERPAPI_KEY=local\n"
+    assert "replace any key" in done.stderr
+    if rival_pushed:
+        assert (state / "rival.txt").is_file()

@@ -10,6 +10,7 @@
 # forces a push. With a remote, it first rebases onto what other machines pushed,
 # so their files arrive in DIR; a conflict (two machines changed one file, logs
 # included) aborts with exit 3 leaving DIR at its own last commit. It never touches any directory but DIR.
+# Folders named `secrets` are never committed.
 #
 # The remote must be PRIVATE — profiles hold a candidate's history. See
 # docs/distribution.md §2. In an ephemeral cloud container this is necessary,
@@ -136,10 +137,30 @@ until mkdir "$lock" 2>/dev/null; do
   sleep 2
   waited=$((waited + 2))
 done
-trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+# Where local secrets/ files wait while a rebase checks out a commit that still
+# tracks them (git will not overwrite an untracked file).
+aside="$dir/.git/integral-secrets-aside"
+restore_secrets() {
+  [ -d "$aside" ] || return 0
+  (cd "$aside" && find . ! -type d -print) | while IFS= read -r f; do
+    mkdir -p "$dir/$(dirname "$f")"
+    mv -f "$aside/$f" "$dir/$f"
+  done
+  find "$aside" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+}
+trap 'restore_secrets; rmdir "$lock" 2>/dev/null || true' EXIT
+# A run that was killed mid-rebase left them there.
+restore_secrets
 
 # The user's global ignore file must not decide what a candidate's backup holds.
 git -C "$dir" -c core.excludesFile=/dev/null add -A
+# `secrets/` folders (API keys) stay on this machine. This also drops from the
+# index what an earlier version of this script committed; no file is deleted.
+secrets_spec=':(glob)**/secrets/**'
+if [ -n "$(git -C "$dir" ls-tree -r --name-only HEAD 2>/dev/null | grep -E '(^|/)secrets/' | head -n 1)" ]; then
+  echo "backup_state_home: note: secrets/ files are no longer backed up, but earlier commits in $dir still hold them; replace any key stored there" >&2
+fi
+git -C "$dir" rm -r --cached --quiet --ignore-unmatch -- "$secrets_spec"
 # Files the state dir's OWN ignore rules hide are the owner's choice and are only
 # named; but a profiles/ holding files with none of them tracked is a backup of
 # nothing, and that is refused.
@@ -147,7 +168,7 @@ ignored="$(git -C "$dir" -c core.excludesFile=/dev/null ls-files --others --igno
 if [ -n "$ignored" ]; then
   echo "backup_state_home: note: $ignored (and maybe more) is ignored by a rule inside $dir and is not backed up" >&2
 fi
-if [ -d "$dir/profiles" ] && [ -n "$(find "$dir/profiles" -type f -print -quit)" ] &&
+if [ -d "$dir/profiles" ] && [ -n "$(find "$dir/profiles" -type f ! -path '*/secrets/*' -print -quit)" ] &&
   [ -z "$(git -C "$dir" ls-files -- profiles | head -n 1)" ]; then
   echo "backup_state_home: no file under $dir/profiles is in the backup; refusing" >&2
   exit 2
@@ -182,12 +203,21 @@ if [ -n "$target" ]; then
   while :; do
     attempt=$((attempt + 1))
     if git -C "$dir" -c core.hooksPath=/dev/null fetch --quiet "$target" "$branch" 2>/dev/null; then
+      git -C "$dir" -c core.quotePath=false ls-tree -r --name-only FETCH_HEAD |
+        grep -E '(^|/)secrets/' | while IFS= read -r f; do
+        if [ -e "$dir/$f" ] || [ -L "$dir/$f" ]; then
+          mkdir -p "$aside/$(dirname "$f")"
+          mv "$dir/$f" "$aside/$f"
+        fi
+      done
       if ! git -C "$dir" -c core.hooksPath=/dev/null -c user.name="$author_name" \
         -c user.email="$author_email" rebase --quiet FETCH_HEAD >/dev/null 2>&1; then
         git -C "$dir" rebase --abort >/dev/null 2>&1 || true
+        restore_secrets
         echo "backup_state_home: could not rebase $dir onto the remote (both sides changed one file); nothing was pushed, $dir is at its own last commit — resolve by hand" >&2
         exit 3
       fi
+      restore_secrets
     fi
     if git -C "$dir" -c core.hooksPath=/dev/null push --quiet "$target" "HEAD:$branch"; then
       echo "backup_state_home: pushed $branch"
