@@ -38,10 +38,12 @@ uv run python -m integral.ranking_run --handle <handle> --preview   # 1. which o
 uv run python -m integral.ranking_run --handle <handle> --present   # 3. stores the ranking, records the batch as shown
 ```
 
-Then show what step 3 printed, in the same turn. With neither flag it stores the ranking and records nothing as shown: use that when the candidate asked not to see rankings for now. `--limit` is the cards at once (5) and `--offset 1` the next group, when they ask for more. `--root` names a profiles root other than the default.
+Then show what step 3 printed, in the same turn. With neither flag it stores the ranking and records nothing as shown: use that when the candidate asked not to see rankings for now. `--limit` is the cards at once (5) and `--offset 1` the next group, when they ask for more. `--root` names a profiles root other than the default, and `--present --phrase "..."` keeps a phrase with the recorded batch.
+
+An advert that exit 1 names for step 8 is read by running step 8 on it, however thin its text; one closed at the source is marked `expired` (`integral.applications mark`), which takes it out of the run.
 
 - **Pay is converted, or the offer is refused.** An offer printed as `not ranked` pays in a currency with no rate, or by the day or the hour. Pass a dated, sourced rate with `--rate <CURRENCY> <units of the ranking's currency for one> <YYYY-MM-DD> "<source>"` (repeatable) and run again, or tell the candidate it was left out. Never guess a rate.
-- **Exit 1** names an input that is missing and the step that makes it, or says that no offer of the group can be shown. **Exit 2** is an unknown handle, or an argument or stored record that cannot be used. Neither is a ranking.
+- **Exit 1** names an input that is missing and the step that makes it, or says that no offer of the group can be shown. **Exit 2** is an unknown handle, or an argument or stored record that cannot be used, or that no live offer can be ranked because every offer's pay is refused (pass `--rate` where a currency lacks one, else tell the candidate). Neither is a ranking.
 
 The output has the cards, then `Say with the list` and `Say after the cards`. The cards and the last two lines are in the profile's language; the rest may not be. Say every line of both, in the candidate's language; the sections below say how.
 

@@ -253,13 +253,19 @@ def build_page(
     `cleared_only` keeps back every offer with no employer brief that clears it.
     """
     language = store.identity().language
-    show, held = partition(store, page_ids(result.ranking, limit, offset))
+    ids = page_ids(result.ranking, limit, offset)
+    show, held = partition(store, ids)
     exclusions = load_exclusions(store)
     stated = frozenset(exclusion.about for exclusion in exclusions)
-    unbriefed = [i for i in show if not is_briefed(store, i, stated, exclusions)]
-    if cleared_only:  # in place: `partition`'s list also knows which offers are repeats
-        for offer_id in unbriefed:
-            show.remove(offer_id)
+    unbriefed: list[str] = []
+    while True:
+        new = [i for i in show if not is_briefed(store, i, stated, exclusions)]
+        unbriefed += new
+        if not (cleared_only and new):
+            break
+        # Partition again without them: a copy of an offer that is not shown is no repeat.
+        ids = [i for i in ids if i not in new]
+        show, held = partition(store, ids)
     weights = weights_for_currency(result.weights, result.ranking["currency"])
     text = render(
         result.ranking,

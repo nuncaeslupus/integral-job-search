@@ -690,7 +690,7 @@ def test_step_9_emits_the_pending_note_next_to_the_other_notes(store: ProfileSto
 
 
 def test_the_step_9_skill_has_the_unread_skill_note_said() -> None:
-    """`tests/test_ranking_run.py` checks that the command prints `shown_notes`."""
+    """`tests/test_ranking_run.py` checks every `shown_notes` line on the command's stdout."""
     text = (
         Path(__file__).parents[1] / ".claude" / "skills" / "step-09-ranking" / "SKILL.md"
     ).read_text(encoding="utf-8")
