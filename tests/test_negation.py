@@ -14,6 +14,7 @@ from integral.dimensions import Dimension, Language, load_dimensions
 from integral.extraction import (
     NormalisedAd,
     _is_negated,
+    _normalise_labelled,
     cue_findings,
     evaluation_labels,
     negation_audit,
@@ -31,14 +32,14 @@ def dimensions() -> dict[str, Dimension]:
     return {d.id: d for d in load_dimensions(DIMS_DIR)}
 
 
-def test_negated_cue_inverts_not_drops_score(dimensions: dict[str, Dimension]) -> None:
-    """The task's own test: "no on-call" scores negative, it does not go missing."""
+def test_negated_cue_reads_as_absent_not_missing(dimensions: dict[str, Dimension]) -> None:
+    """ "No on-call" scores the lowest rung of a unipolar scale; it does not go missing."""
     found = cue_findings(
         _ad("Horario de oficina sin turnos ni guardias."), dimensions["on_call_load"]
     )
     assert found is not None, "a negated cue must still produce a score"
     assert found.negated is True
-    assert found.value < 0
+    assert found.value == 0.0
 
 
 def test_negator_does_not_reach_past_a_full_stop(dimensions: dict[str, Dimension]) -> None:
@@ -266,34 +267,203 @@ def test_the_three_mechanism_rows_sum_to_the_hit_count(
     )
 
 
-def test_a_field_table_negator_is_counted_though_it_answers_another_field(
+def test_a_field_table_answer_does_not_deny_the_next_field(
     dimensions: dict[str, Dimension],
 ) -> None:
-    """`scope_only` counts a FIRING, not a verified recovery — and here it is a coincidence.
+    """`tecnoempleo-799b12ca520d03c0e743`: the `No` answers the field before it.
 
-    `tecnoempleo-799b12ca520d03c0e743` in the real corpus is a flattened field
-    table with no sentence punctuation anywhere, so `_negation_scope` finds no
-    clause boundary to stop at and the negator it consumes is the `No` that
-    answers the PREVIOUS field. Flip the labelled field's own answer to `Si` and
-    the verdict does not change — which is the whole content of this test, and
-    the reason the evidence comment says the key counts firings.
-
-    `negation_scope_leaks` cannot see this: it counts firings with a boundary
-    inside the scope, and this text has none. Recorded rather than fixed —
-    making the rule field-table-aware is its own task, and a fixture that pins
-    the current behaviour is what stops the next reader assuming it was checked.
+    The advert is a flattened field table with no punctuation, so the scope of that
+    `No` is unclear and the on-call field stays unread, whatever its own answer is.
     """
-    table = "Gestión de equipos No Viajes o guardias {answer} Idioma requerido Español"
-    negated = _negated_ad(0, table.format(answer="No"), "guardias")
-    flipped = _negated_ad(1, table.format(answer="Si"), "guardias")
+    for answer in ("No", "Si"):
+        text = f"Gestión de equipos No Viajes o guardias {answer} Idioma requerido Español"
+        assert cue_findings(_ad(text), dimensions["on_call_load"]) is None
 
-    on_call = dimensions["on_call_load"]
-    from integral.extraction import _normalise_labelled, cue_findings
 
-    for ad in (negated, flipped):
-        found = cue_findings(_normalise_labelled(ad), on_call)
-        assert found is not None
-        assert found.negated, (
-            "the backward rule reads the stray `No` from the preceding field in "
-            "both spellings, so the `Si` row is read as a denial too"
-        )
+# (language, dimension, sentence, the value the sentence states). `None` where the
+# sentence denies one degree and leaves the others open, or contradicts itself.
+_READ: list[tuple[Language, str, str, float | None]] = [
+    ("en", "remote_arrangement", "The role is fully remote.", 1.0),
+    ("es", "remote_arrangement", "Trabajo 100% remoto.", 1.0),
+    ("ca", "remote_arrangement", "Feina 100% remota.", 1.0),
+    ("en", "on_call_load", "You will join an on-call rotation.", 0.8),
+    ("es", "on_call_load", "Se hacen guardias rotativas.", 0.8),
+    ("ca", "on_call_load", "Es fan guàrdies cada mes.", 0.8),
+    ("es", "english_demand", "Se requiere inglés avanzado.", 0.9),
+    ("ca", "english_demand", "Cal anglès avançat.", 0.9),
+    ("en", "schedule_flexibility", "We offer flexible hours.", 0.7),
+    ("en", "on_call_load", "There is no on-call rotation.", 0.0),
+    ("en", "on_call_load", "You will not be part of an on-call rotation.", 0.0),
+    ("en", "on_call_load", "This role doesn't have an on-call rotation.", 0.0),
+    ("en", "on_call_load", "You will never have on-call shifts.", 0.0),
+    ("en", "on_call_load", "A calm job without an on-call rota.", 0.0),
+    ("es", "on_call_load", "No hay guardias ni viajes.", 0.0),
+    ("es", "on_call_load", "El equipo no hace guardias.", 0.0),
+    ("es", "on_call_load", "Horario de oficina sin turnos ni guardias.", 0.0),
+    ("es", "on_call_load", "No tendrás que hacer guardias.", 0.0),
+    ("es", "on_call_load", "Nunca harás guardias.", 0.0),
+    ("es", "on_call_load", "Sin guardias.", 0.0),
+    ("es", "on_call_load", "No hay ningún tipo de guardias.", 0.0),
+    ("ca", "on_call_load", "No hi ha guàrdies.", 0.0),
+    ("ca", "on_call_load", "No es fan guàrdies ni torns.", 0.0),
+    ("ca", "on_call_load", "Sense torns ni guàrdies.", 0.0),
+    ("ca", "on_call_load", "Mai faràs guàrdies.", 0.0),
+    ("en", "commute_burden", "You do not need a driving licence.", 0.0),
+    ("en", "commute_burden", "No driving licence required.", 0.0),
+    ("en", "schedule_flexibility", "We do not offer flexible hours.", 0.0),
+    ("en", "commute_burden", "You don't need your own car.", 0.0),
+    ("es", "process_formality", "Trabajamos sin sprints.", -0.5),
+    ("en", "process_formality", "We do not use scrum.", -0.5),
+    ("ca", "process_formality", "No fem sprints.", -0.5),
+    ("en", "remote_arrangement", "This is not a fully remote position.", None),
+    ("es", "remote_arrangement", "El puesto no es 100% remoto.", None),
+    ("ca", "remote_arrangement", "El lloc no és 100% remot.", None),
+    ("en", "remote_arrangement", "This is not a hybrid role.", None),
+    ("es", "english_demand", "No es necesario inglés avanzado.", None),
+    ("ca", "english_demand", "No cal anglès avançat.", None),
+    ("es", "contract_stability", "No ofrecemos contrato indefinido.", None),
+    ("es", "travel_requirement", "No hay viajes frecuentes.", None),
+    ("en", "wellbeing_benefits", "We do not provide private health insurance.", None),
+    ("es", "travel_requirement", "No se requiere disponibilidad para viajar.", None),
+    ("en", "travel_requirement", "No relocation needed.", 0.0),
+    ("es", "remote_arrangement", "Trabajo 100% remoto, no híbrido.", 1.0),
+    ("en", "remote_arrangement", "Fully remote, not hybrid.", 1.0),
+    ("ca", "remote_arrangement", "100% remot, no híbrid.", 1.0),
+    ("en", "remote_arrangement", "Not fully remote: we are hybrid.", 0.5),
+    ("es", "remote_arrangement", "No es híbrido, es 100% remoto.", 1.0),
+    ("es", "remote_arrangement", "No es presencial, es 100% remoto.", 1.0),
+    ("es", "remote_arrangement", "No es presencial sino 100% remoto.", 1.0),
+    ("ca", "remote_arrangement", "No és híbrid sinó 100% remot.", 1.0),
+    ("en", "remote_arrangement", "We have no office, so the role is fully remote.", 1.0),
+    ("en", "remote_arrangement", "There is no office because we are fully remote.", 1.0),
+    ("en", "remote_arrangement", "No office here, we are fully remote.", 1.0),
+    ("en", "remote_arrangement", "No relocation needed and the role is fully remote.", 1.0),
+    ("es", "remote_arrangement", "No tenemos oficina, así que el puesto es 100% remoto.", 1.0),
+    ("es", "remote_arrangement", "No hay oficina y el trabajo es 100% remoto.", 1.0),
+    ("es", "remote_arrangement", "Sin oficina pero 100% remoto.", 1.0),
+    ("ca", "remote_arrangement", "No tenim oficina, per tant la feina és 100% remota.", 1.0),
+    ("ca", "remote_arrangement", "Sense oficina però 100% remot.", 1.0),
+    ("es", "english_demand", "No te pediremos viajar, pero sí inglés fluido.", 0.9),
+    ("en", "english_demand", "No degree needed but fluent English is a must.", 1.0),
+    ("en", "english_demand", "No degree needed but fluent English is required.", 1.0),
+    ("ca", "english_demand", "No cal experiència però sí anglès avançat.", 0.9),
+    ("es", "on_call_load", "No hay viajes, aunque sí guardias.", 0.8),
+    ("ca", "on_call_load", "No hi ha viatges, encara que sí guàrdies.", 0.8),
+    ("en", "on_call_load", "You will not travel but you will join the on-call rotation.", 0.8),
+    ("en", "remote_arrangement", "No experience required. Fully remote.", 1.0),
+    ("es", "contract_stability", "Sin experiencia previa. Contrato indefinido.", 0.9),
+    ("en", "on_call_load", "No-nonsense team with an on-call rotation.", 0.8),
+    ("en", "travel_requirement", "No office, but business trips happen every month.", 0.9),
+    ("en", "remote_arrangement", "Not just remote-friendly: we are fully remote.", 1.0),
+    ("en", "schedule_flexibility", "We offer not only flexible hours but also free lunch.", 0.7),
+    ("en", "on_call_load", "Not only on-call shifts but also weekend work.", 0.8),
+    ("es", "on_call_load", "No solo harás guardias, también soporte.", 0.8),
+    ("es", "english_demand", "No solo inglés avanzado, sino también francés.", 0.9),
+    ("ca", "on_call_load", "No només guàrdies, també suport.", 0.8),
+    ("es", "remote_arrangement", "No es solo 100% remoto, sino también flexible.", 1.0),
+    (
+        "en",
+        "on_call_load",
+        "No on-call rotation for the first six months, then you join the on-call rotation.",
+        None,
+    ),
+    ("es", "on_call_load", "Sin guardias el primer año. Después, guardias semanales.", None),
+    ("en", "team_autonomy", "No micromanagement, so you have autonomy and real ownership.", 0.7),
+    ("es", "on_call_load", "Nada de guardias.", 0.0),
+    ("ca", "on_call_load", "Res de guàrdies.", 0.0),
+    ("es", "on_call_load", "No hace falta que hagas guardias.", 0.0),
+    ("en", "work_intensity", "No work-life balance here.", 0.6),
+    ("en", "stack_modernity", "You will not work with microservices.", None),
+    ("es", "stack_modernity", "No se utilizan microservicios.", None),
+    ("en", "on_call_load", "No, you will be part of the on-call rotation.", 0.8),
+    ("es", "on_call_load", "Ni viajes ni guardias.", 0.0),
+    ("en", "on_call_load", "Neither travel nor on-call shifts.", 0.0),
+    ("es", "commute_burden", "No se necesita vehículo propio.", None),
+    ("es", "travel_requirement", "Sin viajes, contrato indefinido.", 0.0),
+    ("en", "travel_requirement", "No travel, nights or weekend work.", 0.0),
+    ("en", "english_demand", "No English or German required.", 0.0),
+    ("en", "english_demand", "No travel, nights or English required.", 0.0),
+    ("es", "english_demand", "El inglés, aunque valorable, no es necesario.", 0.0),
+    ("en", "remote_arrangement", "Are you looking for a fully remote job?", 1.0),
+    ("es", "english_demand", "¿Hablas inglés fluido?", 0.9),
+    ("es", "on_call_load", "No hay viajes y no hay guardias.", 0.0),
+    ("es", "on_call_load", "No hay guardias, no viajarás.", 0.0),
+    ("es", "on_call_load", "No hay guardias porque no trabajamos de noche.", 0.0),
+    ("en", "remote_arrangement", "Not a hybrid role today. A hybrid week comes later.", None),
+]
+
+# The negator's scope is unclear, so the rules give no value and the model reads it.
+_LEFT_UNREAD: list[tuple[Language, str, str]] = [
+    ("en", "remote_arrangement", "No office, fully remote."),
+    ("es", "remote_arrangement", "Sin oficina: 100% remoto."),
+    ("ca", "remote_arrangement", "Sense oficina, 100% remot."),
+    ("en", "remote_arrangement", "No office and fully remote work."),
+    ("en", "remote_arrangement", "No doubt fully remote."),
+    ("es", "remote_arrangement", "No es un puesto presencial: 100% remoto."),
+    ("en", "english_demand", "No degree needed, fluent English required."),
+    ("en", "on_call_load", "No nights, weekends or on-call shifts."),
+    ("es", "on_call_load", "Sin turnos, guardias ni viajes."),
+    ("ca", "on_call_load", "Sense torns, guàrdies ni viatges."),
+    ("en", "on_call_load", "You will not be bored by the on-call rotation."),
+    ("es", "on_call_load", "No te aburrirás con las guardias."),
+    ("ca", "on_call_load", "No t'avorriràs amb les guàrdies."),
+    ("en", "on_call_load", "There is no regular on-call rotation."),
+    ("en", "remote_arrangement", "We are not yet fully remote."),
+    ("en", "schedule_flexibility", "We never go without flexible hours."),
+    ("en", "commute_burden", "We do not hire people without a driving licence."),
+    ("es", "on_call_load", "No hay semana que no haya guardias."),
+    ("ca", "on_call_load", "No hi ha setmana que no facis guàrdies."),
+    ("en", "commute_burden", "Candidates without a driving licence will not be considered."),
+    ("en", "on_call_load", "Do you want no on-call rotation?"),
+    ("es", "on_call_load", "¿No quieres hacer guardias?"),
+    ("ca", "on_call_load", "No vols fer guàrdies?"),
+    ("es", "on_call_load", "¿No tienes guardias?"),
+    ("en", "commute_burden", "If you do not have a driving licence, tell us."),
+    ("es", "on_call_load", "Si no haces guardias, cobras menos."),
+    ("es", "on_call_load", "Gestión de equipos No Viajes o guardias Si"),
+    ("en", "commute_burden", "We never said you do not need a driving licence."),
+    ("es", "team_autonomy", "No hay falta de autonomía."),
+    ("en", "team_autonomy", "There are no ownership problems."),
+    ("en", "on_call_load", "No on-call rotation until your second year."),
+    ("es", "on_call_load", "No harás guardias hasta el segundo año."),
+    ("ca", "on_call_load", "No faràs guàrdies fins al segon any."),
+    ("es", "on_call_load", "No trabajarás sin guardias."),
+    ("en", "commute_burden", "You cannot do this job without a driving licence."),
+    ("en", "travel_requirement", "You do not mind business trips."),
+    ("en", "on_call_load", "This is no agency with an on-call rotation."),
+    ("en", "remote_arrangement", "You won't be bored in our fully remote team."),
+    ("en", "english_demand", "No degree needed and English is required."),
+    ("en", "remote_arrangement", "We never say it, or that we are fully remote."),
+    ("es", "on_call_load", "No es que haya guardias, es que hay soporte."),
+    ("es", "on_call_load", "Gestión de equipos No Guardias Sí"),
+]
+
+
+@pytest.mark.parametrize(("language", "dimension", "text", "value"), _READ)
+def test_a_negator_governs_only_its_own_cue(
+    dimensions: dict[str, Dimension],
+    language: Language,
+    dimension: str,
+    text: str,
+    value: float | None,
+) -> None:
+    found = cue_findings(_ad(text, language), dimensions[dimension])
+    assert (None if found is None else found.value) == value
+
+
+@pytest.mark.parametrize(("language", "dimension", "text"), _LEFT_UNREAD)
+def test_an_unclear_scope_leaves_the_dimension_unread(
+    dimensions: dict[str, Dimension], language: Language, dimension: str, text: str
+) -> None:
+    assert cue_findings(_ad(text, language), dimensions[dimension]) is None
+
+
+def test_no_shipped_cue_scores_a_unipolar_dimension_below_zero(
+    dimensions: dict[str, Dimension],
+) -> None:
+    """Over the real adverts: a unipolar score is a magnitude and never negative."""
+    for ad in load_store(STORE):
+        for dimension in dimensions.values():
+            if dimension.polarity == "unipolar":
+                found = cue_findings(_normalise_labelled(ad), dimension)
+                assert found is None or found.value >= 0, f"{ad.id}/{dimension.id}"

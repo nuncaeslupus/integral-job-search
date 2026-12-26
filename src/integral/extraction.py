@@ -8,7 +8,8 @@ So extraction runs in three stages, each cheaper than the next:
 1. **normalise** — the advert becomes the same shape whatever connector found
    it (`normalise`);
 2. **rules** — the dimension model's own `Cue` patterns take what they can
-   outright, with negation inverting rather than dropping (`rules_stage`);
+   outright, reading a denied cue as a denial where its scope is clear
+   (`rules_stage`);
 3. **the model** — asked only about the dimensions the first two could not
    settle (`model_request`, `accept_model_scores`).
 
@@ -65,6 +66,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from integral.dimensions import (
     DEFAULT_DIMENSIONS_DIR,
+    Cue,
     Dimension,
     Language,
     ad_side,
@@ -118,28 +120,134 @@ DECLARED_SUBSET: tuple[str, ...] = (
     "seniority_expectation",
 )
 
-# Words that flip a `negatable` cue. Deliberately small and per-language:
-# enough for "no on-call" / "sense guàrdies" / "sin guardias". Scope, not
-# vocabulary, is what made this wrong in practice — see `_CLAUSE_BOUNDARY`.
-_NEGATORS: dict[Language, tuple[str, ...]] = {
-    "en": ("no", "not", "never", "without", "free from"),
-    "es": ("no", "sin", "nunca"),
-    "ca": ("no", "sense", "mai"),
+# Words that can deny a cue. Small and per-language; the scope rule below, not the
+# vocabulary, decides whether one of them governs the cue. Spanish and Catalan
+# share a list because adverts mix them, as the cue lists already do. The
+# lookarounds keep a hyphenated compound ("no-code", "not-for-profit") out.
+_IBERIAN_NEGATORS = r"no|sin|sense|ni|nunca|jam[áa]s|mai|tampoco?|nada\s+de|res\s+de"
+_NEGATORS: dict[Language, re.Pattern[str]] = {
+    "en": re.compile(
+        r"(?<![\w-])(?:no|not|never|without|free\s+from|neither|nor|cannot|\w+n['\u2019]t)(?![\w-])",
+        re.IGNORECASE,
+    ),
+    "es": re.compile(rf"(?<![\w-])(?:{_IBERIAN_NEGATORS})(?![\w-])", re.IGNORECASE),
+    "ca": re.compile(rf"(?<![\w-])(?:{_IBERIAN_NEGATORS})(?![\w-])", re.IGNORECASE),
 }
+
+# Negators that repeat an earlier one instead of cancelling it: "no hay turnos ni
+# guardias" is one denial, "no contratamos sin inglés fluido" is two.
+_CONCORD = re.compile(
+    r"(?:ni|nunca|jam[áa]s|mai|tampoco?|nada\s+de|res\s+de|nor|neither)$", re.IGNORECASE
+)
+
+# What may stand between a negator and the cue it governs: the words that carry
+# the negation through to the noun phrase and assert nothing themselves. Articles,
+# clitics, prepositions, auxiliaries, and the verbs and nouns an advert uses to
+# say it has, offers or asks for something. Any other word ("office", "bored",
+# "regular") may be what is being denied, so it makes the scope unclear.
+_CARRIERS_EN = r"""
+    an?|any|the|our|your|this|such|of|to|for|in|with|on
+    |be|been|being|is|are|was|were|do|does|did|doing|will|would|can|could|should
+    |have|has|had|having|there|it|you
+    |needs?|needed|requires?|required|requiring|requirement|offer(?:s|ed|ing)?
+    |provid(?:e|es|ed|ing)|includ(?:e|es|ed|ing)|involv(?:e|es|ed|ing)|us(?:e|es|ing)
+    |works?|working|part|kind|types?|sort|position|role|job
+"""
+_CARRIERS_IBERIAN = r"""
+    el|la|los|las|lo|una?|unos|unas|els|les|uns|unes|ning[úu]n|ninguna|cap|gens|pas|[ld]['\u2019]
+    |del?|al?|en|con|amb|per|que
+    |se|te|le|nos|os|hi|ho|et|us|ens|em|li|[st]['\u2019]
+    |ser|ser[áàéí]\w*|es|[ée]s|son|s[óo]n|somos|som|sea|sigui|est[áàée]\w*
+    |hay|haya|haber|habr[áé]\w*|ha|has|han|hem|hi\s+haur[àa]
+    |hac(?:e|en|er|emos)|har[áàée]\w*|hagas?|fer|fa|fan|fem|far[àáeé]\w*
+    |tener|tenemos|tendr\w+|tien\w+|tenim|tenir|tindr\w+|tens?
+    |ofrec\w+|oferi\w+|ofere\w+|requer\w+|requier\w+|necesari[oa]s?|necesidad|necesit\w+
+    |necess[àa]ri\w*|necessit\w+|cal|caldr\w+|(?:hace|haga|har[áa]|fa|far[àa])\s+falta|imprescindibles?
+    |obligatori[oa]s?|obligat[òo]ri\w*|precis[oa]s?|precis(?:a|an|as|amos)
+    |incluy\w+|incluir\w*|inclo\w+|pid\w+|ped(?:ir\w*|imos)|deman(?:a|em|ar\w*)
+    |exig\w+|exigi\w+|usa(?:r|mos|n)?|utili[tz]\w+|pued\w+|pod(?:r\w+|emos|er|em)|pot
+    |deb(?:e|es|en|er[áa]s?)|realiza\w*|trabaj\w+|treball\w*|form(?:a|ar\w*)|parte?
+    |puesto|posici[óo]n?|rol|lloc|feina|tip(?:o|us)|modali[dt]ad|modalitat
+"""
+_CARRIED: dict[str, re.Pattern[str]] = {
+    language: re.compile(
+        rf"(?:[\s*_\"\u201c\u201d«»]*(?:(?:{carriers})(?!\w)|(?:[ldst]['\u2019])))*[\s*_\"\u201c\u201d«»]*",
+        re.IGNORECASE | re.VERBOSE,
+    )
+    for language, carriers in (
+        ("en", _CARRIERS_EN),
+        ("es", _CARRIERS_IBERIAN),
+        ("ca", _CARRIERS_IBERIAN),
+    )
+}
+
+# "Not only X", "no solo X": the statement asserts X.
+_FOCUS = re.compile(
+    r"(?:only|just|merely|simply|solely"
+    r"|s[óo]lo|solamente|[úu]nicamente|simplemente|nom[ée]s|[úu]nicament)(?!\w)",
+    re.IGNORECASE,
+)
+
+# Where a statement ends without a full stop, so that a negator before it says
+# nothing about a cue after it. An adversative or causal conjunction does this
+# wherever it stands; a comma, colon, dash, bracket or "and" does it only when a
+# new finite clause follows ("no office, we are fully remote"), because otherwise
+# it may be one more item of a denied list ("no nights, weekends or on-call duty").
+_NEW_STATEMENT = re.compile(
+    r"\b(?:but|because|since|while|whereas|although|though|however|instead"
+    r"|pero|sino|porque|aunque|mientras|as[íi]\s+que|por\s+lo\s+que|ya\s+que"
+    r"|per[òo]|sin[óo]|perqu[èe]|encara\s+que|mentre|aix[íi]\s+que|per\s+tant|ja\s+que)\b"
+    r"|[,;:\u2013\u2014-]\s*so\b",
+    re.IGNORECASE,
+)
+_SOFT_BREAK = re.compile(r"[,:()\u2013\u2014]|\s-\s|\b(?:and|y|e|i)\b", re.IGNORECASE)
+_ITEM_OPENER = re.compile(r"\s*(?:or|nor|that|which|who|whether|o|u|ni|que)\b", re.IGNORECASE)
+_FINITE = re.compile(
+    r"(?<!\w)(?:we|you|they|it['\u2019]s|is|are|will"
+    r"|es|son|somos|eres|ser[áa]s?|est[áa]s?|estamos|[ée]s|s[óo]n|som|ets|ser[àa]s?|est[àa]s?)"
+    r"(?!\w)",
+    re.IGNORECASE,
+)
+# A negator inside a condition or a concession states no fact about the job.
+_CONDITION = re.compile(
+    r"\b(?:if|unless|whether|even|although|though|si|aunque|encara|salvo|excepto|excepte)\b",
+    re.IGNORECASE,
+)
+# "Gestión de equipos No Viajes o guardias": a capitalised `No` in mid-line is the
+# answer to the field before it, in a table whose line breaks were lost.
+_FIELD_ANSWER = re.compile(r"[\w)]\s+$")
+_COORDINATED = re.compile(r"(?:[,(\u2013\u2014]|\b(?:and|or|y|e|o|i))\s*$", re.IGNORECASE)
+
+# English puts the head of a noun phrase last, so in "no ownership problems" the
+# negator denies the problems. After a denied English cue only these words leave the
+# cue as the thing denied.
+_FOLLOWS_EN = re.compile(
+    r"(?:required|needed|necessary|mandatory|expected|available|offered|provided|included|involved"
+    r"|roles?|positions?|jobs?|work|contracts?|duty|duties|shifts?|rotations?|policy|package"
+    r"|here|ever|anymore|at|in|on|for|with|to|of|from|by|during|as|if|when|or|nor|and|but|so"
+    r"|is|are|was|will|would|can|that|which|because|since|while|although|though|unless|until"
+    r"|except|either|whatsoever)(?!\w)",
+    re.IGNORECASE,
+)
+# "No on-call rotation until your second year": the denial has a limit.
+_LIMITED = re.compile(
+    r"[^,:()]*?(?:,\s*)?\b(?:unless|until|except|if|other\s+than|apart\s+from"
+    r"|salvo|excepto|hasta|si|m[áa]s\s+que|excepte|fins|llevat|m[ée]s\s+que)\b",
+    re.IGNORECASE,
+)
 
 # How far back from a cue match a negator still governs it. Characters, not
 # tokens, because the cue patterns are regexes over raw text and there is no
-# tokeniser here. This is now only a backstop: `_CLAUSE_BOUNDARY` is what
-# actually ends a negator's scope, and it ends it sooner in every real case.
+# tokeniser here. This is a backstop: `_CLAUSE_BOUNDARY` and `_reading` end a
+# negator's scope sooner in most cases.
 _NEGATION_WINDOW = 40
 
 # Where a negator's scope ends. A negator governs its own clause and nothing
 # past it — the window alone did not know that, and two adverts in the corpus
 # paid for it: `manfred-8392` read "sin ambigüedades. **El inglés fluido" as a
 # negated English requirement, and `remotive-2091075` let a `not` in one bullet
-# invert the next bullet across a blank line. A comma is deliberately *not* a
-# boundary: "Durante tus primeros 6 meses, no harás guardias" is one clause for
-# this purpose and negating it is right.
+# invert the next bullet across a blank line. A comma is not a boundary by itself;
+# `_reading` decides what one means between a negator and a cue.
 _CLAUSE_BOUNDARY = re.compile(r"[.!?;\n]")
 
 # How many cue matches it takes for the rules stage to settle a **bipolar**
@@ -155,6 +263,8 @@ _CLAUSE_BOUNDARY = re.compile(r"[.!?;\n]")
 _CONFIRMING_MATCHES_FOR_BIPOLAR = 2
 
 Provenance = Literal["rules", "model"]
+# How a match reads: stated, denied, or in a scope the rules cannot settle.
+Reading = Literal["asserted", "negated", "unclear"]
 ExtractionStatus = Literal["measured", "unmeasured"]
 
 
@@ -364,13 +474,123 @@ def _negation_scope(text: str, start: int) -> str:
 
 
 def _has_negator(text: str, language: Language) -> bool:
-    lowered = text.lower()
-    return any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in _NEGATORS[language])
+    return _NEGATORS[language].search(text) is not None
 
 
-def _is_negated(text: str, start: int, language: Language) -> bool:
+def _starts_a_new_statement(between: str) -> bool:
+    """Does `between`, the text from a negator to a cue, end the negator's statement?"""
+    if _NEW_STATEMENT.search(between):
+        return True
+    breaks = [m.end() for m in _SOFT_BREAK.finditer(between)]
+    if not breaks:
+        return False
+    # A segment opened by "or"/"that" still belongs to what was denied.
+    return any(
+        _FINITE.search(between[end:]) and not _ITEM_OPENER.match(between[end:]) for end in breaks
+    )
+
+
+def _reading(text: str, start: int, end: int, language: Language) -> Reading:
+    """Is the match `text[start:end]` stated, denied, or in an unclear scope?
+
+    The nearest negator before the match decides. It **denies** the match only
+    when nothing but carrier words stands between them ("no harás guardias",
+    "not a hybrid role"). It says **nothing** about the match when a new statement
+    starts in between ("no office, so the role is fully remote") or it is part of
+    "not only". Everything else is **unclear**: another word that may be the thing
+    denied, a list, a second negator, a limit, a condition or a question. An unclear match
+    gets no value, because a wrong sign reorders the ranking and an unread
+    dimension only goes to the model.
+    """
+    boundaries = [m.end() for m in _CLAUSE_BOUNDARY.finditer(text, 0, start)]
+    clause = boundaries[-1] if boundaries else 0
+    negators = [
+        m
+        for m in _NEGATORS[language].finditer(text, clause, start)
+        if m.start() >= start - _NEGATION_WINDOW
+    ]
+    if not negators:
+        return "asserted"
+    negator = negators[-1]
+    between = text[negator.end() : start]
+    if _starts_a_new_statement(between):
+        return "asserted"
+
+    focus = _FOCUS.search(between)
+    carried = _CARRIED[language]
+    if focus and carried.fullmatch(between[: focus.start()]):
+        return "asserted"
+    if not carried.fullmatch(between) or re.match(r"\s+[eé]s\s+que\b", between, re.IGNORECASE):
+        return "unclear"
+
+    before = text[clause : negator.start()]
+    if negator.group() == "No" and _FIELD_ANSWER.search(before):
+        return "unclear"
+    if _CONDITION.search(before):
+        return "unclear"
+    repeats = _CONCORD.match(negator.group()) or _COORDINATED.search(before)
+    if len(negators) > 1 and not repeats:
+        return "unclear"
+
+    closing = _CLAUSE_BOUNDARY.search(text, end)
+    if closing and closing.group() == "?":
+        return "unclear"
+    after = text[end : closing.start() if closing else len(text)]
+    if _LIMITED.match(after):
+        return "unclear"
+    if (
+        language == "en"
+        and re.match(r"\s+[^\W\d_]", after)
+        and not _FOLLOWS_EN.match(after.lstrip())
+    ):
+        return "unclear"
+    later = _NEGATORS[language].search(after)
+    if later and not (
+        _CONCORD.match(later.group())
+        or _SOFT_BREAK.search(after[: later.start()])
+        or _NEW_STATEMENT.search(after[: later.start()])
+    ):
+        return "unclear"
+    return "negated"
+
+
+def _is_negated(text: str, start: int, language: Language, end: int | None = None) -> bool:
     """Does a negator govern the match beginning at `start`?"""
-    return _has_negator(_negation_scope(text, start), language)
+    return _reading(text, start, start if end is None else end, language) == "negated"
+
+
+def _denial_holds(quote: str, language: Language) -> bool:
+    """Does the negator a `denies` cue matched still govern the end of its match?
+
+    Some denial patterns allow a gap ("no … english … required"), and the gap can
+    hold another statement: "no degree needed, fluent English required". A comma
+    keeps the denial only when the match goes on as a list ("no travel, nights or
+    English required").
+    """
+    negators = list(_NEGATORS[language].finditer(quote))
+    if not negators:
+        return True
+    rest = quote[negators[-1].end() :]
+    if _starts_a_new_statement(rest):
+        return False
+    return "," not in rest or re.search(r"\b(?:or|o|ni)\b", rest, re.IGNORECASE) is not None
+
+
+def _denied_value(cue: Cue, dimension: Dimension, language: Language) -> float | None:
+    """What denying `cue` says about `dimension`, or `None` when it says no rung.
+
+    On a bipolar scale the opposite pole. A unipolar scale runs from absent to
+    present and has no opposite: denying its only stated rung means absent ("no
+    guardias"), but where the cues tell degrees apart, denying one degree leaves
+    the others open ("not fully remote" may be hybrid), so there is no value.
+    """
+    if dimension.polarity == "bipolar":
+        return -cue.value
+    lowest = dimension.levels[0].value
+    stated = {
+        dimension.snap(other.value).value for other in dimension.extraction.cues.get(language, [])
+    } - {0.0}
+    return 0.0 if lowest == 0.0 and len(stated) == 1 else None
 
 
 def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | None:
@@ -383,23 +603,42 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
     """
     cues = dimension.extraction.cues.get(ad.language, [])
     spans: list[EvidenceSpan] = []
-    values: list[float] = []
+    # `None` is a match that gives no value: denied without naming another rung, or
+    # in an unclear scope. `ruled_out` holds the rungs the first kind excludes.
+    values: list[float | None] = []
     negations: list[bool] = []
+    unclear: list[bool] = []
+    ruled_out: set[float] = set()
 
     for cue in cues:
         for match in cue.finditer(ad.text):
             if match.end() <= match.start():  # pragma: no cover - zero-width cue
                 continue
-            value = cue.value
+            value: float | None = cue.value
             # Two routes to the same conclusion, and both must reach it. A
             # `negatable` cue is negated by a negator *before* it, which is what
-            # `_is_negated` can see; a `denies` cue carries its negator inside its
+            # `_reading` can see; a `denies` cue carries its negator inside its
             # own pattern, where nothing looking backwards ever will.
-            negated = cue.denies or (
-                cue.negatable and _is_negated(ad.text, match.start(), ad.language)
-            )
-            if negated:
-                value = -value
+            negated = cue.denies
+            reading = _reading(ad.text, match.start(), match.end(), ad.language)
+            if cue.denies:
+                if not _denial_holds(match.group(), ad.language):
+                    continue
+                # A denied denial ("no trabajarás sin guardias") says neither thing.
+                reading = "unclear" if reading == "negated" else "asserted"
+            elif not cue.negatable:
+                if reading == "negated":
+                    # Not the advert's claim, and not a denial the model vouches for.
+                    ruled_out.add(dimension.snap(cue.value).value)
+                    continue
+                reading = "asserted"
+            if reading == "negated":
+                negated = True
+                value = _denied_value(cue, dimension, ad.language)
+                if value is None:
+                    ruled_out.add(dimension.snap(cue.value).value)
+            elif reading == "unclear":
+                value = None
             spans.append(
                 EvidenceSpan(
                     start=match.start(),
@@ -409,6 +648,7 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
             )
             values.append(value)
             negations.append(negated)
+            unclear.append(reading == "unclear")
 
     if not spans:
         return None
@@ -432,8 +672,13 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
             for j, other in enumerate(spans)
         )
     ]
+    if any(unclear[i] for i in kept):
+        return None
+    kept = [i for i in kept if values[i] is not None]
+    if not kept:
+        return None
     spans = [spans[i] for i in kept]
-    values = [values[i] for i in kept]
+    settled = [value for i in kept if (value := values[i]) is not None]
     # Recomputed from what survived, never carried over. A dropped match must
     # not leave its negation behind: the score would report `negated=True` with
     # no negated span under it, and — since a negated match settles a bipolar
@@ -441,6 +686,13 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
     # requirement entirely.
     negations = [negations[i] for i in kept]
     negated_any = any(negations)
+    score = max(-1.0, min(1.0, sum(settled) / len(settled)))
+    # The advert denies and states the same thing in two places ("no on-call for six
+    # months, then you join the on-call rotation"), or states a rung it also denies.
+    if negated_any and len({_sign(value, False) for value in settled}) > 1:
+        return None
+    if dimension.snap(score).value in ruled_out:
+        return None
 
     # A bipolar dimension needs corroboration, and needs the matches to agree.
     # Disagreeing cues on a bipolar scale are the clearest possible signal that
@@ -461,7 +713,7 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
     # and `prefilter_suppressed_positives` stays 0. That is a narrow base of
     # evidence and worth re-reading if the corpus grows.
     if dimension.polarity == "bipolar":
-        signs = {_sign(value, False) for value in values}
+        signs = {_sign(value, False) for value in settled}
         if len(signs) > 1:
             return None
         if len(spans) < _CONFIRMING_MATCHES_FOR_BIPOLAR and not negated_any:
@@ -469,7 +721,7 @@ def cue_findings(ad: NormalisedAd, dimension: Dimension) -> DimensionScore | Non
 
     return DimensionScore(
         dimension=dimension.id,
-        value=max(-1.0, min(1.0, sum(values) / len(values))),
+        value=score,
         spans=spans,
         negated=negated_any,
         provenance="rules",
@@ -810,7 +1062,7 @@ def _mechanism_of(ad: NormalisedAd, dimension: Dimension, found: DimensionScore)
                 continue
             if cue.denies:
                 denied = True
-            elif cue.negatable and _is_negated(ad.text, match.start(), ad.language):
+            elif cue.negatable and _is_negated(ad.text, match.start(), ad.language, match.end()):
                 scoped = True
     if scoped and denied:
         return "both"
@@ -878,9 +1130,8 @@ def negation_audit(
     does not have yet; T59 owns it and this file records why.
 
     `negation_window_only` is the **effect**: matches a negator reaches under
-    the raw character window but not under the clause rule. Every one of those
-    was a wrong negation before T16, so this is the count that would be 0 if the
-    change had done nothing.
+    the raw character window that the scope rule does not read as negated, either
+    because the negator governs something else or because its scope is unclear.
 
     `extraction_negation_recall` is the third and is a **score**, so it obeys
     D-2's floor: `negation_recall` computes it on every run, and it is recorded
@@ -901,7 +1152,7 @@ def negation_audit(
                     scope = _negation_scope(text, match.start())
                     window = text[max(0, match.start() - _NEGATION_WINDOW) : match.start()]
                     where = f"{ad.id}/{dimension.id}: {text[match.start() : match.end()]!r}"
-                    if _has_negator(scope, language):
+                    if _is_negated(text, match.start(), language, match.end()):
                         firings.append(where)
                         if _CLAUSE_BOUNDARY.search(scope):
                             leaks.append(where)
@@ -955,13 +1206,8 @@ def negation_audit(
         # claiming more than it shows.
         #
         # It counts **firings, not verified recoveries**: a `scope_only` hit says
-        # the backward rule fired on the right advert, not that it read the right
-        # words. `tecnoempleo-799b12ca520d03c0e743` is the case that forces the
-        # distinction — a flattened field table with no sentence punctuation,
-        # where the negator the rule consumes answers a different field and the
-        # verdict is unchanged if the labelled field is flipped to `Si`.
-        # `test_a_field_table_negator_is_counted_though_it_answers_another_field`
-        # holds it.
+        # the backward rule fired on the right advert, not that a person checked
+        # which words it read.
         "negation_recall_hits_by_mechanism": mechanisms,
         "negation_recall_misses": misses,
         "negated_label_count": len(negated_labels),
