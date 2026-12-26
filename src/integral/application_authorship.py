@@ -142,6 +142,15 @@ def _table_rows(trazabilidad_md: str) -> list[list[str]]:
     return rows
 
 
+def paragraph_authors(trazabilidad_md: str) -> dict[int, str]:
+    """The author the `## Authorship` table records for each paragraph number."""
+    return {
+        int(cells[0]): cells[1].lower()
+        for cells in _table_rows(trazabilidad_md)
+        if len(cells) > 1 and re.fullmatch(r"[0-9]+", cells[0])
+    }
+
+
 def _squash(text: str) -> str:
     return " ".join(text.split())
 

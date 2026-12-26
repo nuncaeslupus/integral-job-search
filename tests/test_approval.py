@@ -23,6 +23,8 @@ from pathlib import Path
 import pytest
 
 import integral.approval as approval
+from integral import brand_measure
+from integral.application_authorship import harvest_draft
 from integral.approval import (
     DEFAULT_D24_EVIDENCE_PATH,
     DEFAULT_EVIDENCE_PATH,
@@ -30,10 +32,12 @@ from integral.approval import (
     MINIMUM_RETRACTED_APPROVALS_EVALUATED,
     MINIMUM_RETRACTION_PROBES,
     ApprovalError,
+    Payload,
     PersonalDetails,
     _carries,
     _main,
     _retraction_report,
+    adopt_letter,
     measure_prepared,
     payload_digest,
     personal_details_in_master,
@@ -44,6 +48,7 @@ from integral.approval import (
     record_sent,
     retracted_episodes_sendable,
     sends_without_confirmation,
+    stage_send,
 )
 from integral.claim_trace import FIXTURE_SOURCE, seed_fixture_source
 from integral.cv_store import (
@@ -59,6 +64,7 @@ from integral.generate import GenerationError, link_employer, read_manifest
 from integral.identity import ProfileStore, create_profile
 from integral.profile import EvidenceLog, ProfileError
 from integral.retraction import retract, unretract
+from integral.send_set import fixture_renderer, fixture_text_reader
 
 ADVERT = (
     "We are hiring a data engineer in Girona. You will own a PostgreSQL estate "
@@ -1069,3 +1075,127 @@ def test_a_scratch_retraction_evidence_run_writes_nothing_into_the_repo(
     assert (tmp_path / "T46.json").exists()
     scratch = json.loads((tmp_path / "D-24.json").read_text(encoding="utf-8"))
     assert scratch["gate_status"] == "measured"
+
+
+# ---------------------------------------------------------------------------
+# #1157 — the candidate's own letter (`carta.md` + `trazabilidad.md`)
+
+DRAFT = "I want to move billing systems off old machines. That is the work I like most."
+
+
+def _write_letter(store: ProfileStore, version: int, *extra: str, draft: str = DRAFT) -> Path:
+    """`carta.md`: the candidate's draft, then each of `extra` as an assistant paragraph."""
+    ids = harvest_draft(store, draft, recorded_at="2026-09-15T10:00:00Z")
+    where = store.path("cv", "generated", "girona-1", f"v{version}")
+    paragraphs = [draft, *extra]
+    (where / "carta.md").write_text("\n\n".join(paragraphs) + "\n", encoding="utf-8")
+    rows = [f"| 1 | candidate | {' '.join(ids)} | none |"]
+    rows += [f"| {n} | assistant |  | added |" for n in range(2, len(paragraphs) + 1)]
+    (where / "trazabilidad.md").write_text(
+        "# Trace\n\n## Authorship\n\n| p | author | ids | changes |\n|---|---|---|---|\n"
+        + "\n".join(rows)
+        + "\n",
+        encoding="utf-8",
+    )
+    return where
+
+
+def _stage(store: ProfileStore, master: CVMaster, payload: Payload) -> Path:
+    brand_measure.record(
+        store, ("cv", "generated", "girona-1", f"v{payload.version}"), "fixture://unreadable", {}
+    )
+    return stage_send(
+        store,
+        master,
+        "girona-1",
+        payload.version,
+        confirms=payload_digest(payload),
+        renderer=fixture_renderer,
+        pdf_reader=fixture_text_reader,
+    )
+
+
+def test_the_candidates_letter_is_staged_and_recorded(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    offer_id, version = _prepare(store, master)
+    before = read_payload(store, offer_id, version)
+    _write_letter(store, version)
+    with pytest.raises(ApprovalError, match="adopt_letter"):
+        record_sent(store, master, offer_id, version, confirms=payload_digest(before))
+
+    payload = adopt_letter(store, master, offer_id, version)
+    assert payload.documents == ("carta.md", "cv.md")
+    assert f"carta.md: {DRAFT}" in payload.claims
+    assert not [c for c in payload.claims if c.startswith("letter.md")]
+
+    folder = _stage(store, master, payload)
+    names = sorted(p.name for p in folder.iterdir())
+    assert "carta.md" in names
+    assert "letter.md" not in names and "trazabilidad.md" not in names
+    text = (folder / "Cover-Letter.txt").read_text(encoding="utf-8")
+    assert text == f"{DRAFT}\n\nAda Lovelace\n"
+    record_sent(
+        store,
+        master,
+        offer_id,
+        version,
+        confirms=payload_digest(payload),
+        pdf_reader=fixture_text_reader,
+    )
+    with pytest.raises(ApprovalError, match="already staged or sent"):
+        adopt_letter(store, master, offer_id, version)
+
+
+def test_a_trace_with_no_candidate_letter_is_not_a_claim_document(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    """The colour measurement appends to `trazabilidad.md` for a CV-only version too."""
+    offer_id, version = _prepare(store, master)
+    where = store.path("cv", "generated", offer_id, f"v{version}")
+    (where / "trazabilidad.md").write_text("## Colours\n\nneutral palette\n", encoding="utf-8")
+    digest = payload_digest(read_payload(store, offer_id, version))
+    record_sent(store, master, offer_id, version, confirms=digest)
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        ("no-trace", "0 authorship rows"),
+        ("episode", "substance of a story-bank episode"),
+        ("unknown-file", "notes.md: An extra line nobody backed."),
+        ("retracted", "retracted by the candidate"),
+    ],
+)
+def test_the_candidates_letter_is_refused_when_unbacked(
+    store: ProfileStore, master: CVMaster, damage: str, message: str
+) -> None:
+    offer_id, version = _prepare(store, master)
+    said = "I also speak at the local data meetup."
+    extra = (said,) if damage == "retracted" else ()
+    # the candidate's own words, but a story-bank episode still needs its per-use approval
+    draft = FAILURE if damage == "episode" else DRAFT
+    where = _write_letter(store, version, *extra, draft=draft)
+    if damage == "no-trace":
+        (where / "trazabilidad.md").unlink()
+    elif damage == "unknown-file":
+        (where / "notes.md").write_text("An extra line nobody backed.\n", encoding="utf-8")
+    elif damage == "retracted":
+        _retract_row(store, _episode_row(store, said))
+    with pytest.raises(ApprovalError, match=message):
+        adopt_letter(store, master, offer_id, version)
+    assert "carta.md" not in read_payload(store, offer_id, version).documents
+
+
+def test_a_letter_changed_after_adoption_is_not_sendable(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    offer_id, version = _prepare(store, master)
+    _write_letter(store, version)
+    payload = adopt_letter(store, master, offer_id, version)
+    added = "Looking forward to hearing from you."
+    _write_letter(store, version, added)
+    with pytest.raises(ApprovalError, match="not the letter this payload names"):
+        record_sent(store, master, offer_id, version, confirms=payload_digest(payload))
+    again = adopt_letter(store, master, offer_id, version)
+    assert f"carta.md: {added} [assistant]" in again.claims

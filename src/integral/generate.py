@@ -207,7 +207,11 @@ def render_entry(section: str, entry: SourcedEntry) -> str:
 
 def _render(entry: SourcedEntry) -> str:
     if isinstance(entry, Experience):
-        span = " to ".join(part for part in (entry.start, entry.end) if part)
+        if entry.start and not entry.end:
+            # The store records a current job as a start with no end.
+            span = f"{entry.start} \u2013 present"
+        else:
+            span = " to ".join(part for part in (entry.start, entry.end) if part)
         head = f"{entry.title}, {entry.organisation}"
         if span:
             head = f"{head} ({span})"

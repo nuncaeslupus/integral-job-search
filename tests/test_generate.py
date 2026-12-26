@@ -29,6 +29,7 @@ from integral.generate import (
     is_employer_alias,
     link_employer,
     read_manifest,
+    render_entry,
     traceability,
 )
 from integral.identity import ProfileStore, create_profile
@@ -359,3 +360,18 @@ def test_a_trailing_line_break_is_still_traceable(store: ProfileStore, descripti
 
 def test_a_based_compound_names_a_short_term() -> None:
     assert _mentions("Go-based services", "Go")
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "span"),
+    [
+        ("2020", None, "(2020 \u2013 present)"),
+        ("2019", "2021", "(2019 to 2021)"),
+        (None, "2021", "(2021)"),
+    ],
+)
+def test_a_current_job_is_printed_as_running_to_the_present(
+    start: str | None, end: str | None, span: str
+) -> None:
+    job = Experience(title="Staff engineer", organisation="New Co", start=start, end=end)
+    assert render_entry("experience", job) == f"Staff engineer, New Co {span}"
