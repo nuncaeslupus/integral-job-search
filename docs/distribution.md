@@ -92,7 +92,8 @@ private: profiles hold a candidate's history.
 Folders named `secrets` (where an API key such as
 `profiles/<handle>/secrets/serpapi.env` lives) are not backed up: put the file on
 each machine by hand. A backup made before this rule still has it in its earlier
-commits, so replace that key.
+commits, so replace that key. If those commits were never pushed, the script
+pushes nothing, exits 5 and prints the command that replaces them.
 
 **Two modes, the candidate's choice.** With no `origin` the state home stays
 local, exactly as before. With a private `origin` it is a synced store, and any

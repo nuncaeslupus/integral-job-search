@@ -10,7 +10,9 @@
 # forces a push. With a remote, it first rebases onto what other machines pushed,
 # so their files arrive in DIR; a conflict (two machines changed one file, logs
 # included) aborts with exit 3 leaving DIR at its own last commit. It never touches any directory but DIR.
-# Folders named `secrets` are never committed.
+# Folders named `secrets` are never committed. If a commit that is not on the
+# remote yet holds a file under one (made by an earlier version of this script),
+# nothing is pushed and it exits 5, saying what to do.
 #
 # The remote must be PRIVATE — profiles hold a candidate's history. See
 # docs/distribution.md §2. In an ephemeral cloud container this is necessary,
@@ -137,18 +139,42 @@ until mkdir "$lock" 2>/dev/null; do
   sleep 2
   waited=$((waited + 2))
 done
-# Where local secrets/ files wait while a rebase checks out a commit that still
-# tracks them (git will not overwrite an untracked file).
+# Where local secrets/ files wait during a rebase, which checks out commits that
+# may track them and then remove them.
 aside="$dir/.git/integral-secrets-aside"
 restore_secrets() {
   [ -d "$aside" ] || return 0
-  (cd "$aside" && find . ! -type d -print) | while IFS= read -r f; do
-    mkdir -p "$dir/$(dirname "$f")"
-    mv -f "$aside/$f" "$dir/$f"
+  (cd "$aside" && find . ! -type d -print0) | while IFS= read -r -d '' f; do
+    f="${f#./}"
+    to="$dir/$f"
+    # What is at the destination is overwritten only when git put it there (a
+    # tracked, unmodified file) or it is identical; otherwise it is kept, and the
+    # set-aside copy goes next to it, still inside the secrets/ folder.
+    if { [ -e "$to" ] || [ -L "$to" ]; } && ! cmp -s "$aside/$f" "$to" &&
+      ! { git -C "$dir" --literal-pathspecs ls-files --error-unmatch -- "$f" >/dev/null 2>&1 &&
+        git -C "$dir" --literal-pathspecs diff --quiet -- "$f" 2>/dev/null; }; then
+      to="$to.older-$(date -u +%Y%m%dT%H%M%SZ).$$"
+      echo "backup_state_home: note: kept $dir/$f as it is; the copy set aside earlier is at $to" >&2
+    fi
+    mkdir -p "$(dirname "$to")"
+    mv -f "$aside/$f" "$to"
   done
   find "$aside" -depth -type d -exec rmdir {} \; 2>/dev/null || true
 }
-trap 'restore_secrets; rmdir "$lock" 2>/dev/null || true' EXIT
+# Every file under a secrets/ folder, found on disk so no ignore rule hides one.
+set_secrets_aside() {
+  (cd "$dir" && find . -path ./.git -prune -o -path '*/secrets/*' ! -type d -print0) |
+    while IFS= read -r -d '' f; do
+      f="${f#./}"
+      if [ -e "$aside/$f" ] || [ -L "$aside/$f" ]; then
+        echo "backup_state_home: $aside/$f was never put back; move it by hand, then run again" >&2
+        exit 1
+      fi
+      mkdir -p "$aside/$(dirname "$f")"
+      mv "$dir/$f" "$aside/$f"
+    done
+}
+trap 'restore_secrets || true; rmdir "$lock" 2>/dev/null || true' EXIT
 # A run that was killed mid-rebase left them there.
 restore_secrets
 
@@ -168,7 +194,7 @@ ignored="$(git -C "$dir" -c core.excludesFile=/dev/null ls-files --others --igno
 if [ -n "$ignored" ]; then
   echo "backup_state_home: note: $ignored (and maybe more) is ignored by a rule inside $dir and is not backed up" >&2
 fi
-if [ -d "$dir/profiles" ] && [ -n "$(find "$dir/profiles" -type f ! -path '*/secrets/*' -print -quit)" ] &&
+if [ -d "$dir/profiles" ] && [ -n "$(cd "$dir" && find profiles -type f ! -path '*/secrets/*' -print -quit)" ] &&
   [ -z "$(git -C "$dir" ls-files -- profiles | head -n 1)" ]; then
   echo "backup_state_home: no file under $dir/profiles is in the backup; refusing" >&2
   exit 2
@@ -202,14 +228,11 @@ if [ -n "$target" ]; then
   attempt=0
   while :; do
     attempt=$((attempt + 1))
+    # What the remote already has; stays empty when it has no such branch yet.
+    base=""
     if git -C "$dir" -c core.hooksPath=/dev/null fetch --quiet "$target" "$branch" 2>/dev/null; then
-      git -C "$dir" -c core.quotePath=false ls-tree -r --name-only FETCH_HEAD |
-        grep -E '(^|/)secrets/' | while IFS= read -r f; do
-        if [ -e "$dir/$f" ] || [ -L "$dir/$f" ]; then
-          mkdir -p "$aside/$(dirname "$f")"
-          mv "$dir/$f" "$aside/$f"
-        fi
-      done
+      base="$(git -C "$dir" rev-parse FETCH_HEAD)"
+      set_secrets_aside
       if ! git -C "$dir" -c core.hooksPath=/dev/null -c user.name="$author_name" \
         -c user.email="$author_email" rebase --quiet FETCH_HEAD >/dev/null 2>&1; then
         git -C "$dir" rebase --abort >/dev/null 2>&1 || true
@@ -218,6 +241,28 @@ if [ -n "$target" ]; then
         exit 3
       fi
       restore_secrets
+    elif ! heads="$(git -C "$dir" ls-remote "$target" "refs/heads/$branch" 2>/dev/null)" ||
+      [ -n "$heads" ]; then
+      # Without knowing what the remote has, nothing is pushed.
+      if [ "$attempt" -ge 5 ]; then
+        echo "backup_state_home: cannot read the remote; nothing was pushed, try again later" >&2
+        exit 1
+      fi
+      sleep "$attempt"
+      continue
+    fi
+    # A commit that adds or changes a secrets/ file would carry it to the remote,
+    # even when a later commit removes it.
+    unsent="$(git -C "$dir" log --format=%h -m --full-history --no-renames --diff-filter=AMT \
+      "${base:+$base..}HEAD" -- "$secrets_spec")"
+    if [ -n "$unsent" ]; then
+      if [ -n "$base" ]; then
+        fix="git -C $(printf '%q' "$dir") reset --soft $base"
+      else
+        fix="git -C $(printf '%q' "$dir") update-ref -d HEAD"
+      fi
+      echo "backup_state_home: nothing was pushed: commits in $dir that are not on the remote hold secrets/ files ($(echo "$unsent" | sort -u | tr '\n' ' ')). To replace them with one commit without those files, run: $fix  -- then run this script again. Your files are not changed by that." >&2
+      exit 5
     fi
     if git -C "$dir" -c core.hooksPath=/dev/null push --quiet "$target" "HEAD:$branch"; then
       echo "backup_state_home: pushed $branch"
