@@ -365,7 +365,9 @@ def test_a_based_compound_names_a_short_term() -> None:
 @pytest.mark.parametrize(
     ("start", "end", "span"),
     [
-        ("2020", None, "(2020 \u2013 present)"),
+        ("2020", None, "(2020)"),
+        ("2020", "present", "(2020 \u2013 present)"),
+        ("2020", "Actualidad", "(2020 \u2013 present)"),
         ("2019", "2021", "(2019 to 2021)"),
         (None, "2021", "(2021)"),
     ],
@@ -375,3 +377,18 @@ def test_a_current_job_is_printed_as_running_to_the_present(
 ) -> None:
     job = Experience(title="Staff engineer", organisation="New Co", start=start, end=end)
     assert render_entry("experience", job) == f"Staff engineer, New Co {span}"
+
+
+def test_a_job_with_no_end_date_is_reported_as_missing(tmp_path: Path) -> None:
+    identity = create_profile(tmp_path, "Ada Lovelace", handle="ada", language="en")
+    store = ProfileStore(tmp_path, identity.handle)
+    built = CVMaster(
+        experience=(
+            Experience(title="Analyst", organisation="Old Co", start="2009"),
+            Experience(title="Lead", organisation="New Co", start="2020", end="present"),
+        )
+    )
+
+    manifest = generate(store, built, offer_id="o1", advert="Lead wanted.")
+
+    assert manifest.missing_fields == ("end date of Analyst, Old Co",)

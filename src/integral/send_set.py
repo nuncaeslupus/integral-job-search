@@ -98,7 +98,8 @@ def letter_name(documents: Sequence[str] | Mapping[str, str]) -> str | None:
 
 def left_out_contact_fields(contact: Mapping[str, str]) -> list[str]:
     """The contact fields this application does not state, so the header omits them."""
-    return [field for field in CONTACT_FIELDS if not " ".join(contact.get(field, "").split())]
+    fields = ("full_name", *CONTACT_FIELDS)
+    return [field for field in fields if not " ".join(contact.get(field, "").split())]
 
 
 def _detail(value: str) -> str:
@@ -110,19 +111,22 @@ def with_contact(texts: Mapping[str, str], contact: Mapping[str, str] | None) ->
     """`texts` as they are sent: a name and contact header on the CV, a signed letter.
 
     `contact` is the payload's `contact_details`, so every added word is a stored
-    detail the candidate confirmed. A field it does not hold is left out. With no
-    `full_name` (or no `contact`) the texts are returned unchanged.
+    detail the candidate confirmed. A field it does not hold is left out: with no
+    `full_name` the CV still carries the contact lines and the letter is unsigned.
+    With no `contact` the texts are returned unchanged.
     """
     sent = dict(texts)
     name = _detail((contact or {}).get("full_name", ""))
-    if contact is None or not name:
+    if contact is None:
         return sent
     if CV_MD in sent:
         details = [_detail(contact.get(field, "")) for field in CONTACT_FIELDS]
-        header = "\n".join([f"# {name}", "", *(value for value in details if value)])
-        sent[CV_MD] = f"{header.rstrip()}\n\n{sent[CV_MD]}"
+        lines = [f"# {name}", ""] if name else []
+        header = "\n".join([*lines, *(value for value in details if value)]).rstrip()
+        if header:
+            sent[CV_MD] = f"{header}\n\n{sent[CV_MD]}"
     letter = letter_name(sent)
-    if letter is not None:
+    if letter is not None and name:
         body = sent[letter].rstrip()
         last = body.rsplit("\n", 1)[-1]
         if not text_stream(last).endswith(text_stream(name)):

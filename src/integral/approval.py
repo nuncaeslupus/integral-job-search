@@ -438,6 +438,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from integral.application_authorship import (
     TRACE_FILE,
     check_authorship,
+    edited_rows,
     letter_paragraphs,
     paragraph_authors,
 )
@@ -461,6 +462,9 @@ from integral.form_answers import (
     FormAnswerError,
     backed_lines,
     write_answers,
+)
+from integral.form_answers import (
+    _words as _related_words,
 )
 from integral.generate import (
     DEFAULT_FIXTURE_MASTER,
@@ -570,6 +574,9 @@ class Approvals(Strict):
     offer_id: str = Field(min_length=1)
     version: int = Field(ge=1)
     episodes: tuple[EpisodeApproval, ...] = ()
+    # Paragraphs of the candidate's letter (`carta.md`) they did not write word
+    # for word, approved for this version with their exact text.
+    paragraphs: tuple[EpisodeApproval, ...] = ()
 
 
 class Payload(Strict):
@@ -881,7 +888,14 @@ def _letter_claims(store: ProfileStore, offer_id: str, version: int) -> tuple[st
     )
 
 
-def adopt_letter(store: ProfileStore, master: CVMaster, offer_id: str, version: int) -> Payload:
+def adopt_letter(
+    store: ProfileStore,
+    master: CVMaster,
+    offer_id: str,
+    version: int,
+    *,
+    approved_paragraphs: tuple[str, ...] = (),
+) -> Payload:
     """Make the candidate's own `carta.md` the letter of a prepared version.
 
     Step 11 writes `carta.md` and `trazabilidad.md` into the version directory
@@ -889,6 +903,11 @@ def adopt_letter(store: ProfileStore, master: CVMaster, offer_id: str, version: 
     retraction sweeps) and rewrites `payload.json`: `carta.md` in place of the
     generated `letter.md`. The digest changes, so the candidate confirms again.
     A version already staged or recorded is not rewritten.
+
+    `approved_paragraphs` is the exact text of every `edited` or `assistant`
+    paragraph the candidate approved for this version. It replaces what an
+    earlier call recorded in `approvals.json`, and a paragraph without one is
+    refused.
     """
     where = _version_parts(offer_id, version)
     payload = read_payload(store, offer_id, version)
@@ -902,6 +921,23 @@ def adopt_letter(store: ProfileStore, master: CVMaster, offer_id: str, version: 
         )
     if not store.path(*where, CARTA_MD).is_file():
         raise ApprovalError(f"there is no {CARTA_MD} in {offer_id} v{version}")
+    written = letter_paragraphs(store.path(*where, CARTA_MD).read_text("utf-8"))
+    texts = tuple(dict.fromkeys(text.strip() for text in approved_paragraphs))
+    if unwritten := [text for text in texts if text not in written]:
+        raise ApprovalError(
+            f"approved text that is not a paragraph of {CARTA_MD}: " + "; ".join(unwritten)
+        )
+    approvals = read_approvals(store, offer_id, version) or Approvals(
+        offer_id=offer_id, version=version
+    )
+    approvals = approvals.model_copy(
+        update={
+            "paragraphs": tuple(
+                EpisodeApproval(offer_id=offer_id, version=version, text=text) for text in texts
+            )
+        }
+    )
+    _atomic_write_json(store, approvals.model_dump(mode="json"), *where, "approvals.json")
     measured = measure_prepared(store, master, offer_id, version)
     if measured["unapproved_episode_disclosures"]:
         raise ApprovalError(
@@ -948,6 +984,10 @@ def _confirmed_payload(
         )
     _refuse_unbacked_disclosures(measured, "so nothing here is sendable")
     payload = read_payload(store, offer_id, version)
+    if TRACE_FILE in payload.documents:
+        raise ApprovalError(
+            f"{TRACE_FILE} traces the documents and is never sent, so nothing here is sendable"
+        )
     recorded_letter = tuple(c for c in payload.claims if c.startswith(f"{CARTA_MD}: "))
     if recorded_letter != _letter_claims(store, offer_id, version):
         raise ApprovalError(
@@ -1200,14 +1240,19 @@ def record_sent(
 # the measurement — reads the files, never the objects that wrote them
 
 
-def _approved_texts(store: ProfileStore, offer_id: str, version: int) -> set[str]:
-    """The episode texts an approval on disk backs for *this* document."""
+def _approved_texts(
+    store: ProfileStore,
+    offer_id: str,
+    version: int,
+    kind: Literal["episodes", "paragraphs"] = "episodes",
+) -> set[str]:
+    """The episode (or letter paragraph) texts an approval on disk backs for *this* document."""
     approvals = read_approvals(store, offer_id, version)
     if approvals is None or approvals.offer_id != offer_id or approvals.version != version:
         return set()
     return {
         approval.text
-        for approval in approvals.episodes
+        for approval in getattr(approvals, kind)
         if approval.offer_id == offer_id and approval.version == version
     }
 
@@ -1380,15 +1425,35 @@ def measure_prepared(
     findings: list[str] = []
     # The candidate's own letter is backed by its authorship table, not the manifest:
     # its lines count as backed only when every paragraph passes, and it may not
-    # carry anything the candidate has retracted. The episode sweep below reads it.
+    # carry anything the candidate has retracted. A paragraph they did not write
+    # word for word also needs a per-use approval of its exact text, and a letter
+    # with none of their words is not theirs. The episode sweep below reads it.
     if CARTA_MD in documents:
         trace = where / TRACE_FILE
-        report = check_authorship(
-            documents[CARTA_MD],
-            trace.read_text(encoding="utf-8") if trace.is_file() else "",
-            EvidenceLog(store),
-        )
+        table = trace.read_text(encoding="utf-8") if trace.is_file() else ""
+        report = check_authorship(documents[CARTA_MD], table, EvidenceLog(store))
         defects = list(report.defects)
+        authors = paragraph_authors(table)
+        cleared = _approved_texts(store, offer_id, version, "paragraphs")
+        paragraphs = letter_paragraphs(documents[CARTA_MD])
+        defects += [
+            f"paragraph {n}: {authors[n]} text with no per-use approval: {paragraph}"
+            for n, paragraph in enumerate(paragraphs, 1)
+            if authors.get(n) in ("edited", "assistant") and paragraph not in cleared
+        ]
+        # The rule a form answer is held to: an edit shares a word with each row it cites.
+        rows = {row.id: row.text for row in EvidenceLog(store).rows()}
+        defects += [
+            f"paragraph {n}: edited, but it shares no word with {ev}"
+            for n, ids in edited_rows(table).items()
+            for ev in ids
+            if n <= len(paragraphs)
+            and ev in rows
+            and not _related_words(rows[ev]) & _related_words(paragraphs[n - 1])
+        ]
+        theirs = {"candidate", "edited"}
+        if not theirs & {authors.get(n) for n in range(1, len(paragraphs) + 1)}:
+            defects.append("no paragraph is in the candidate's words, so this is not their letter")
         defects += [
             f"retracted by the candidate: {line}"
             for line in _claim_lines(documents[CARTA_MD])

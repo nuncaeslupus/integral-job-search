@@ -151,6 +151,15 @@ def paragraph_authors(trazabilidad_md: str) -> dict[int, str]:
     }
 
 
+def edited_rows(trazabilidad_md: str) -> dict[int, list[str]]:
+    """Each `edited` paragraph number with the evidence ids its row cites."""
+    return {
+        int(cells[0]): _EVIDENCE_ID.findall(cells[2])
+        for cells in _table_rows(trazabilidad_md)
+        if len(cells) > 2 and re.fullmatch(r"[0-9]+", cells[0]) and cells[1].lower() == "edited"
+    }
+
+
 def _squash(text: str) -> str:
     return " ".join(text.split())
 

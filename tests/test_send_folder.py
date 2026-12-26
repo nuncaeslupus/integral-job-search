@@ -31,6 +31,7 @@ from integral.send_set import (
     SendSetError,
     fixture_renderer,
     fixture_text_reader,
+    left_out_contact_fields,
     letter_text,
     name_stem,
     read_pdf_text,
@@ -792,3 +793,12 @@ def test_a_folder_staged_before_the_header_existed_still_verifies(
 def test_a_letter_already_signed_is_not_signed_twice(closing: str) -> None:
     signed = with_contact({"letter.md": closing}, {"full_name": "Ada Lovelace"})["letter.md"]
     assert signed == closing
+
+
+def test_a_blank_name_keeps_the_contact_lines_and_is_named_as_missing() -> None:
+    contact = {"full_name": " ", "email": "ada@example.org"}
+    sent = with_contact({"cv.md": "## Skills\n", "letter.md": "Hello,\n"}, contact)
+
+    assert sent["cv.md"] == "ada@example.org\n\n## Skills\n"
+    assert sent["letter.md"] == "Hello,\n"
+    assert "full_name" in left_out_contact_fields(contact)

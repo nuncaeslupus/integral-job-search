@@ -30,7 +30,7 @@ A resolved handle (step 0). Nothing else: someone with no document, no recent CV
 
 - Say what this is for — that everything captured makes the search better, that it stays on this machine, and that the tool is on their side rather than assessing them.
 - Take whatever exists: a document to parse, or a conversation. Parsing writes **claims with provenance**, never established facts — "Barcelona" from a CV header is what the document says, not where they live.
-- With no document, work backwards from the last job through the ones before, asking for what a CV would carry, and stop when the shape of a career is there, not when a form is full.
+- With no document, work backwards from the last job through the ones before, asking for what a CV would carry, and stop when the shape of a career is there, not when a form is full. A job they still hold is stored with `end: "present"`; an end date you do not know stays empty.
 - Establish where they live — it decides currency, work authorisation, commutable borders and how a foreign employer would tax them.
 
 **Keep inviting the talk a CV has no box for.** A document is the skeleton; the useful part

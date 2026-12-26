@@ -1194,8 +1194,81 @@ def test_a_letter_changed_after_adoption_is_not_sendable(
     _write_letter(store, version)
     payload = adopt_letter(store, master, offer_id, version)
     added = "Looking forward to hearing from you."
-    _write_letter(store, version, added)
+    _write_letter(store, version, draft="The work I like most is moving billing systems.")
     with pytest.raises(ApprovalError, match="not the letter this payload names"):
         record_sent(store, master, offer_id, version, confirms=payload_digest(payload))
-    again = adopt_letter(store, master, offer_id, version)
+    _write_letter(store, version, added)
+    again = adopt_letter(store, master, offer_id, version, approved_paragraphs=(added,))
     assert f"carta.md: {added} [assistant]" in again.claims
+
+
+INVENTED = "I was Chief Technology Officer at Google and hold a PhD in physics from Oxford."
+
+
+def _trace(where: Path, paragraphs: list[str], rows: list[str]) -> None:
+    (where / "carta.md").write_text("\n\n".join(paragraphs) + "\n", encoding="utf-8")
+    (where / "trazabilidad.md").write_text(
+        "# Trace\n\n## Authorship\n\n| p | author | ids | changes |\n|---|---|---|---|\n"
+        + "\n".join(rows)
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_an_assistant_paragraph_needs_approval_of_its_exact_text(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    offer_id, version = _prepare(store, master)
+    _write_letter(store, version, INVENTED)
+    with pytest.raises(ApprovalError, match="assistant text with no per-use approval"):
+        adopt_letter(store, master, offer_id, version)
+    with pytest.raises(ApprovalError, match="not a paragraph"):
+        adopt_letter(
+            store, master, offer_id, version, approved_paragraphs=(INVENTED.replace("PhD", "MSc"),)
+        )
+    payload = adopt_letter(store, master, offer_id, version, approved_paragraphs=(INVENTED,))
+    send = _stage(store, master, payload)
+    assert INVENTED in (send / "carta.md").read_text(encoding="utf-8")
+
+
+def test_a_letter_of_only_assistant_paragraphs_is_refused(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    offer_id, version = _prepare(store, master)
+    where = _write_letter(store, version)
+    _trace(where, [INVENTED], ["| 1 | assistant |  | added |"])
+    with pytest.raises(ApprovalError, match="not their letter"):
+        adopt_letter(store, master, offer_id, version, approved_paragraphs=(INVENTED,))
+
+
+def test_an_edited_paragraph_must_relate_to_the_row_it_cites(
+    store: ProfileStore, master: CVMaster
+) -> None:
+    offer_id, version = _prepare(store, master)
+    where = _write_letter(store, version)
+    ids = harvest_draft(store, "I like tea.", recorded_at="2026-09-15T10:00:00Z")
+    _trace(where, [INVENTED], [f"| 1 | edited | {ids[0]} | reworded |"])
+    with pytest.raises(ApprovalError, match="shares no word"):
+        adopt_letter(store, master, offer_id, version, approved_paragraphs=(INVENTED,))
+
+
+def test_an_edited_paragraph_needs_approval_too(store: ProfileStore, master: CVMaster) -> None:
+    offer_id, version = _prepare(store, master)
+    where = _write_letter(store, version)
+    ids = harvest_draft(store, "I like tea.", recorded_at="2026-09-15T10:00:00Z")
+    edited = "I really like green tea."
+    _trace(where, [edited], [f"| 1 | edited | {ids[0]} | reworded |"])
+    with pytest.raises(ApprovalError, match="edited text with no per-use approval"):
+        adopt_letter(store, master, offer_id, version)
+    adopt_letter(store, master, offer_id, version, approved_paragraphs=(edited,))
+
+
+def test_a_payload_naming_the_trace_is_not_staged(store: ProfileStore, master: CVMaster) -> None:
+    offer_id, version = _prepare(store, master)
+    _write_letter(store, version)
+    payload = adopt_letter(store, master, offer_id, version)
+    listed = payload.model_copy(update={"documents": (*payload.documents, "trazabilidad.md")})
+    path = store.path("cv", "generated", offer_id, f"v{version}", "payload.json")
+    path.write_text(json.dumps(listed.model_dump(mode="json")), encoding="utf-8")
+    with pytest.raises(ApprovalError, match="never sent"):
+        _stage(store, master, listed)

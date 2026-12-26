@@ -46,7 +46,7 @@ from functools import lru_cache
 from typing import Any, get_args
 
 from integral.candidate import LEVEL_ORDER, Level
-from integral.cv_store import Experience, load_master
+from integral.cv_store import OPEN_END_WORDS, Experience, load_master
 from integral.dimensions import Dimension, load_dimensions
 from integral.extraction import NormalisedAd, cue_findings
 from integral.identity import ProfileStore
@@ -181,9 +181,7 @@ _MONTHS = {
     "jun": 6, "jul": 7, "aug": 8, "ago": 8, "sep": 9, "set": 9, "oct": 10, "nov": 11,
     "dec": 12, "dic": 12, "des": 12,
 }  # fmt: skip
-_OPEN_WORDS = frozenset(
-    {"present", "current", "now", "ongoing", "actual", "actualidad", "hoy", "avui", "actualitat"}
-)
+_OPEN_WORDS = OPEN_END_WORDS
 _ISO = re.compile(r"^(\d{4})(?:-(\d{1,2})(?:-\d{1,2})?)?$")
 _NUMERIC = re.compile(r"^(\d{1,2})[/.-](\d{4})$")
 _NAMED = re.compile(r"^([^\W\d_]+)\.?\s+(\d{4})$")
