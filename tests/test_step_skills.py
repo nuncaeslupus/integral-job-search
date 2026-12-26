@@ -20,9 +20,13 @@ from pydantic import ValidationError
 
 from integral import employment_mode, sourcing_scope_review
 from integral.candidate import EmploymentModeName
+from integral.cv_store import _build_minimal_docx, load_master, measure_provenance
+from integral.identity import ProfileStore, create_profile
 from integral.process_spec import Step, StepList, load_steps
+from integral.profile import EvidenceLog
 from integral.session import Resumption
 from integral.sourcing_strategy import EvidenceRow, ScopeDecision
+from integral.state_home import HOME_ENV, profiles_root
 from integral.step_skills import (
     DEFAULT_SKILLS_DIR,
     DEFAULT_T84_EVIDENCE_PATH,
@@ -763,3 +767,95 @@ def test_t84_evidence_matches_measure(tmp_path: Path) -> None:
     assert json.loads(target.read_text(encoding="utf-8")) == measured
     assert measured["step_skills_without_the_drafting_rules"] == 0
     assert measured["gate_status"] == "measured"
+
+
+# --- how each first-run step stores its answers (#1179) ----------------------
+
+
+def _follow_storage_instruction(
+    step_id: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> ProfileStore:
+    """Run the skill's own "Storing what they say" code as a session would, on a new profile."""
+    monkeypatch.setenv(HOME_ENV, str(tmp_path / "home"))
+    store = ProfileStore(profiles_root(), create_profile(profiles_root(), "Ada").handle)
+    document = tmp_path / "cv.docx"
+    document.write_bytes(_build_minimal_docx(["Ada", "Data engineer, Acme, 2022-2022"]))
+    step = next(step for step in load_steps().steps if step.id == step_id)
+    text = (DEFAULT_SKILLS_DIR / skill_dir_name(step) / "SKILL.md").read_text(encoding="utf-8")
+    section = text.split("\n## Storing what they say\n", 1)[1].split("\n## ", 1)[0]
+    (code,) = re.findall(r"^```python\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+    for blank, value in {
+        "<handle>": store.handle,
+        "<their file>": str(document),
+        "<the line for one role>": "Data engineer, Acme, 2022-2022",
+        "<title>": "Data engineer",
+        "<employer>": "Acme",
+        "<year>": "2022",
+        "<what they said>": "I asked for the harder project.",
+    }.items():
+        code = code.replace(blank, value)
+    exec(compile(code, f"{step_id}/SKILL.md", "exec"), {})  # noqa: S102 - our own skill text
+    return store
+
+
+def test_step_1s_instruction_stores_a_cv_with_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _follow_storage_instruction("intake", tmp_path, monkeypatch)
+    master = load_master(store)
+    assert [role.organisation for role in master.experience] == ["Acme"]
+    assert [skill.name for skill in master.skills] == ["Rust"]
+    assert master.residence_claim is not None
+    assert measure_provenance(store, master).coverage == 1.0
+    assert [row.step for row in EvidenceLog(store).rows()] == ["intake", "intake"]
+
+
+def test_step_2s_instruction_settles_the_constraints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _follow_storage_instruction("constraints", tmp_path, monkeypatch)
+    fields = store.read_json("profile", "constraints.json")["fields"]
+    assert fields["salary"]["floor"] == 45000 and fields["salary"]["evidence"]
+    assert fields["location"]["commutable_regions"] == ["Barcelona", "Girona"]
+    assert fields["availability"]["state"] == "declined"
+    assert fields["reach"]["state"] == "unknown"
+
+
+def test_step_3s_instruction_stores_a_story(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _follow_storage_instruction("history", tmp_path, monkeypatch)
+    (story,) = store.read_jsonl("profile", "stories.jsonl")
+    assert story["dimensions"] == ["ambition"] and story["occurred_at"] == "2022"
+
+
+def test_step_4s_instruction_rescores_the_traits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store = _follow_storage_instruction("traits", tmp_path, monkeypatch)
+    traits = store.read_json("profile", "traits.json")["dimensions"]
+    assert traits["ambition"]["evidence_count"] == 1
+    assert "ambition insufficient" in capsys.readouterr().out
+
+
+def test_step_5s_instruction_ties_the_reaction_to_its_advert(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _follow_storage_instruction("reactions", tmp_path, monkeypatch)
+    (row,) = EvidenceLog(store).rows()
+    assert row.kind == "reaction" and row.about is not None
+    assert store.exists("offers", f"{row.about.id}.json")
+
+
+def test_step_6s_instruction_stores_a_choice_the_fit_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One choice cannot be fitted; `unfitted` is the fit saying so, having decoded it."""
+    store = _follow_storage_instruction("preferences", tmp_path, monkeypatch)
+    weights = store.read_json("profile", "weights.json")
+    assert weights["reaction_evidence"] and weights["part_worths"] == {} and weights["unfitted"]
+
+
+def test_the_dimensions_the_instructions_name_exist() -> None:
+    names = {path.stem for path in (DEFAULT_SKILLS_DIR.parents[1] / "dimensions").glob("*.yaml")}
+    assert {"ambition", "commute_burden", "on_call_load"} <= names

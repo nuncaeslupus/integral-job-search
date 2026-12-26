@@ -95,7 +95,7 @@ The product is a Claude Code project; the agent is the interface.
 - **Step skills.** `.claude/skills/step-*` are the steps, in order: identify, intake, constraints,
   history, traits, reactions, preferences, sourcing, understanding, ranking,
   feedback, application, interview log. Each names the `uv run python -m
-  integral.<module>` commands that record its result and close its gate.
+  integral.<module>` commands or the `integral` calls that record its result.
 - **Connector skills.** `connector-new` connects a job board (robots.txt
   adjudication, finding the request behind a page that renders after load,
   field mapping, fixture and probe). `har` turns a browser HAR capture into a

@@ -60,6 +60,42 @@ with a neutral menu of equal-looking choices.
 "I'd recommend two more choices before I fit this — the commute and the pay are still tied, and that's the pair that moves your list most. We can stop here and look at real jobs with what I have, but the list will be less sharp. Ready?"
 ```
 
+## Storing what they say
+
+Each forced choice is one evidence row whose text is `encode_choice`; `score_if_due` fits
+`profile/weights.json` from them. Never write a weight by hand.
+
+```python
+from datetime import UTC, datetime
+
+from integral.identity import ProfileStore
+from integral.profile import EvidenceLog
+from integral.scoring import score_if_due
+from integral.state_home import profiles_root
+from integral.weights import Choice, Package, encode_choice
+
+store = ProfileStore(profiles_root(), "<handle>")
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+choice = Choice(
+    a=Package(salary_per_month=48000 / 12, dimensions={"commute_burden": 0.0, "on_call_load": 0.5}),
+    b=Package(salary_per_month=55000 / 12, dimensions={"commute_burden": 0.9, "on_call_load": 0.0}),
+    chosen="a",
+)
+EvidenceLog(store).append(
+    recorded_at=now, step="preferences", kind="reaction", source="conversation",
+    text=encode_choice(choice, currency="EUR"),
+)
+score_if_due(store, "step_boundary", at=now)
+fit = store.read_json("profile", "weights.json")
+fit["part_worths"], fit.get("unfitted")
+```
+
+Every choice names the same dimensions (`dimensions/*.yaml` ids, on the -1 to 1 scale of their
+`levels`), pay differs between the two offers, and all are in one currency, the one in
+`profile/constraints.json`. While `part_worths` is empty, `unfitted` says what the choices still
+lack; that is the reason to ask for another pair.
+
 ## Stop rule
 
 Enough choices for the part-worths to be identifiable, or the candidate stops. **Hard cap: 20 choices.**

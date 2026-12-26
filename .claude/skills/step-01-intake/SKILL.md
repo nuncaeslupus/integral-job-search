@@ -126,6 +126,52 @@ second. The tool never takes the skip for them.
 "I'd recommend we finish your CV before anything else — the more I know, the better the jobs I can match. We can stop here and look at real jobs with what I have, but the list will be rougher. Shall we carry on?"
 ```
 
+## Storing what they say
+
+`cv/master.json` is written only through `integral.cv_store`, so that each entry keeps where it
+came from; never edit the file. `import_document` stores the document and its raw paragraphs. Each
+role, study, skill, certification and language is then one entry: `add_document_entry` when it is
+in the document, `add_conversation_entry` when they told you (it also writes their words to
+`profile/evidence.jsonl`). `master` is held in memory until `write_master`.
+
+```python
+from datetime import UTC, datetime
+from pathlib import Path
+
+from integral.cv_store import (
+    add_conversation_entry, add_document_entry, import_document, load_master,
+    set_conversation_scalar, write_master,
+)
+from integral.identity import ProfileStore
+from integral.state_home import profiles_root
+
+store = ProfileStore(profiles_root(), "<handle>")
+now = datetime.now(UTC).isoformat(timespec="seconds")
+
+result = import_document(store, Path("<their file>"))   # skip when there is no document
+master = load_master(store)                             # empty when nothing is stored yet
+if result.doc_id:
+    text = store.path("cv", "source", f"{result.doc_id}.txt").read_text(encoding="utf-8")
+    line = "<the line for one role>"                    # the document's own words, exactly
+    start = text.index(line)
+    master = add_document_entry(
+        master, "experience",
+        {"title": "<title>", "organisation": "<employer>", "start": "<year>", "end": "<year>"},
+        doc_id=result.doc_id, start=start, end=start + len(line),
+    )
+master = add_conversation_entry(
+    store, master, "skills", {"name": "Rust", "level": "basic"},
+    said="I used Rust once.", recorded_at=now,
+)
+master = set_conversation_scalar(store, master, "residence_claim", said="I live in Girona.", recorded_at=now)
+write_master(store, master)
+```
+
+Sections: `experience`, `education`, `skills`, `certifications`, `languages`, `episodes`. A
+declined section or an invalid field raises `CVStoreError` and writes nothing. An anecdote with no
+place in the CV goes to the evidence log with the call in step 3's "Storing what they say", with
+`step="intake"`.
+
 ## Stop rule
 
 Every role in the supplied document is represented, or — with no document — the current or last role plus at least two earlier ones, or the candidate says that is enough. **Hard cap: 12 questions** — a CV parses in seconds and a career sketches in a handful of exchanges; past that this stops feeling like help.

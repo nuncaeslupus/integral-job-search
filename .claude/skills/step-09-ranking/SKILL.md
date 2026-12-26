@@ -293,9 +293,13 @@ What this skill checks, mechanically, before ending the step: run
 `${CLAUDE_SKILL_DIR}/scripts/run_checkpoint.py --id <handle> [--input-dir <profiles-root>]`,
 this skill's own checkpoint script. It reads the candidate's
 `session/state.json` (T35) and profile tree (T34) and reports whether this step's *machine-visible*
-half of the stop rule is met — every artefact `ranking` produces is present, and nothing is
+half of the stop rule is met — this cycle's work is on record (`cycle_gaps` is empty), and nothing is
 left outstanding in the recorded position — never by asking the model to eyeball the transcript
 and decide.
+
+What this step must have done in this cycle: a stored ranking that orders at least one offer, no older than the last
+search, and pinned to the profile as it is now. Last cycle's ranking does not count, even though it was shown.
+Store it with `integral.rank.write_ranking(store, ranking)`.
 
 Exit 0 means that half is satisfied *and* this step's acceptance gate is built, so the run
 may be read as the step having passed. Exit 1 means coverage is not met (still open, or

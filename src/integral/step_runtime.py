@@ -28,6 +28,11 @@ for the same reason — an empty file of the right name is not the artefact:
 * `constraints` needs fields, each in one of the three states §3.1 names. T24
   pins the field set and T41 owns the engine that fills it; what is enforced
   here is only that an unresolved file does not count as resolved.
+
+**A loop step is not finished by a file that exists** (#1169, #1170). Steps 7-10
+recur, so last cycle's offers, extractions and ranking are still on disk when the
+next cycle opens. They stay offered for as long as their inputs exist, and whether
+one is *done* is asked of what it wrote in this cycle: see `cycle_gaps`.
 """
 
 from __future__ import annotations
@@ -36,10 +41,14 @@ import json
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from integral.identity import ProfileStore
+from integral.connectors import SEARCH_SOURCE
+from integral.identity import IdentityError, ProfileStore
+from integral.lifecycle import LifecycleRecord
+from integral.offers import Offer, is_advert, load_offers
 from integral.process_spec import Step, StepList, load_steps
 from integral.profile import EvidenceLog, EvidenceRow
 
@@ -247,8 +256,213 @@ def is_runnable(step: Step, present: Iterable[str]) -> bool:
     return not missing_inputs(step, present)
 
 
-def is_finished(step: Step, present: Iterable[str]) -> bool:
-    """A step is done when everything it produces exists."""
+# ---------------------------------------------------------------------------
+# the loop: what a recurring step did in this cycle
+
+
+#: The sources of an advert that reached the store without a request of ours (a
+#: paste, a page read in the candidate's browser, a web search), so with no fetch row.
+_UNFETCHED_SOURCES = frozenset({"manual", SEARCH_SOURCE})
+
+#: Statuses step 8 still owes a reading: collected, or picked and not yet sent.
+_TO_READ = frozenset({"new", "shortlisted"})
+
+
+def _instant(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _json_object(view: ProfileView, *parts: str) -> dict[str, Any] | None:
+    try:
+        payload = view.json_at(*parts)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _log_rows(view: ProfileView, *parts: str) -> list[dict[str, Any]]:
+    if not view.store.exists(*parts):
+        return []
+    return [row for row in view.store.read_jsonl(*parts) if isinstance(row, dict)]
+
+
+def _lifecycle(view: ProfileView, offer_id: str) -> LifecycleRecord | None:
+    try:
+        raw = view.store.read_json("offers", "lifecycle", f"{offer_id}.json")
+        return LifecycleRecord.model_validate(raw)
+    except (IdentityError, OSError, ValueError):
+        return None
+
+
+def _adverts(view: ProfileView) -> list[Offer]:
+    return [offer for offer in load_offers(view.store).offers if is_advert(offer)]
+
+
+def _sourced_at(view: ProfileView) -> datetime | None:
+    """When sourcing last brought adverts in: a fetch that listed some, or one stored by hand.
+
+    A refused or empty fetch brought nothing. The employer's own copy of an advert
+    (`canonical_ad`) is stored while a ranking is being presented, so it is not a
+    new search and does not start a cycle.
+    """
+    stamps = [
+        _instant(row.get("at"))
+        for row in _log_rows(view, "offers", "_fetches.jsonl")
+        if row.get("status") == 200 and isinstance(row.get("items"), int) and row["items"] > 0
+    ]
+    for offer in _adverts(view):
+        if offer.source in _UNFETCHED_SOURCES:
+            record = _lifecycle(view, offer.id)
+            stamps.append(_instant(record.collected_at if record else offer.fetched_at))
+    return max((stamp for stamp in stamps if stamp), default=None)
+
+
+def _rankings(view: ProfileView) -> tuple[list[tuple[datetime, dict[str, Any] | None]], list[str]]:
+    """Every ranking oldest first, and the files whose moment cannot be read."""
+    directory = view.store.path("rankings")
+    dated: list[tuple[datetime, dict[str, Any] | None]] = []
+    undated: list[str] = []
+    for path in sorted(directory.glob("*.json")) if directory.is_dir() else ():
+        payload = _json_object(view, "rankings", path.name)
+        when = _instant((payload or {}).get("run_id")) or _instant(path.stem)
+        if when is None:
+            undated.append(path.name)
+        else:
+            dated.append((when, payload))
+    return sorted(dated, key=lambda entry: entry[0]), undated
+
+
+def _undated_gaps(undated: Iterable[str]) -> list[str]:
+    return [f"rankings/{name} has no readable date, so it may be the newest" for name in undated]
+
+
+def _sourcing_gaps(view: ProfileView) -> list[str]:
+    """This cycle's search ran: after the last ranking, and under today's constraints."""
+    if not _adverts(view):
+        return ["no readable advert is stored"]
+    sourced = _sourced_at(view)
+    if sourced is None:
+        return ["no search is on record as having returned adverts"]
+    rankings, undated = _rankings(view)
+    gaps = _undated_gaps(undated)
+    if rankings and sourced <= rankings[-1][0]:
+        gaps.append("no search has returned adverts since the last ranking")
+    stated = [_instant(row.recorded_at) for row in view.rows_of_kind("constraint")]
+    if any(stamp > sourced for stamp in stated if stamp):
+        gaps.append("a constraint was stated after the last search")
+    return gaps
+
+
+def _understanding_gaps(view: ProfileView) -> list[str]:
+    """Every advert still to be decided on has been read against the dimension model."""
+    waiting = [
+        offer.id
+        for offer in _adverts(view)
+        if offer.status in _TO_READ and offer.duplicate_of is None
+    ]
+    if not waiting:
+        return ["no new or shortlisted advert is stored to read"]
+    gaps = []
+    for offer_id in waiting:
+        read = _json_object(view, "extractions", f"{offer_id}.json") or {}
+        # `scores` and `unsettled` together name every dimension the pass looked at. Both
+        # empty is a file made by something else (`skill_requirement store` starts one).
+        if read.get("offer_id") != offer_id or not (read.get("scores") or read.get("unsettled")):
+            gaps.append(f"{offer_id} has no extraction")
+    return gaps
+
+
+def _ranking_gaps(view: ProfileView) -> list[str]:
+    """The newest ranking orders something, and is no older than what it should order."""
+    rankings, undated = _rankings(view)
+    gaps = _undated_gaps(undated)
+    if not rankings:
+        return gaps or ["no ranking is stored"]
+    ran, payload = rankings[-1]
+    if payload is None or not isinstance(payload.get("pareto"), list) or not payload["pareto"]:
+        return [*gaps, "the newest ranking orders no offer"]
+    sourced = _sourced_at(view)
+    if sourced is not None and sourced > ran:
+        gaps.append("adverts arrived after the newest ranking")
+    if payload.get("profile_revision") != EvidenceLog(view.store).revision().as_json():
+        gaps.append("the profile has changed since the newest ranking")
+    return gaps
+
+
+def _feedback_gaps(view: ProfileView) -> list[str]:
+    """The candidate said something about the list now in front of them.
+
+    Feedback re-ranks, so the newest ranking is normally *later* than the words that
+    caused it. The words belong to this cycle when they came after the last search and
+    after the ranking before the newest one, and after a list was shown. A choice made
+    without a reason writes no evidence row; the offer's own history holds it.
+    """
+    rankings, undated = _rankings(view)
+    if undated:
+        return _undated_gaps(undated)
+    opened = [stamp for stamp in (_sourced_at(view), *(at for at, _ in rankings[-2:-1])) if stamp]
+    start = max(opened, default=datetime.min.replace(tzinfo=UTC))
+    shown = [
+        (at, {str(offer_id) for offer_id in row.get("offer_ids", ())})
+        for row in _log_rows(view, "search", "presentations.jsonl")
+        if (at := _instant(row.get("at"))) is not None and at >= start
+    ]
+    said: list[tuple[datetime | None, str | None]] = [
+        (_instant(row.recorded_at), row.about.id if row.about else None)
+        for row in view.rows
+        if row.step == "feedback" and row.text.strip()
+    ]
+    for offer_id in {offer_id for _, ids in shown for offer_id in ids}:
+        record = _lifecycle(view, offer_id)
+        said += [
+            (_instant(event.at), offer_id)
+            for event in (record.history if record else ())
+            if event.to_status == "shortlisted"
+        ]
+    for at, about in said:
+        if at is None or at <= start:
+            continue
+        if any(seen <= at and (about is None or about in ids) for seen, ids in shown):
+            return []
+    return ["nothing the candidate said about the list now shown is recorded"]
+
+
+_CYCLE_CHECKS: dict[str, Callable[[ProfileView], list[str]]] = {
+    "sourcing": _sourcing_gaps,
+    "understanding": _understanding_gaps,
+    "ranking": _ranking_gaps,
+    "feedback": _feedback_gaps,
+}
+
+
+def cycle_gaps(step: Step, view: ProfileView) -> list[str]:
+    """What a loop step has still to do in this cycle; empty when it is done.
+
+    A step outside the loop has no cycle and no gaps here. A loop step with no check
+    is reported as a gap, so a step added to the loop is never done by default.
+    """
+    if step.phase != "loop":
+        return []
+    check = _CYCLE_CHECKS.get(step.id)
+    return check(view) if check else [f"{step.id} is a loop step with no completion check"]
+
+
+def is_finished(step: Step, present: Iterable[str], view: ProfileView | None = None) -> bool:
+    """A step is done when everything it produces exists; a loop step, when this cycle's work does.
+
+    `present` cannot answer for a loop step: its artefacts outlive the cycle that wrote
+    them, and step 10 shares its two with steps 5 and 12. So that question needs `view`.
+    """
+    if step.phase == "loop":
+        if view is None:
+            raise RuntimeError_(f"{step.id} is a loop step: whether it is done needs the profile")
+        return not cycle_gaps(step, view)
     have = set(present)
     return all(artefact in have for artefact in step.produces)
 
@@ -261,18 +475,23 @@ def runnable(view: ProfileView, steps: StepList | None = None) -> list[Step]:
 
 
 def offered(view: ProfileView, steps: StepList | None = None) -> list[Step]:
-    """The steps worth offering: runnable, and not already finished.
+    """The steps worth offering: runnable, and not a first-run step already finished.
 
-    A finished step is not offered again here. Re-entering one is what the
-    freshness triggers of §5.2 are for (T36), and they say why — which is a
+    A finished first-run step is not offered again here. Re-entering one is what
+    the freshness triggers of §5.2 are for (T36), and they say why — which is a
     different thing from a step still being outstanding.
+
+    The other two phases are never used up (`phases` in `spec-v2-steps.json`): the
+    loop is "the recurring cycle the candidate lives in", and steps 11-12 run "any
+    number of times". They are offered whenever their inputs are there.
     """
     steps = steps or load_steps()
     present = present_artefacts(view, steps)
     return [
         step
         for step in sorted(steps.steps, key=lambda s: s.n)
-        if is_runnable(step, present) and not is_finished(step, present)
+        if is_runnable(step, present)
+        and (step.phase != "first_run" or not is_finished(step, present))
     ]
 
 
