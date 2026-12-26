@@ -208,6 +208,12 @@ _FINITE = re.compile(
     r"(?!\w)",
     re.IGNORECASE,
 )
+#: A relative or "when" opener standing in the same phrase as a negator.
+_RELATIVE = re.compile(
+    r"\b(?:who|whoever|that|those|when|whenever|weeks|days|quien(?:es)?|que|qui|cuando|quan)\b"
+    r"[^,:()\u2013\u2014]*$",
+    re.IGNORECASE,
+)
 # A negator inside a condition or a concession states no fact about the job.
 _CONDITION = re.compile(
     r"\b(?:if|unless|whether|even|although|though|si|aunque|encara|salvo|excepto|excepte)\b",
@@ -524,6 +530,9 @@ def _reading(text: str, start: int, end: int, language: Language) -> Reading:
         return "unclear"
 
     before = text[clause : negator.start()]
+    # "applicants who don't drive": the negator describes them, not the job.
+    if _RELATIVE.search(before):
+        return "unclear"
     if negator.group() == "No" and _FIELD_ANSWER.search(before):
         return "unclear"
     if _CONDITION.search(before):

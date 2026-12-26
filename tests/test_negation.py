@@ -436,6 +436,23 @@ _LEFT_UNREAD: list[tuple[Language, str, str]] = [
     ("en", "remote_arrangement", "We never say it, or that we are fully remote."),
     ("es", "on_call_load", "No es que haya guardias, es que hay soporte."),
     ("es", "on_call_load", "Gestión de equipos No Guardias Sí"),
+    # A negator inside a relative or "when" clause does not deny for the advert.
+    ("en", "commute_burden", "Applicants who don't have a driving licence will be rejected."),
+    (
+        "en",
+        "commute_burden",
+        "This role is unsuitable for anyone who doesn't have a driving licence.",
+    ),
+    (
+        "en",
+        "commute_burden",
+        "Applications from candidates who don't have a driving licence are discarded.",
+    ),
+    ("en", "commute_burden", "The job is impossible for those who don't have a driving licence."),
+    ("en", "commute_burden", "Please skip this ad when you don't have a driving licence."),
+    ("en", "on_call_load", "People who can't do on-call shifts are a poor fit."),
+    ("en", "on_call_load", "Unsuitable for people who can't work on-call shifts."),
+    ("en", "on_call_load", "The weeks you aren't on on-call duty are quiet."),
 ]
 
 
