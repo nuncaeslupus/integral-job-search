@@ -163,10 +163,7 @@ def test_the_live_round_removes_and_keeps_named_real_adverts(
 ) -> None:
     """Literal ids, chosen by reading the corpus, not by asking `matches`.
 
-    manfred-8383 says e-commerce and the tecnoempleo one says "bancario" — a
-    *cliente del sector bancario* is a bank's work, so `banca` reaches it (the
-    candidate's word, not the advert's). It is the ending, not the letters, that
-    decides: none of the adverts served here says "bancarrota".
+    manfred-8383 says e-commerce, a recorded value.
 
     manfred-8456 mentions fintech only as "Previous experience in iGaming,
     fintech or banking", a nice-to-have, so since T227 it is **kept** (checked
@@ -176,7 +173,7 @@ def test_the_live_round_removes_and_keeps_named_real_adverts(
     """
     observed = live_round["_observed"]
     stored = {url.rsplit("/", 1)[1] for url in observed["stored_urls"]}
-    assert {"manfred-8383", "tecnoempleo-17da1920025ad37df94f"}.isdisjoint(stored)
+    assert "manfred-8383" not in stored
     ads = {
         a["id"]: a
         for a in map(json.loads, DEFAULT_LABELLED_ADS.read_text(encoding="utf-8").splitlines())
@@ -251,75 +248,26 @@ def _says(
     return se.matches(se.Candidate(offer_id="x", text=text, employer=employer), exclusion)
 
 
-_ENDINGS = sorted({e for group in se.SUFFIXES.values() for e in group})
-
-
-@pytest.mark.parametrize("ending", _ENDINGS)
-def test_every_declared_ending_is_the_same_topic(ending: str) -> None:
-    assert _says("fintech", f"a leading fintech{ending} in Spain")  # the value plus the ending
-    assert _says("banca", f"trabajamos en el sector banc{ending} de Madrid")  # the stem plus it
-
-
-@pytest.mark.parametrize("language", sorted(se.SUFFIXES))
-def test_the_three_languages_are_treated_the_same(language: str) -> None:
-    for ending in se.SUFFIXES[language]:
-        assert _says("fintech", f"fintech{ending}"), (language, ending)
-
-
-_ALTERNATION_EXAMPLES = {
-    ("y", "i"): ("cryptocurrency", "cryptocurrencies"),
-    ("o", "on"): ("construcció", "construccions"),
-    ("c", "qu"): ("banca", "banques"),
-    ("g", "gu"): ("botiga", "botigues"),
-    ("j", "g"): ("granja", "granges"),
-    ("z", "c"): ("cruz", "cruces"),
-}
-
-
-def test_every_stem_alternation_has_an_example_and_none_is_dropped() -> None:
-    """An emptied table would skip the case below rather than fail it."""
-    assert set(se.STEM_ALTERNATIONS) == set(_ALTERNATION_EXAMPLES)
-
-
-@pytest.mark.parametrize("pair", se.STEM_ALTERNATIONS)
-def test_every_stem_alternation_is_matched_in_both_directions(pair: tuple[str, str]) -> None:
-    """Derived from `STEM_ALTERNATIONS`: a pair without an example fails, not skips."""
-    singular, plural = _ALTERNATION_EXAMPLES[pair]
-    assert _says(singular, f"the {plural} sector"), (singular, plural)
-    assert _says(plural, f"the {singular} sector"), (plural, singular)
-
-
 @pytest.mark.parametrize(
     ("value", "text"),
     [
-        ("cryptocurrency", "Cryptocurrencies exchange"),
-        ("lottery", "state lotteries operator"),
-        ("pharmacy", "retail pharmacies"),
-        ("construcció", "empresa de construccions"),
-        ("inversió", "fons d'inversions"),
-        ("banca", "Grup de banques catalanes"),
-        ("banques", "treballem per a la banca"),
-        ("droga", "prevenció de drogues"),
-        ("drogues", "la droga"),
-        ("construcción", "sector de construcciones"),
-    ],
-)
-def test_a_plural_that_changes_the_stem_is_the_same_topic(value: str, text: str) -> None:
-    assert _says(value, text)
-
-
-@pytest.mark.parametrize(
-    ("value", "text"),
-    [
-        ("cloud", "Backend Engineer at Cloudflare"),  # T90's pinned over-reach case
-        ("cloud", "soundcloud-adjacent"),  # mid-word on the left
-        ("banca", "quiebra y bancarrota"),  # `banc` + `arrota`
+        ("apuestas", "Somos una empresa que apuesta por el talento"),
+        ("seguros", "Ofrecemos un entorno seguro y estable"),
+        ("banca", "Gestionamos un banco de alimentos"),
+        ("banca", "quiebra y bancarrota"),
+        ("bet", "our platform is in beta"),
+        ("bet", "we place bets"),  # under four letters: no plural either
+        ("ad", "ADAS systems, written in Ada"),
+        ("ad", "we sell ads"),
+        ("cloud", "Backend Engineer at Cloudflare"),
+        ("cloud", "soundcloud-adjacent"),
         ("fintech", "fintechnology"),
         ("fintech", "xfintech"),
         ("defensa", "defensivo"),
+        ("casas de apuestas", "casas rurales y de apuestas"),
     ],
 )
-def test_a_continuation_outside_the_declared_endings_is_not_the_topic(
+def test_a_word_that_only_contains_or_resembles_the_term_is_not_the_topic(
     value: str, text: str
 ) -> None:
     assert not _says(value, text)
@@ -328,18 +276,19 @@ def test_a_continuation_outside_the_declared_endings_is_not_the_topic(
 @pytest.mark.parametrize(
     ("value", "text"),
     [
-        ("banca", "Cliente del sector bancario"),
-        ("banca", "una entidad bancaria líder"),
-        ("banca", "Banco Santander busca"),
-        ("banca", "Treballem en el sector bancari"),  # T227: carrier text is not a requirement
-        ("bancos", "trabajamos para la banca"),  # the candidate's own plural
-        ("fintechs", "a FinTech startup"),
+        ("apuestas", "plataforma de apuestas"),
+        ("bet", "live bet platform"),
+        ("banca", "el sector de la BANCA."),
+        ("construcció", "empresa de construccio"),  # accents folded both ways
         ("fintech", "one of Europe's fastest-growing fintechs"),
-        ("publicidad", "agencia publicitaria"),  # abstract noun -> its adjective
-        ("publicidad", "creatividad publicitario"),
+        ("bank", "we work with banks"),
+        ("sector público", "trabajamos para el sector  publico"),
+        ("casas de apuestas", "operador de casas de\napuestas"),
+        ("e-commerce", "an ecommerce company"),
+        ("e-commerce", "an E\u2011Commerce company"),
     ],
 )
-def test_the_reported_wordings_are_now_the_topic(value: str, text: str) -> None:
+def test_the_whole_term_phrase_or_its_plain_plural_is_the_topic(value: str, text: str) -> None:
     assert _says(value, text)
 
 
@@ -378,14 +327,14 @@ def test_the_record_command_takes_repeatable_terms(tmp_path: Path) -> None:
 def test_the_employer_is_read_when_the_advert_never_says_the_topic() -> None:
     text = "Buscamos ingeniero de datos para nuestro equipo."
     assert not _says("banca", text)
-    assert _says("banca", text, employer="Banco Sabadell")
+    assert _says("banca", text, employer="Banca March")
 
 
 def test_a_stored_offers_employer_reaches_the_matcher() -> None:
     from integral.offers import Offer, compute_offer_id
 
     text = "Buscamos ingeniero de datos."
-    offer = Offer(id=compute_offer_id(text), source="f", text=text, company="Banco Sabadell")
+    offer = Offer(id=compute_offer_id(text), source="f", text=text, company="Banca March")
     banca = Exclusion(about="sector:banca", stated_at_cycle=1, words="w")
     assert se.ruled_out_by(se.candidate_of(offer), [banca]) == ("sector:banca",)
 
@@ -433,6 +382,20 @@ def test_every_step_that_hears_a_ruled_out_topic_tells_the_session_to_record_it(
 def test_step_05_shows_stimuli_only_through_the_presentation_guard() -> None:
     text = (_ROOT / ".claude" / "skills" / "step-05-reactions" / "SKILL.md").read_text()
     assert "partition(store, stored_ids)" in text
+
+
+def test_every_advert_an_exclusion_drops_is_kept_in_the_fetch_record(
+    store: ProfileStore, tmp_path: Path
+) -> None:
+    record_exclusion(store, _platform())
+    _, run = _run(store, tmp_path)
+    rows = store.read_jsonl("offers", "_fetches.jsonl")
+    dropped = [entry for row in rows for entry in row.get("excluded", ())]
+    assert len(dropped) == 2
+    for entry in dropped:
+        assert entry["id"].startswith("sha256:") and entry["url"]
+        assert entry["title"] and "role:platform" in entry["excluded_by"][0]
+    assert "offers/_fetches.jsonl" in run.summary()  # type: ignore[attr-defined]
 
 
 def test_an_excluded_title_is_reported_on_one_line(store: ProfileStore, tmp_path: Path) -> None:

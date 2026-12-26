@@ -288,71 +288,24 @@ def _fold(text: str, join: str) -> str:
     return re.sub(_SEPARATORS, join, stripped)
 
 
-#: The endings a stated word may take and still be the same topic — the closed
-#: rule that replaces listing every wording. Each language declares its own
-#: plural, gender and adjective endings, and **all three are applied to every
-#: word**, because an advert's language is not the candidate's and the same
-#: topic arrives in any of them (ES/EN/CA are treated identically). Applied to
-#: the folded (accent-free, lowercase) stem, so "bancària" is `banc` + `aria`.
-#: A continuation outside this set is **not** the topic: `cloud` + `flare`.
-SUFFIXES: dict[str, tuple[str, ...]] = {
-    "es": ("s", "es", "a", "as", "o", "os", "e", "ario", "aria", "arios", "arias"),
-    "en": ("s", "es", "ed", "er", "ers", "ing", "ary", "ist", "ists"),
-    "ca": ("s", "es", "a", "as", "o", "os", "ari", "aris", "aria", "aries"),
-}
-#: Where the stem of an abstract noun stops, so the adjective built on it is
-#: reached too: `publicidad` -> `publici` + `tario` (`publicitario`).
-_ABSTRACT_ENDINGS = ("dad", "tat", "ty")
-_ABSTRACT_SUFFIXES = ("tario", "taria", "tarios", "tarias", "tari", "taris", "tary")
-_MIN_STEM = 4
-#: Where a stem's own last letters change between its forms, so an ending
-#: alone cannot reach the other: `cryptocurrency`/`cryptocurrencies` (EN y/i),
-#: `construcció`/`construccions` (CA and ES o/on, folded), and the closed
-#: spelling rule for a consonant before e/i — CA c/qu (`banca`/`banques`),
-#: g/gu (`botiga`/`botigues`), j/g (`granja`/`granges`), ES z/c
-#: (`cruz`/`cruces`); ç and gü need no pair, `_fold` already strips them.
-#: Each pair is applied in **both** directions to every stem, so the
-#: candidate's singular finds the advert's plural and the reverse.
-STEM_ALTERNATIONS: tuple[tuple[str, str], ...] = (
-    ("y", "i"),
-    ("o", "on"),
-    ("c", "qu"),
-    ("g", "gu"),
-    ("j", "g"),
-    ("z", "c"),
-)
+#: Below this length a word takes no plural: `bet` is not `bets`, `ad` not `ads`.
+_MIN_PLURAL = 4
 
 
-def _stems(needle: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """The stems a folded word is matched by, and the endings each may take.
+def _term_pattern(needle: str) -> str:
+    """A regex for a folded word or phrase: the term itself, whole, or its plain plural.
 
-    The word itself; the word without its plural `s`/`es` (the candidate says
-    "fintechs", the advert "FinTech"); that without its final vowel (`banca`
-    -> `banc`, so `banco`, `bancario`); and, for an abstract noun, the stem of
-    its adjective. A stem shorter than `_MIN_STEM` is never cut further, so a
-    three-letter value stays itself.
+    Nothing is stripped from the term and no other ending is added, so `apuestas`
+    is not `apuesta`, `seguros` is not `seguro` and `banca` is not `banco`. Other
+    forms of a topic are the `terms` recorded beside the value. A term of
+    `_MIN_PLURAL` letters or more also finds `s` (or `es` after a consonant)
+    appended to its last word. A phrase's words may be any whitespace apart.
     """
-    base = needle
-    for plural in ("es", "s"):
-        if base.endswith(plural) and len(base) - len(plural) >= _MIN_STEM:
-            base = base[: -len(plural)]
-            break
-    stems = {needle, base}
-    if base[-1:] in "aeo" and len(base) - 1 >= _MIN_STEM:
-        stems.add(base[:-1])
-    for a, b in STEM_ALTERNATIONS:
-        for this, other in ((a, b), (b, a)):
-            for stem in tuple(stems):
-                root = stem[: -len(this)]
-                if stem.endswith(this) and len(root + other) >= _MIN_STEM:
-                    stems.add(root + other)
-    endings = {"", *(e for group in SUFFIXES.values() for e in group)}
-    abstract = [
-        base[: -len(a)] for a in _ABSTRACT_ENDINGS if base.endswith(a) and len(base) > len(a) + 3
-    ]
-    forms = tuple(sorted(stems, key=len, reverse=True))
-    suffixes = tuple(sorted(endings, key=len, reverse=True))
-    return (forms + tuple(abstract), suffixes + (_ABSTRACT_SUFFIXES if abstract else ()))
+    body = r"\s+".join(re.escape(word) for word in needle.split())
+    last = needle.split()[-1]
+    if len(last) < _MIN_PLURAL or not last[-1].isalpha():
+        return body
+    return body + ("s?" if last[-1] in "aeiou" else "(?:e?s)?")
 
 
 # --- Legal forms: a grammar, not a list of examples ---------------------------
@@ -628,10 +581,9 @@ def matches(candidate: Candidate, exclusion: Exclusion) -> bool:
     yet (pending, see `pending_skill_checks`) is shown.
 
     The stated value, and every `term` recorded beside it, is matched as a
-    **word plus a closed set of endings** (`SUFFIXES`), never as free text:
-    `banca` finds `bancario`, `bancos` and `bancari`, and `cloud` still does
-    not find `Cloudflare`, because `flare` is not an ending. Word-boundary
-    matched on the left as well, so the topic cannot start mid-word.
+    **whole word or phrase** (`_term_pattern`), never inside another word:
+    `cloud` does not find `Cloudflare`, nor `apuestas` the verb `apuesta`.
+    Other forms of a topic (`bancario`, `bancos`) are recorded as `terms`.
 
     Title, text and employer are all read: an advert from "Banco Sabadell" is
     on the banking topic whether or not its text says so.
@@ -682,10 +634,8 @@ def topic_hits(candidate: Candidate, exclusion: Exclusion) -> tuple[tuple[str, s
                 needle = _fold(surface, join).strip()
                 if not needle:
                     continue
-                stems, endings = _stems(needle)
-                body = "|".join(re.escape(x) for x in stems)
-                tail = "|".join(re.escape(x) for x in endings)
-                hit = re.search(rf"(?<![0-9a-z])(?:{body})(?:{tail})(?![0-9a-z])", haystack)
+                pattern = _term_pattern(needle)
+                hit = re.search(rf"(?<![0-9a-z]){pattern}(?![0-9a-z])", haystack)
                 if hit and (place, hit.group(0)) not in found:
                     found.append((place, hit.group(0)))
     return tuple(found)

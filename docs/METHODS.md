@@ -415,7 +415,8 @@ Limits, stated plainly:
 ### 4.3 Offer comparison — Pareto dominance, then salary-equivalent total
 
 Offer A **dominates** B when A is at least as good on every dimension and strictly better on
-at least one. Dominated offers are collapsed. The remaining **non-dominated set** (the Pareto
+at least one. A dimension whose better direction is not known (unpriced, and not a fit
+component) blocks the claim whenever the two differ on it. Dominated offers are collapsed. The remaining **non-dominated set** (the Pareto
 frontier) is what gets shown, because within it there is no objectively correct order — only
 trade-offs, which are the candidate's to make.
 

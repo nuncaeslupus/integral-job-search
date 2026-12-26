@@ -176,7 +176,8 @@ def test_an_offer_worse_on_every_component_both_state_is_dominated_when_the_sile
     None
 ):
     a = cand("A", read_fit(OfferDemand(stack=STACK_OK, english=0.6), ME), 5000.0, remote=0.9)
-    b = cand("B", read_fit(OfferDemand(stack=STACK_BAD, english=0.6), ME), 2000.0, remote=0.1)
+    # `remote` is unpriced here, so it has to be level for anything to be dominated.
+    b = cand("B", read_fit(OfferDemand(stack=STACK_BAD, english=0.6), ME), 2000.0, remote=0.9)
     ranking = order([a, b])
     assert ranking["pareto"] == ["A"]
     assert ranking["dominated"] == {"B": "dominated_by:A"}

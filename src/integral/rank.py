@@ -20,6 +20,11 @@ one the candidate never sees. That is what
 `Candidate` carries `unknown` as its own field rather than leaving a gap in
 `scores` for a reader to interpret.
 
+**A dimension with no known direction cannot decide dominance.** A score is
+the advert's level, and a higher level is worse on many of them. Only pay, the
+fit components and dimensions the weights price have a direction; two offers
+differing anywhere else are both kept.
+
 **Money is one of the axes.** Not only the numeraire the weights convert into:
 without salary in the comparison an advert paying a third as much for the same
 work would sit on the frontier untouched. An unstated salary blocks a dominance
@@ -229,8 +234,11 @@ def dominates(
     offer asking for less English is the better one on that axis. A score is
     the advert's level on a dimension, not a verdict, and treating a higher
     level as better everywhere collapsed the very offer a priced dislike
-    prefers. A dimension absent from `signs` keeps the older reading (higher
-    is better) — the direction of an unpriced dimension is not known.
+    prefers. A dimension absent from `signs` has no known direction (more
+    on-call is not better), unless it is one of `FIT_DIMENSIONS`, where higher
+    is better. Offers that differ on such a dimension are incomparable and
+    neither dominates: ignoring it instead would let a higher salary collapse
+    the lighter offer unseen.
 
     Pay is compared as published: `a` is at least as good only when the floor of
     its band reaches the ceiling of `b`'s (a point is a band whose ends
@@ -256,12 +264,13 @@ def dominates(
     ):
         return False
     compared = [name for name in dimensions if name not in a.unknown]
-    way = signs or {}
+    way = {**dict.fromkeys(FIT_DIMENSIONS, 1.0), **(signs or {})}
+    if any(name not in way and a.scores[name] != b.scores[name] for name in compared):
+        return False
     floor = a.salary_per_month if a.pay is None else a.pay.low
     ceiling = b.salary_per_month if b.pay is None else b.pay.high
     pairs = [(floor, ceiling)] + [
-        (way.get(name, 1.0) * a.scores[name], way.get(name, 1.0) * b.scores[name])
-        for name in compared
+        (way[name] * a.scores[name], way[name] * b.scores[name]) for name in compared if name in way
     ]
     return all(mine >= theirs for mine, theirs in pairs) and any(
         mine > theirs for mine, theirs in pairs
@@ -520,14 +529,17 @@ def priced_dimensions(weights: Mapping[str, Any] | None) -> dict[str, float]:
 
 
 def dimension_signs(weights: Mapping[str, Any] | None) -> dict[str, float]:
-    """T243: `-1.0` on each dimension the weights price negatively, `+1.0` on the rest priced.
+    """T243: `-1.0` on each dimension the weights price negatively, `+1.0` on each priced
+    positively. A price of exactly zero says no direction, so it has no sign.
 
     Published on the ranking as `dimension_signs` for a reader's benefit only.
     `dominance_violations` never reads that copy: it derives the signs again
     from the weights it is handed.
     """
     return {
-        name: (-1.0 if euros < 0 else 1.0) for name, euros in priced_dimensions(weights).items()
+        name: (-1.0 if euros < 0 else 1.0)
+        for name, euros in priced_dimensions(weights).items()
+        if euros != 0
     }
 
 

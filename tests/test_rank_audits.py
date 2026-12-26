@@ -48,6 +48,13 @@ C = _c("C", 3500.0, 0.5)  # not dominated by A (pays more)
 CANDS = [A, B, C]
 
 
+#: `remote` priced positively, so the audit knows which way is better on it.
+UP = {
+    "currency": "EUR",
+    "part_worths": {"remote": {"utility_per_unit": 0.1, "salary_equivalent_per_month": 100.0}},
+}
+
+
 def _ranking(pareto: list[str], dominated: dict[str, str] | None = None) -> dict[str, object]:
     return {"dimensions": ["remote"], "pareto": pareto, "dominated": dominated or {}}
 
@@ -57,49 +64,49 @@ def _ranking(pareto: list[str], dominated: dict[str, str] | None = None) -> dict
 
 def test_a_well_formed_partition_has_no_violations() -> None:
     ranking = _ranking(["A", "C"], {"B": "dominated_by:A"})
-    assert dominance_violations(ranking, CANDS) == 0
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 0
 
 
 def test_a_dominated_offer_left_on_the_frontier_counts_once() -> None:
-    assert dominance_violations(_ranking(["A", "B", "C"]), CANDS) == 1
+    assert dominance_violations(_ranking(["A", "B", "C"]), CANDS, UP, currency="EUR") == 1
 
 
 def test_a_collapser_that_does_not_dominate_is_a_violation() -> None:
     # C does not dominate A (A scores higher on remote); B is rightly collapsed by A.
     ranking = _ranking(["C"], {"A": "dominated_by:C", "B": "dominated_by:A"})
-    assert dominance_violations(ranking, CANDS) == 1
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 1
 
 
 def test_a_collapser_that_is_not_a_candidate_is_a_violation() -> None:
     ranking = _ranking(["A", "C"], {"B": "dominated_by:nobody"})
-    assert dominance_violations(ranking, CANDS) == 1
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 1
 
 
 def test_a_collapsed_offer_that_is_not_a_candidate_is_a_violation() -> None:
     ranking = _ranking(["A", "C"], {"B": "dominated_by:A", "ghost": "dominated_by:A"})
-    assert dominance_violations(ranking, CANDS) == 1
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 1
 
 
 def test_an_offer_in_both_lists_counts_for_each_defect() -> None:
     # On the frontier although A dominates it (1), collapsed correctly (0), listed twice (1).
     ranking = _ranking(["A", "C", "B"], {"B": "dominated_by:A"})
-    assert dominance_violations(ranking, CANDS) == 2
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 2
 
 
 def test_an_offer_in_neither_list_counts_once_each() -> None:
-    assert dominance_violations(_ranking(["A"]), CANDS) == 2
-    assert dominance_violations(_ranking(["A", "C"]), CANDS) == 1
+    assert dominance_violations(_ranking(["A"]), CANDS, UP, currency="EUR") == 2
+    assert dominance_violations(_ranking(["A", "C"]), CANDS, UP, currency="EUR") == 1
 
 
 def test_published_ids_that_are_not_candidates_each_count_and_do_not_stop_the_audit() -> None:
     # Two ghosts, then B (dominated by A), then the real frontier. Every one is counted.
     ranking = _ranking(["ghost1", "ghost2", "B", "A", "C"])
-    assert dominance_violations(ranking, CANDS) == 3
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 3
 
 
 def test_a_ghost_alone_counts_exactly_one() -> None:
     ranking = _ranking(["ghost", "A", "C"], {"B": "dominated_by:A"})
-    assert dominance_violations(ranking, CANDS) == 1
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 1
 
 
 WEIGHTS_NEG = {
@@ -113,8 +120,9 @@ def test_signs_come_from_the_weights_the_audit_is_given() -> None:
     # no longer dominate one another: both stay on the frontier.
     ranking = _ranking(["A", "B"])
     assert dominance_violations(ranking, [A, B], WEIGHTS_NEG, currency="EUR") == 0
-    # With no weights the older "higher is better" reading collapses B.
-    assert dominance_violations(ranking, [A, B]) == 1
+    # Priced positively, A collapses B; with no weights nothing says which way is better.
+    assert dominance_violations(ranking, [A, B], UP, currency="EUR") == 1
+    assert dominance_violations(ranking, [A, B]) == 0
 
 
 def test_stated_prices_without_a_currency_for_the_audit_are_refused() -> None:
@@ -125,15 +133,15 @@ def test_stated_prices_without_a_currency_for_the_audit_are_refused() -> None:
 
 def test_the_audit_currency_must_match_the_one_the_ranking_publishes() -> None:
     ranking = {**_ranking(["A", "C"], {"B": "dominated_by:A"}), "currency": "EUR"}
-    assert dominance_violations(ranking, CANDS, None, currency="EUR") == 0
+    assert dominance_violations(ranking, CANDS, UP, currency="EUR") == 0
     with pytest.raises(RankingError):
-        dominance_violations(ranking, CANDS, None, currency="USD")
+        dominance_violations(ranking, CANDS, UP, currency="USD")
     # An explicit None is a real answer, and differs from the published EUR.
     with pytest.raises(RankingError):
-        dominance_violations(ranking, CANDS, None, currency=None)
+        dominance_violations(ranking, CANDS, UP, currency=None)
     # A ranking that publishes no currency has nothing to disagree with.
     assert (
-        dominance_violations(_ranking(["A", "C"], {"B": "dominated_by:A"}), CANDS, None, "USD") == 0
+        dominance_violations(_ranking(["A", "C"], {"B": "dominated_by:A"}), CANDS, UP, "USD") == 0
     )
 
 

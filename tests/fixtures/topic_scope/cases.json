@@ -12,7 +12,7 @@
   {
     "id": "h-employer-name",
     "about": "sector:banca",
-    "terms": [],
+    "terms": ["banco"],
     "title": "Software Engineer",
     "employer": "Banco Sabadell",
     "text": "Build services.",
@@ -62,7 +62,7 @@
   {
     "id": "h-purpose-clause",
     "about": "sector:banca",
-    "terms": [],
+    "terms": ["bancario"],
     "title": "Software Engineer",
     "employer": null,
     "text": "Buscamos un Java Developer siendo valorable que aporte React para formar parte del equipo de nuestro cliente del sector bancario.",
@@ -82,7 +82,7 @@
   {
     "id": "h-catalan",
     "about": "sector:banca",
-    "terms": [],
+    "terms": ["bancari"],
     "title": "Software Engineer",
     "employer": null,
     "text": "Som una empresa del sector bancari.",

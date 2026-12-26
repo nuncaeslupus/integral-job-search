@@ -157,7 +157,10 @@ def test_a_dominated_flag_offer_is_still_retained() -> None:
         candidates,
         dimensions=("remote",),
         revision=ProfileRevision(rows=2, sha256="0" * 64),
-        weights=None,
+        weights={
+            "currency": "EUR",
+            "part_worths": {"remote": {"salary_equivalent_per_month": 100.0}},
+        },
         at="2026-08-27T00:00:00Z",
         readings=(_READINGS[1],),
     )

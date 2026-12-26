@@ -32,7 +32,7 @@ If the runtime (`integral.step_runtime.offered`) is not offering `reactions` for
 - Mix whole adverts with fragments — the interesting reactions are often to one part.
 - Vary the question; the same prompt fifteen times reads as a form.
 - Capture their words verbatim and extract afterwards — never ask them to categorise their own reaction.
-- **A topic, sector or kind of company they rule out in words is recorded the moment they say it** — "no me interesa la banca", "ya tuve bastante de fintechs", "nada de comprar y vender" — as well as being kept as the reaction. The reaction explains; the exclusion is what stops the next search and the next list from showing it again. Run it with the Spanish, English and Catalan forms as `--term` (the tool matches plurals and endings itself, not other words or languages), and say it back in one line:
+- **A topic, sector or kind of company they rule out in words is recorded the moment they say it** — "no me interesa la banca", "ya tuve bastante de fintechs", "nada de comprar y vender" — as well as being kept as the reaction. The reaction explains; the exclusion is what stops the next search and the next list from showing it again. Run it with the Spanish, English and Catalan forms as `--term` (the tool matches whole words and their plain plural only, so the singular and adjective forms are terms too), and say it back in one line:
 
   ```bash
   uv run python -m integral.sourcing_exclusions record --handle <handle> \
