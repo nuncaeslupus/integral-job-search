@@ -47,7 +47,7 @@ import re
 import shutil
 import sys
 import unicodedata
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from dataclasses import fields as dataclass_fields
 from datetime import datetime
@@ -806,7 +806,8 @@ class Run:
             if outcome.excluded:
                 lines.append(
                     f"  EXCLUDED {outcome.connector}: {outcome.excluded} of {outcome.items} "
-                    "row(s) are on a topic or from an employer you ruled out — "
+                    "row(s) are on a topic or from an employer you ruled out "
+                    f"(listed with their links in offers/{FETCH_LOG}, `excluded`) — "
                     + "; ".join(outcome.excluded_because)
                 )
             if outcome.off_role:
@@ -1863,6 +1864,7 @@ def _one_board(
                 chained.add(following.url)
                 requests.append(following)
         collected: list[str] = []
+        left_out: list[dict[str, Any]] = []
         # T272: title matches are sourced before card-text ones.
         rows = (
             result.items
@@ -1983,6 +1985,15 @@ def _one_board(
                 excluded += 1
                 name = one_line(offer.title or offer.id)
                 excluded_because.append(f"{name} ({', '.join(ruled_out)})")
+                # Not stored as an offer, so kept here to be looked at again.
+                left_out.append(
+                    {
+                        "id": offer.id,
+                        "url": detail_url,
+                        "title": offer.title,
+                        "excluded_by": list(ruled_out),
+                    }
+                )
                 continue
             if relevance is not None and not (verdict := relevance.judge(offer.title)).relevant:
                 # T202. Left out **and said**, with the score that decided it.
@@ -2013,6 +2024,7 @@ def _one_board(
             at=at,
             offer_ids=collected,
             via=via,
+            excluded=left_out,
         )
     return ended(
         requests[-1].url if requests else None,
@@ -2121,6 +2133,7 @@ def _record_fetch(
     at: str,
     offer_ids: Sequence[str],
     via: str | None = None,
+    excluded: Sequence[Mapping[str, Any]] = (),
 ) -> None:
     """Write one row of provenance: this request, and what it produced.
 
@@ -2139,6 +2152,8 @@ def _record_fetch(
             "offer_ids": list(offer_ids),
             # Present only when the page did not come from `fetch` (T173).
             **({"via": via} if via else {}),
+            # The adverts an exclusion left out of this page: id, url, title, why.
+            **({"excluded": list(excluded)} if excluded else {}),
         },
         "offers",
         FETCH_LOG,
