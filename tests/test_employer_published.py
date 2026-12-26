@@ -320,7 +320,7 @@ def test_a_blank_employer_trips_no_exclusion(employer: str | None) -> None:
     exclusion = Exclusion(about="sector:banca", stated_at_cycle=1, words="banca no")
     unrelated = Candidate(offer_id="a", title="Data engineer", text="Pipelines.", employer=employer)
     related = Candidate(
-        offer_id="b", title="Data engineer", text="Para un banco.", employer=employer
+        offer_id="b", title="Data engineer", text="Para la banca.", employer=employer
     )
     assert not matches(unrelated, exclusion)
     assert matches(related, exclusion)

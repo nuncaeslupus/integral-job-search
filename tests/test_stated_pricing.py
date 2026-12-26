@@ -433,8 +433,8 @@ def test_the_offer_a_priced_preference_favours_is_never_the_one_collapsed(
     for signs in (None, {"english_demand": 1.0}, {"english_demand": -1.0}):
         claim = forged if signs is None else {**forged, "dimension_signs": signs}
         assert dominance_violations(claim, offers, weights, "EUR") > 0
-    # And with no weights there is nothing priced, so the older reading stands.
-    assert (dominance_violations(ranking, offers) > 0) == (direction == "less")
+    # And with no weights nothing says which way is better, so no collapse stands.
+    assert dominance_violations(ranking, offers) > 0
 
 
 # -- B1: a statement never sets the ranking's currency -----------------------
@@ -719,7 +719,8 @@ def test_the_audit_refuses_when_stated_prices_exist_and_no_currency_is_given(
         dominance_violations(forged, offers, raw)
     assert dominance_violations(forged, offers, raw, "EUR") > 0
     # None is an answer ("asked for no currency"), not an omission.
-    assert dominance_violations(forged, offers, raw, None) == 0
+    # With nothing priced the dimension has no direction, so the collapse is refused.
+    assert dominance_violations(forged, offers, raw, None) == 1
 
 
 # -- O4: the register's figures are the table's -------------------------------
