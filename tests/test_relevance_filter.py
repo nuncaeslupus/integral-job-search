@@ -330,6 +330,11 @@ def test_minor_misses_are_kept(title: str) -> None:
     assert rel.RelevanceRule(0.5, (*rel.AIM, "agent engineer")).judge(title).relevant
 
 
+def test_the_agents_token_and_the_ic_suffix_are_read() -> None:
+    assert rel._significant("Agents Engineer") == {"agent", "engineer"}
+    assert rel.same_word("agent", "agentic")
+
+
 def test_a_german_compound_is_its_parts() -> None:
     assert rel.RelevanceRule(0.5, ("data analyst",)).judge("Datenanalyst").relevant
 

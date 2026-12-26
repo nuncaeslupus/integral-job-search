@@ -780,7 +780,7 @@ def _is_a_pinned_field_write(row: EvidenceRow) -> bool:
     `constraints_step._encode_stated` writes and `profile._last_pinned_value`
     reads back: kind `constraint`, only pinned dimensions, and a text that
     decodes to `{"quote": "<words, maybe blank>", "value": {…}}`. A dimension tag alone is
-    not enough — a free-text row tagged `reach` saying "defensa, apuestas" is a
+    not enough — a free-text row tagged `reach` saying "pesca, casinos" is a
     topic the candidate ruled out, and skipping it would silence the warning.
 
     Nor is the shape alone: the value must be one `candidate.FIELD_MODELS`
@@ -941,7 +941,7 @@ def _listed_rows(store: ProfileStore) -> list[EvidenceRow]:
         if _is_a_pinned_field_write(row):
             continue
         # Any other `constraint` row is the candidate saying what rules a job out,
-        # whatever the words: a bare list ("defensa, apuestas, tabacos, bancos") has
+        # whatever the words: a bare list ("pesca, casinos, juguetes, zapatos") has
         # no cue. The cue is only for the other kinds, where it tells a refusal
         # from a fact.
         if row.kind != "constraint" and not states_a_refusal(row.text):

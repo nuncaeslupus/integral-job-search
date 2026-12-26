@@ -40,8 +40,8 @@ If the runtime (`integral.step_runtime.offered`) is not offering `sourcing` for 
 
   ```bash
   uv run python -m integral.sourcing_exclusions record --handle <handle> \
-      --about sector:apuestas --words "defensa, apuestas, tabacos, bancos" \
-      --term betting --term gambling --term apostes
+      --about sector:casinos --words "pesca, casinos, juguetes, zapatos" \
+      --term casino --term gambling --term "cases de joc"
   ```
 
   A listed row tagged with exactly one non-topic dimension that rules out **no kind of work** ("No quiero desplazarme más de 30 minutos.", `commute_burden`) is acknowledged instead, with its whole text:
@@ -374,7 +374,7 @@ It also reports `exclusions_recorded`, `unrecorded_exclusion_statements`,
 `acknowledged_exclusion_statements` (rows closed by `acknowledge`, still shown) and
 `exclusion_backfill_warning` (also printed to stderr): evidence rows in which the candidate
 ruled something out that no recorded exclusion matches. Every `constraint`-kind row in those
-steps is listed regardless of wording (a bare list such as "defensa, apuestas, tabacos, bancos"
+steps is listed regardless of wording (a bare list such as "pesca, casinos, juguetes, zapatos"
 has no cue word), except step 2's own write of its pinned fields (salary, location,
 relocation, …: a `{"quote", "value"}` row), which is never a topic and never listed — a
 free-text row merely tagged with one of those fields is still listed. Only other kinds need a

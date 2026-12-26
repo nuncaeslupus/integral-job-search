@@ -123,7 +123,7 @@ def test_an_exclusion_is_not_resurfaced_by_the_cycle_it_was_stated_in() -> None:
     assert resurfaced([shown], [_AGRITECH], cycle=3) != []
 
 
-def test_e_commerce_is_matched_however_the_advert_spells_it() -> None:
+def test_e_learning_is_matched_however_the_advert_spells_it() -> None:
     """The candidate said "e-learning"; adverts say "elearning" and
     "E-Learning". A matcher that only catches the candidate's spelling is a
     filter that reads as not listening in exactly the same way."""

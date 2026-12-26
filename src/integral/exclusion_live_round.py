@@ -16,8 +16,8 @@ source to be moved by a mutation of the tree, and this measurement reads a fixed
 corpus, so registering it would fail that rule for a reason that is no defect.
 
 Known ceiling, stated rather than solved: an exclusion is matched as words, so a
-figurative use of the topic ("first line of defense") in an advert on some other
-subject is removed by a candidate who ruled out defence. That trades a wrongly
+figurative use of the topic ("new energy for the team") in an advert on some other
+subject is removed by a candidate who ruled out energy. That trades a wrongly
 removed offer for a wrongly shown one, and the removal is recorded and visible in
 the round's `EXCLUDED` line, so it can be seen and corrected.
 """
@@ -53,35 +53,35 @@ EVIDENCE_PATH = _REPO_ROOT / "status" / "evidence" / "T203.json"
 #: trip something in the corpus** — asserted as `exclusions_never_tripped == 0`,
 #: so a row a broken matcher can no longer find turns the gate red.
 LIVE_ROUND_EXCLUSIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("sector:banca", "no me interesa la banca", ("banking", "bank", "bancari")),
+    (
+        "sector:restaurantes",
+        "nada de restaurantes",
+        ("restaurant", "hospitality"),
+    ),
     # T227: a topic mentioned only as a bonus
     # point is neither the employer nor the job, so such a row cannot trip.
-    ("sector:telecomunicaciones", "no me interesa telecom", ("telecom", "telecomunicaciones")),
+    ("sector:energia", "no me interesa la energía", ("energy", "energía")),
     ("role:full-stack", "nada de puestos full-stack", ("fullstack", "full stack")),
     (
         "topic:asegurar y reasegurar",
         "no me atrae todo lo que sea asegurar y reasegurar",
         ("seguros", "insurance", "aseguradora"),
     ),
-    ("sector:defensa", "defensa no", ("defense", "defence")),
-    (
-        "sector:ciberseguridad",
-        "no me interesa la ciberseguridad",
-        ("cybersecurity", "ciberseguretat"),
-    ),
+    ("sector:salud", "salud no", ("health", "healthcare")),
+    ("sector:retail", "no me interesa el retail", ("comercio minorista", "comerç minorista")),
 )
 
 # Denominators, asserted so a zero over an empty population is `unmeasured`.
 # Each floor has its own comment: the sweep reads one marker per floor.
 
-#: Served adverts that trip an exclusion. 28 on the committed corpus today; the
+#: Served adverts that trip an exclusion. 23 on the committed corpus today; the
 #: floor sits below that so a corpus refresh is not a red gate while a scan that
 #: served almost nothing still is.
 #: arsenal-floor-margin: MINIMUM_EXCLUDED_SERVED value=20
 MINIMUM_EXCLUDED_SERVED = 20
 
 #: Served adverts that trip none — 25 today, the controls that must arrive, among
-#: them adverts holding a topic's letters without its word (`bancarrota`).
+#: them adverts holding a topic's letters without its word (`healthy`).
 #: arsenal-floor-margin: MINIMUM_UNEXCLUDED_SERVED value=20
 MINIMUM_UNEXCLUDED_SERVED = 20
 
@@ -261,6 +261,7 @@ def measure_live_round(corpus: Path = DEFAULT_LABELLED_ADS) -> dict[str, Any]:
             "exclusions_tripped": len(tripped_abouts),
             "stored": len(stored),
             "stored_urls": sorted(stored),
+            "served_urls": sorted(by_url),
             "reported_excluded": reported,
         },
     }

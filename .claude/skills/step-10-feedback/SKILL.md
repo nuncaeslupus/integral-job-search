@@ -51,7 +51,7 @@ In this step that sounds like:
 
   ```bash
   uv run python -m integral.sourcing_exclusions record --handle <handle> \
-      --about sector:agritech --words "ya estoy cansado de las agritechs" --term "tecnología financiera" --term "tecnologia financera"
+      --about sector:agritech --words "ya estoy cansado de las agritechs" --term "tecnología agrícola" --term "tecnologia agrària"
   ```
 
   Offers already stored on that topic are withheld by `partition` from the next list, with the count and reason in `withheld_line` — a fresh search is not needed for them to go.

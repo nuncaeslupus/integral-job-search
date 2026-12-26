@@ -163,16 +163,17 @@ def test_the_live_round_removes_and_keeps_named_real_adverts(
 ) -> None:
     """Literal ids, chosen by reading the corpus, not by asking `matches`.
 
-    manfred-8383 says e-commerce, a recorded value.
+    manfred-8383 is about energy, a recorded value, so it is served and removed.
 
     manfred-8456 mentions fintech only as "Previous experience in iGaming,
     fintech or banking", a nice-to-have, so since T227 it is **kept** (checked
-    directly: the live round no longer serves it, because no corpus advert is
-    on fintech): what the
-    candidate asked of is the employer's business, not a line of the requirements.
+    directly: what the candidate asked of is the employer's business, not a line
+    of the requirements).
     """
     observed = live_round["_observed"]
     stored = {url.rsplit("/", 1)[1] for url in observed["stored_urls"]}
+    served = {url.rsplit("/", 1)[1] for url in observed["served_urls"]}
+    assert "manfred-8383" in served
     assert "manfred-8383" not in stored
     ads = {
         a["id"]: a

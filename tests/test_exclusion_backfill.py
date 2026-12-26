@@ -62,12 +62,12 @@ def _profile(root: Path, rows: list[dict[str, Any]]) -> ProfileStore:
 
 
 _PRE_T203 = [
-    _row(9, "constraints", "defensa, apuestas, tabacos, bancos"),
+    _row(9, "constraints", "pesca, casinos, juguetes, zapatos"),
     _row(26, "constraints", "no me atrae todo lo que sea asegurar y reasegurar (e-learning, etc.)"),
     _row(30, "identify", "ya estoy cansado de las agritechs", kind="statement"),
-    _row(31, "constraints", "no m'interessa la ciberseguretat"),
-    _row(40, "constraints", "Vivo en Barcelona y trabajo en remoto", kind="statement"),
-    _row(41, "history", "No me gustaba la banca en mi anterior trabajo", kind="episode"),
+    _row(31, "constraints", "no m'interessa l'hostaleria"),
+    _row(40, "constraints", "Vivo en Zaragoza y trabajo en remoto", kind="statement"),
+    _row(41, "history", "No me gustaba el turismo en mi anterior trabajo", kind="episode"),
 ]
 
 
@@ -84,7 +84,8 @@ def test_a_pre_t203_profile_is_warned_with_every_stating_row(root: Path) -> None
 def test_the_backfill_closes_the_warning_one_topic_at_a_time(root: Path) -> None:
     store = _profile(root, _PRE_T203)
     record_exclusion(
-        store, Exclusion(about="sector:bancos", stated_at_cycle=1, words="bancos", terms=("bank",))
+        store,
+        Exclusion(about="sector:zapatos", stated_at_cycle=1, words="zapatos", terms=("shoe",)),
     )
     left = [row.evidence_id for row in unrecorded_statements(store)]
     assert left == ["ev-000026", "ev-000030", "ev-000031"]
@@ -93,7 +94,7 @@ def test_the_backfill_closes_the_warning_one_topic_at_a_time(root: Path) -> None
     for about, words, terms in (
         ("sector:e-learning", "asegurar y reasegurar", ("elearning",)),
         ("sector:agritech", "ya estoy cansado de las agritechs", ()),
-        ("topic:ciberseguridad", "no m'interessa", ("ciberseguretat", "cybersecurity")),
+        ("topic:hosteleria", "no m'interessa", ("hostaleria", "hospitality")),
     ):
         record_exclusion(store, Exclusion(about=about, stated_at_cycle=1, words=words, terms=terms))
     assert unrecorded_statements(store) == ()
@@ -191,7 +192,7 @@ def test_the_unrecorded_cli_exits_1_until_the_backfill_is_done(
     out = capsys.readouterr()
     assert json.loads(out.out.splitlines()[0])["evidence_id"] == "ev-000009"
     assert "WARNING" in out.err
-    for topic in ("defensa", "apuestas", "tabacos", "bancos"):
+    for topic in ("pesca", "casinos", "juguetes", "zapatos"):
         record_exclusion(store, Exclusion(about=f"sector:{topic}", stated_at_cycle=1, words=topic))
     assert se._main(argv) == 0
 
@@ -224,7 +225,7 @@ def test_the_step_7_checkpoint_carries_the_warning(root: Path) -> None:
 
 def test_a_constraint_row_with_no_cue_is_listed_but_a_statement_row_is_not(root: Path) -> None:
     rows = [
-        _row(1, "constraints", "defensa, apuestas, tabacos, bancos"),
+        _row(1, "constraints", "pesca, casinos, juguetes, zapatos"),
         _row(2, "constraints", "Vivo en Barcelona", kind="statement"),
     ]
     store = _profile(root, rows)
@@ -287,7 +288,7 @@ def test_a_corrupt_evidence_log_makes_the_checkpoint_main_exit_2(
 
 def test_the_checkpoint_counts_what_is_recorded_and_quiets_to_a_note(root: Path) -> None:
     store = _profile(root, _PRE_T203)
-    record_exclusion(store, Exclusion(about="sector:bancos", stated_at_cycle=1, words="bancos"))
+    record_exclusion(store, Exclusion(about="sector:zapatos", stated_at_cycle=1, words="zapatos"))
     record_exclusion(
         store, Exclusion(about="sector:agritech", stated_at_cycle=1, words="agritechs")
     )
@@ -347,14 +348,14 @@ def test_the_backfill_closes_on_a_profile_that_finished_step_2(
         _pinned_row(1, ["salary"], "no menos de 40k brutos"),
         _pinned_row(2, ["location"], "vivo en Barcelona"),
         _pinned_row(3, ["relocation"], "no me reubico"),
-        _row(4, "constraints", "defensa, apuestas"),
+        _row(4, "constraints", "pesca, casinos"),
     ]
     store = _profile(root, rows)
     argv = ["prog", "unrecorded", "--handle", store.handle, "--root", str(root)]
     assert se._main(argv) == 1
     listed = [json.loads(line)["evidence_id"] for line in capsys.readouterr().out.splitlines()]
     assert listed == ["ev-000004"]
-    for topic in ("defensa", "apuestas"):
+    for topic in ("pesca", "casinos"):
         record_exclusion(store, Exclusion(about=f"sector:{topic}", stated_at_cycle=1, words=topic))
     assert se._main(argv) == 0
 
@@ -383,7 +384,7 @@ def test_the_unrecorded_cli_exits_2_on_a_corrupt_evidence_log(
 @pytest.mark.parametrize(
     "row",
     [
-        _row(1, "constraints", "defensa, apuestas, tabacos, bancos", dimensions=["reach"]),
+        _row(1, "constraints", "pesca, casinos, juguetes, zapatos", dimensions=["reach"]),
         _row(
             1,
             "identify",
@@ -511,9 +512,9 @@ def test_a_non_topic_row_closes_and_stays_visible(
     ("row", "words"),
     [
         # the bare topic list (T218's canonical case): no tag
-        (_row(1, "constraints", "defensa, apuestas"), "defensa, apuestas"),
+        (_row(1, "constraints", "pesca, casinos"), "pesca, casinos"),
         # #610 B1: a topic row tagged with a pinned field
-        (_row(1, "constraints", "defensa, apuestas", dimensions=["reach"]), "defensa, apuestas"),
+        (_row(1, "constraints", "pesca, casinos", dimensions=["reach"]), "pesca, casinos"),
         # a facet name on a profile with nothing recorded: not a dimension id
         (_row(1, "constraints", "nada de banca", dimensions=["sector"]), "nada de banca"),
         # each topic dimension the owner named
@@ -602,7 +603,7 @@ def test_a_hand_written_acknowledgement_is_re_checked_on_read(
 ) -> None:
     rows = [
         _row(1, "constraints", _COMMUTE, dimensions=dimensions),
-        _row(2, "constraints", "defensa, apuestas"),
+        _row(2, "constraints", "pesca, casinos"),
     ]
     store = _profile(root, rows)
     _hand_written(store, **overrides)
@@ -662,7 +663,7 @@ def test_backfill_rows_that_can_never_close_is_zero(root: Path) -> None:
             [_row(1, "constraints", "Nada de guardias.", dimensions=["on_call_load"])],
             "Nada de guardias.",
         ),
-        ([_row(1, "constraints", "defensa, apuestas")], None),  # closed by `record`
+        ([_row(1, "constraints", "pesca, casinos")], None),  # closed by `record`
         ([], None),  # step 2's real write with a blank quote, below
     ]
     never_close = 0
@@ -674,7 +675,7 @@ def test_backfill_rows_that_can_never_close_is_zero(root: Path) -> None:
         elif words is not None:
             se.record_acknowledgement(store, "ev-000001", words)
         else:
-            for topic in ("defensa", "apuestas"):
+            for topic in ("pesca", "casinos"):
                 record_exclusion(
                     store, Exclusion(about=f"sector:{topic}", stated_at_cycle=1, words=topic)
                 )
