@@ -378,12 +378,12 @@ class Aim(ConstraintField):
     build a URL for a board carrying `{query}` without one, so a steerable
     board cannot be searched until the candidate has said what for.
 
-    A term is a **phrase**, not a word: `"agentic ai"` is one term and
+    A term is a **phrase**, not a word: `"holographic ai"` is one term and
     `"python developer"` is another. There is deliberately no property joining
     them into one search string. Every board reads a multi-word query as
     **AND**, so asking for both at once asks for an advert containing both,
-    and almost none does — measured on this repository owner's own fetch log,
-    where 50 of 62 recorded requests went out as `agentic python engineer` and
+    and almost none does — measured on a fetch log,
+    where most recorded requests went out as `holographic python engineer` and
     the boards that AND their terms returned nearly nothing.
 
     Searching several phrases means searching each and merging, which is what

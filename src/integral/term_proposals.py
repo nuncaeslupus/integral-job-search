@@ -1,8 +1,8 @@
 """T248 - search terms grow from the adverts a search finds, with the candidate's yes.
 
 `search/aim.json` is written once, at step 7, from what the candidate could
-think of. Five titles they would have searched for (applied AI engineer,
-developer platform, ...) were found only by reading adverts a board
+think of. Five titles they would have searched for (embedded AI engineer,
+developer pipeline, ...) were found only by reading adverts a board
 recommended; nothing proposed them. This module proposes them, deterministically,
 from the offers a round stored, and writes **nothing** until the candidate says
 yes.
@@ -24,12 +24,12 @@ yes.
    not a search, it is the whole market;
 3. no aim term already covers it: a board's AND-ed query for that term would
    match the title (`sourcing.matches_aim` - every word of the term is a whole
-   word of the title), so `ai engineer` already finds `generative ai engineer`
-   and `software engineer` does not cover `applied ai engineer`. No synonym
+   word of the title), so `ai engineer` already finds `generative audio engineer`
+   and `software engineer` does not cover `embedded ai engineer`. No synonym
    folding: `developer` is not `engineer` to a board's query;
 4. the candidate has not declined it: a declined term with the same set of
    significant words is not asked again (declining `ai engineer` does not hide
-   `applied ai engineer`);
+   `embedded ai engineer`);
 5. the advert is not about a topic the candidate ruled out
    (`search/exclusions.json`): a term must not be proposed from adverts the
    search would have dropped.
@@ -127,7 +127,7 @@ def _covers(aim_terms: tuple[str, ...], phrase: str) -> bool:
 
     The repo's own query matching (`sourcing.matches_aim`): every word of the
     term is a whole word of the title. `software engineer` therefore covers
-    `software engineer ai` and does not cover `applied ai engineer`.
+    `software engineer ai` and does not cover `embedded ai engineer`.
     """
     return matches_aim({"title": phrase}, aim_terms)
 

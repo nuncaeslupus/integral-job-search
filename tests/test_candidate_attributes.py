@@ -624,12 +624,12 @@ def test_a_term_is_a_phrase_and_is_never_joined_with_another() -> None:
 
     It joined every term into one string, which every board reads as AND, so
     two phrases asked for an advert containing both — measured on a real log
-    where 50 of 62 requests went out as one ANDed query and the boards that
+    where most requests went out as one ANDed query and the boards that
     AND their terms returned nearly nothing. A term is a phrase; several
     phrases are searched one at a time and merged.
     """
-    aim = Aim(state="stated", terms=("ingeniero de datos", "agentic ai"))
-    assert aim.terms == ("ingeniero de datos", "agentic ai")
+    aim = Aim(state="stated", terms=("ingeniero de datos", "holographic ai"))
+    assert aim.terms == ("ingeniero de datos", "holographic ai")
     assert not hasattr(aim, "query")
 
 

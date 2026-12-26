@@ -3,7 +3,7 @@
 A reason given while rejecting an offer is the cheapest evidence this tool
 ever gets: unprompted, specific, and about a real advert the candidate has
 just read. It is worth more than an answer to a question, because nobody
-asked for it. The owner said *"Applied Research Scientist, eso no sería mi
+asked for it. The owner said *"Field Research Chemist, eso no sería mi
 perfil"* and it was used once, in one reply, and lost.
 
 **The engine for keeping it already existed.** `feedback.record_decision`
@@ -12,7 +12,7 @@ moves the offer, writes the words into the offer's own history *and* into
 computed from what was just said — and T21's `orphaned_reasons` already
 counts any reason that reached a lifecycle history without becoming a row.
 Nothing here re-implements that. What did not exist is anything **calling**
-it: 561 of 567 offers in the owner's own tree were still `new`.
+it: nearly every stored offer was still `new`.
 
 **Choosing one of five does not reject the other four**, and this is the
 design decision the module exists to hold. Marking them `screened_out` would

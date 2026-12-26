@@ -163,16 +163,17 @@ def test_the_live_round_removes_and_keeps_named_real_adverts(
 ) -> None:
     """Literal ids, chosen by reading the corpus, not by asking `matches`.
 
-    manfred-8383 says e-commerce, a recorded value.
+    manfred-8383 is about energy, a recorded value, so it is served and removed.
 
     manfred-8456 mentions fintech only as "Previous experience in iGaming,
     fintech or banking", a nice-to-have, so since T227 it is **kept** (checked
-    directly: the live round no longer serves it, because no corpus advert is
-    on fintech): what the
-    candidate asked of is the employer's business, not a line of the requirements.
+    directly: what the candidate asked of is the employer's business, not a line
+    of the requirements).
     """
     observed = live_round["_observed"]
     stored = {url.rsplit("/", 1)[1] for url in observed["stored_urls"]}
+    served = {url.rsplit("/", 1)[1] for url in observed["served_urls"]}
+    assert "manfred-8383" in served
     assert "manfred-8383" not in stored
     ads = {
         a["id"]: a
@@ -205,12 +206,12 @@ def test_a_matcher_broken_for_one_row_turns_the_gate_red(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """The gate pinned the wiring and not the matcher: with `matches` blind to
-    hyphenated values (the e-commerce row) every metric stayed 0 and it exited 0."""
+    hyphenated values (the full-stack row) every metric stayed 0 and it exited 0."""
     real = se.matches
     monkeypatch.setattr(se, "matches", lambda c, e: False if "-" in e.value else real(c, e))
     measured = live.measure_live_round()
     assert measured["exclusions_never_tripped"] >= 1
-    assert "sector:e-commerce" in measured["never_tripped"]
+    assert "role:full-stack" in measured["never_tripped"]
     monkeypatch.setattr(live, "measure_live_round", lambda *a, **k: measured)  # no re-run
     assert live._main(["x", str(tmp_path / "T203.json")]) == 1  # red, not merely unmeasured
 
@@ -259,10 +260,10 @@ def _says(
         ("bet", "we place bets"),  # under four letters: no plural either
         ("ad", "ADAS systems, written in Ada"),
         ("ad", "we sell ads"),
-        ("cloud", "Backend Engineer at Cloudflare"),
-        ("cloud", "soundcloud-adjacent"),
-        ("fintech", "fintechnology"),
-        ("fintech", "xfintech"),
+        ("mainframe", "Backend Engineer at Mainframeworks"),
+        ("mainframe", "minimainframe-adjacent"),
+        ("agritech", "agritechnology"),
+        ("agritech", "xagritech"),
         ("defensa", "defensivo"),
         ("casas de apuestas", "casas rurales y de apuestas"),
     ],
@@ -280,12 +281,12 @@ def test_a_word_that_only_contains_or_resembles_the_term_is_not_the_topic(
         ("bet", "live bet platform"),
         ("banca", "el sector de la BANCA."),
         ("construcció", "empresa de construccio"),  # accents folded both ways
-        ("fintech", "one of Europe's fastest-growing fintechs"),
+        ("agritech", "one of Europe's fastest-growing agritechs"),
         ("bank", "we work with banks"),
         ("sector público", "trabajamos para el sector  publico"),
         ("casas de apuestas", "operador de casas de\napuestas"),
-        ("e-commerce", "an ecommerce company"),
-        ("e-commerce", "an E\u2011Commerce company"),
+        ("e-learning", "an elearning company"),
+        ("e-learning", "an E\u2011Learning company"),
     ],
 )
 def test_the_whole_term_phrase_or_its_plain_plural_is_the_topic(value: str, text: str) -> None:
@@ -293,10 +294,10 @@ def test_the_whole_term_phrase_or_its_plain_plural_is_the_topic(value: str, text
 
 
 def test_a_term_carries_the_other_languages_the_recording_session_supplies() -> None:
-    terms = ("ciberseguretat", "cybersecurity")
-    assert not _says("ciberseguridad", "cybersecurity team")
-    assert _says("ciberseguridad", "cybersecurity team", terms=terms)
-    assert _says("ciberseguridad", "ciberseguretat i xarxes", terms=terms)
+    terms = ("hostaleria", "hospitality")
+    assert not _says("hosteleria", "hospitality team")
+    assert _says("hosteleria", "hospitality team", terms=terms)
+    assert _says("hosteleria", "hostaleria i turisme", terms=terms)
     assert _says("banca", "a leading bank", terms=("bank",))
     assert not _says(
         "banca", "a leading bankruptcy firm", terms=("bank",)

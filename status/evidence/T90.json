@@ -6,10 +6,10 @@
   "resurfaced": [],
   "failures": [],
   "exclusions_carried": [
-    "role:frontend",
-    "sector:e-commerce",
-    "sector:fintech",
-    "stack:cloud"
+    "role:firmware",
+    "sector:agritech",
+    "sector:e-learning",
+    "stack:mainframe"
   ],
   "negative_controls": [
     "a rank penalty instead of an exclusion — demoted to 97 and still on the page",

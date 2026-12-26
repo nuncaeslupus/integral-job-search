@@ -1,7 +1,7 @@
 """T202 - a sourced offer that is not the candidate's role is left out, and said.
 
 Cases are derived from the issue's live round (#552), not from the code: the
-candidate's six terms, the five titles they found unprompted, and wording the
+candidate's terms, titles found unprompted, and wording the
 terms do not contain literally. The wiring is driven through `source()`: the
 scoring module was never the problem, nothing on the serving path called it.
 """
@@ -73,7 +73,7 @@ def test_no_title_is_kept_never_dropped() -> None:
 
 
 def test_the_floor_is_the_candidates_to_move() -> None:
-    title = "Applied Machine Learning Engineer"
+    title = "Embedded Machine Learning Engineer"
     assert _rule(0.5).judge(title).relevant and not _rule(0.9).judge(title).relevant
     assert _rule(0.0).judge("Data Entry Clerk").relevant
 
@@ -159,7 +159,7 @@ def _round(store: ProfileStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     cards = "".join(
         f'<div class="job"><a href="/jobs/{i}">{t}</a><span class="title">{t}</span>'
         f'<span class="company">Employer {i}</span>'
-        f'<span class="text">Our LLM engineer and prompt engineer teams. {t}, '
+        f'<span class="text">Our LLM trainer and vision engineer teams. {t}, '
         "fully remote.</span></div>"
         for i, t in enumerate(titles)
     )
@@ -327,7 +327,12 @@ def test_gen_ai_and_rag_engineer_are_kept(title: str) -> None:
     ],
 )
 def test_minor_misses_are_kept(title: str) -> None:
-    assert _rule().judge(title).relevant
+    assert rel.RelevanceRule(0.5, (*rel.AIM, "agent engineer")).judge(title).relevant
+
+
+def test_the_agents_token_and_the_ic_suffix_are_read() -> None:
+    assert rel._significant("Agents Engineer") == {"agent", "engineer"}
+    assert rel.same_word("agent", "agentic")
 
 
 def test_a_german_compound_is_its_parts() -> None:
@@ -339,7 +344,7 @@ def test_gen_ai_and_rag_need_the_ai_sense_when_every_word_of_the_aim_is_required
     assert generative.judge("Gen-AI Engineer").relevant
     assert generative.judge("GenAI Engineer").relevant
     assert not generative.judge("Gen Z Marketing Lead").relevant
-    llm = rel.RelevanceRule(1.0, ("llm engineer",))
+    llm = rel.RelevanceRule(1.0, ("llm",))
     assert llm.judge("RAG Engineer").relevant
     assert not llm.judge("Rag Trade Buyer").relevant
 
@@ -357,7 +362,7 @@ def test_gen_ai_and_rag_need_the_ai_sense_when_every_word_of_the_aim_is_required
 )
 def test_a_standalone_upper_case_rag_is_the_ai_term_wherever_it_stands(title: str) -> None:
     assert rel.RelevanceRule(1.0, ("RAG",)).judge(title).relevant
-    assert rel.RelevanceRule(0.5, ("rag engineer", "llm engineer")).judge(title).relevant
+    assert rel.RelevanceRule(0.5, ("rag engineer", "llm tuning engineer")).judge(title).relevant
 
 
 def test_a_capitalised_or_all_caps_rag_in_another_trade_is_not_the_ai_term() -> None:

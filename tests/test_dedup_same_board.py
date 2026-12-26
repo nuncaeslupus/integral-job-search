@@ -269,7 +269,7 @@ def test_p5_an_agencys_two_clients_stay_separate() -> None:
         title="Java Developer",
     )
     b = _offer(
-        "Our client, a growth stage fintech, needs a Java developer to build payment rails. "
+        "Our client, a growth stage agritech, needs a Java developer to build payment rails. "
         + footer,
         url="https://g.test/h2",
         location="Leeds",

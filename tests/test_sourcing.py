@@ -1670,12 +1670,12 @@ def test_the_aim_match(row: dict[str, str], phrases: tuple[str, ...], matches: b
 
 def test_a_descriptions_boilerplate_does_not_widen_the_aim_match() -> None:
     """T272. A description-sized `text` is not a signal; a title is."""
-    boilerplate = "We build LLM products. Prompt engineer teams across the company. " * 8
-    phrases = ("prompt engineer",)
+    boilerplate = "We build LLM products. Vision engineer teams across the company. " * 8
+    phrases = ("vision engineer",)
     assert len(boilerplate) > CARD_TEXT_LIMIT
     assert not matches_aim({"title": "Account Executive", "text": boilerplate}, phrases)
     assert not matches_aim({"title": "Account Executive"}, phrases)
-    assert aim_tier({"title": "Prompt Engineer", "text": boilerplate}, phrases) == 0
+    assert aim_tier({"title": "Vision Engineer", "text": boilerplate}, phrases) == 0
     # A row with no title has nothing else to be read by.
     assert matches_aim({"text": boilerplate}, phrases)
 
@@ -2327,7 +2327,7 @@ def test_the_advert_page_gets_its_own_clients_headers(store: ProfileStore) -> No
     outcome = _one_board(
         store,
         package,
-        "agentic",
+        "holographic",
         fetch=answer,
         at=AT,
         directory=_CONNECTORS,
@@ -2485,7 +2485,7 @@ def test_a_browser_board_s_adverts_never_reach_the_plain_fetch(
 
     package, root = _browser_variant(tmp_path, "list")
     connector = load_connector(root / "foorilla_en")
-    [url] = build_list_urls(connector, query="agentic")
+    [url] = build_list_urls(connector, query="holographic")
     listing = (root / "foorilla_en" / "fixture" / "list.html").read_text(encoding="utf-8")
     saved = tmp_path / "list-capture.html"
     saved.write_text(f"<!-- integral-capture: {url} -->\n{listing}", encoding="utf-8")
@@ -2493,7 +2493,7 @@ def test_a_browser_board_s_adverts_never_reach_the_plain_fetch(
     outcome = _one_board(
         store,
         package,
-        "agentic",
+        "holographic",
         fetch=_plain_recording(asked),
         at=AT,
         directory=root,
@@ -2517,7 +2517,7 @@ def test_a_board_whose_adverts_need_a_browser_is_a_browser_board(
     outcome = _one_board(
         store,
         package,
-        "agentic",
+        "holographic",
         fetch=_plain_recording(asked),
         at=AT,
         directory=root,

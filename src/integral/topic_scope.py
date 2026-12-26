@@ -1,10 +1,10 @@
 """T227 — which part of an advert a topic exclusion may read.
 
 `sourcing_exclusions.matches` used to look for the stated value, and every term
-beside it, anywhere in title, employer and text. Seen in test session 658fcce2:
-a payroll startup held as `sector:fintech` because it *values* a "Background in
-FinTech"; a firmware engineer held as `sector:advertising`; and
-`restaurante` matching 58 adverts through "ticket restaurant" among the perks.
+beside it, anywhere in title, employer and text. Seen in a test session:
+a payroll startup held as `sector:agritech` because it *values* a "Background in
+AgriTech"; a firmware engineer held as `sector:advertising`; and
+`restaurante` matching dozens of adverts through "ticket restaurant" among the perks.
 
 A topic the candidate rules out is about **the employer or the job** — what the
 company does, what the role is. It is not about what the advert asks of a
@@ -22,9 +22,9 @@ read in full:
   "equal opportunity employer").
 
 A sentence in which the **employer describes itself** ("We are a payroll
-platform for fintech teams") is read even when it also contains a cue, a perk or
+platform for agritech teams") is read even when it also contains a cue, a perk or
 boilerplate, unless it addresses the candidate (`_ADDRESSES_CANDIDATE`): "We are looking for someone
-with a background in FinTech" is a requirement and stays out.
+with a background in AgriTech" is a requirement and stays out.
 
 Deliberate asymmetry, third kind: an employer *sentence* straight after a perks
 list, with no heading ("Benefits\nPaid Time Off\nAcme operates in six countries as
@@ -75,7 +75,7 @@ def _plain(text: str) -> str:
 #: "Company profile", "About us and what we offer" and "Player Experience" each
 #: carry one such word and are still the employer describing itself. Matched on
 #: the plain (folded) heading, so "Requisitos" and "What we offer:" qualify and
-#: "Offering fintech payroll" does not.
+#: "Offering agritech payroll" does not.
 _HEADING_VOCAB = (
     r"benefits?|perks?|what we offer|we offer|que ofrecemos|te ofrecemos|ofrecemos|"
     r"beneficios|ventajas|retribucion|compensation|salary|salario|"

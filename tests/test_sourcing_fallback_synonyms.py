@@ -17,8 +17,8 @@ EXPECTED_SECTION = (
     "finds the adverts that use that one phrase. When the fallback runs, do it in this "
     "order, and do it yourself rather than asking the candidate for synonyms: 1. **Expand "
     "the terms into synonyms.** Turn the candidate's target role into every title the "
-    'field uses for it ("AI engineer" also reads "LLM engineer", "prompt engineer", '
-    '"context engineer", "agentic engineer"), plus the market\'s own language. 2. **Run the '
+    'field uses for it ("QA tester" also reads "test analyst", "QA engineer", '
+    '"release tester", "validation engineer"), plus the market\'s own language. 2. **Run the '
     "queries in parallel**, one per expanded term, not one after another. 3. **Union the "
     "results** and dedupe by advert before anything is judged. 4. **Only then apply the "
     "`## Liveness` check and the candidate's eligibility constraints (residence, pay "
