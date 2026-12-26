@@ -301,9 +301,29 @@ def compute_offer_id(text: str) -> str:
     would mean the same paste, re-submitted through a different path, mints a
     second offer — precisely the duplication tombstones (§7.4) exist to
     prevent.
+
+    The same text is not always the same vacancy (#1118): `lifecycle.collect_offer`
+    compares the postings, and stores a second one under `posting_offer_id`.
     """
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     return f"sha256:{digest}"
+
+
+def posting_offer_id(offer: Offer) -> str:
+    """The id of a posting whose text is already another vacancy's (#1118).
+
+    Only `lifecycle.collect_offer` assigns it, and only when `compute_offer_id`
+    is taken by a different posting, so every id stored before this existed is
+    still the id its offer has. It hashes the text with the fields that name the
+    posting, all of them on the stored record, so it can be checked from that."""
+    where = offer.location.raw if offer.location else None
+    named = [offer.source, offer.source_ref, offer.url, offer.title, offer.company, where]
+    return compute_offer_id(f"{json.dumps(named, ensure_ascii=False)}\n{offer.text}")
+
+
+def id_matches_text(offer: Offer) -> bool:
+    """Whether `offer.id` was computed from the text the offer carries."""
+    return offer.id in (compute_offer_id(offer.text), posting_offer_id(offer))
 
 
 #: What an application form's field list looks like when it was typed in as an

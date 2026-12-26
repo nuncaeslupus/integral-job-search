@@ -837,7 +837,8 @@ before it happens.
   "purged_at": "2026-06-03",
   "last_status": "screened_out",
   "resightings": 3,
-  "last_resighting": "2026-07-11"
+  "last_resighting": "2026-07-11",
+  "postings": [ … ]               // where it was seen: board, url, title, employer, place
 }
 ```
 
@@ -870,7 +871,9 @@ and an ad that expires at one source is not an ad that no longer exists.
 On collection, an incoming ad matching a tombstone by `url_canonical` or by
 `text_sha256` is **not re-added as `new`**. Its `resightings` counter increments
 and it is dropped. Without this, the next collection run re-adds everything just
-deleted and the candidate sees the same rejected ads forever.
+deleted and the candidate sees the same rejected ads forever. Two vacancies can
+share a text, so a text match does not count when the employer, the title, the
+place or the posting says the incoming ad is another one.
 
 **Revival is possible and explicit.** If the candidate pastes or asks for a
 tombstoned ad, it is restored as `new`, the revival is recorded, and the

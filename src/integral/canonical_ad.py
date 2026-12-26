@@ -408,7 +408,7 @@ def resolve_canonical(
     if not still_open:
         return fallback("closed", f"validThrough {posting.get('validThrough')} has passed")
     employer = _employer_offer(posting, url, aggregator, at)
-    if employer is None or employer.id == offer_id:
+    if employer is None or employer.id == compute_offer_id(aggregator.text):
         return fallback("parse_failure", "the JobPosting has no usable description")
 
     # The §7.4 gate, never a bare save: an employer copy already tracked (possibly applied)
@@ -418,7 +418,7 @@ def resolve_canonical(
         return fallback(
             "tombstoned", f"the employer copy was purged: {collected.matched_tombstone}"
         )
-    kept_id = employer.id if collected.added_as_new else collected.duplicate_of or employer.id
+    kept_id = collected.duplicate_of or collected.offer_id
     if load_brief(store, kept_id) is None:
         save_brief(store, brief.model_copy(update={"offer_id": kept_id}))
     _retire_aggregator(store, aggregator, kept_id, stamp)
